@@ -22,7 +22,7 @@ def run(browser, filename, mobile):
         assert len(data)==100 and len(set(m['id'] for m in data))==100 and len(set(m['name'] for m in data))==100,data
         last_data=next(m for m in data if m['id']=='sector-100')
         assert last_data['name'].startswith('100 · '),last_data
-        page.locator('.mpMapFamily[data-family="10"] > summary').click()
+        page.locator('.mpMapFamily[data-family="19"] > summary').click()
         last=page.locator('input[name="mpMap"][value="sector-100"]')
         last.check(timeout=8000)
         assert last.is_checked() and page.locator('#mpMapSelected').text_content()==last_data['name']

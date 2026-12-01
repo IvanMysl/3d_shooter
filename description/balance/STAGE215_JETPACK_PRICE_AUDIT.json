@@ -1,0 +1,211 @@
+{
+  "old": [
+    1100,
+    2650,
+    5050
+  ],
+  "newPrices": [
+    2400,
+    4200,
+    6000
+  ],
+  "profiles": {
+    "floor": {
+      "old": [
+        8,
+        12,
+        16
+      ],
+      "newPrices": [
+        11,
+        15,
+        18
+      ],
+      "oldAll": 22,
+      "newAll": 27,
+      "saving40PercentOld": [
+        12,
+        19,
+        27
+      ],
+      "saving40PercentNew": [
+        18,
+        24,
+        29
+      ]
+    },
+    "typical": {
+      "old": [
+        6,
+        10,
+        13
+      ],
+      "newPrices": [
+        9,
+        12,
+        14
+      ],
+      "oldAll": 17,
+      "newAll": 21,
+      "saving40PercentOld": [
+        10,
+        15,
+        21
+      ],
+      "saving40PercentNew": [
+        14,
+        19,
+        23
+      ]
+    },
+    "max": {
+      "old": [
+        5,
+        8,
+        12
+      ],
+      "newPrices": [
+        8,
+        11,
+        13
+      ],
+      "oldAll": 15,
+      "newAll": 18,
+      "saving40PercentOld": [
+        9,
+        13,
+        18
+      ],
+      "saving40PercentNew": [
+        13,
+        17,
+        20
+      ]
+    }
+  },
+  "tracks": {
+    "old": {
+      "jetpack_floor": {
+        "buyLevels": [
+          20,
+          40,
+          65
+        ],
+        "remaining": 61165,
+        "earned": 209259,
+        "minEliteHits": 6,
+        "maxBossSeconds": 92.23014341719079
+      },
+      "jetpack_typical": {
+        "buyLevels": [
+          20,
+          40,
+          65
+        ],
+        "remaining": 181366,
+        "earned": 329460,
+        "minEliteHits": 6,
+        "maxBossSeconds": 92.23014341719079
+      },
+      "jetpack_max": {
+        "buyLevels": [
+          20,
+          40,
+          65
+        ],
+        "remaining": 270471,
+        "earned": 418565,
+        "minEliteHits": 6,
+        "maxBossSeconds": 92.23014341719079
+      }
+    },
+    "new": {
+      "jetpack_floor": {
+        "buyLevels": [
+          24,
+          40,
+          65
+        ],
+        "remaining": 57365,
+        "earned": 209259,
+        "minEliteHits": 6,
+        "maxBossSeconds": 92.23014341719079
+      },
+      "jetpack_typical": {
+        "buyLevels": [
+          20,
+          40,
+          65
+        ],
+        "remaining": 177566,
+        "earned": 329460,
+        "minEliteHits": 6,
+        "maxBossSeconds": 92.23014341719079
+      },
+      "jetpack_max": {
+        "buyLevels": [
+          20,
+          40,
+          65
+        ],
+        "remaining": 266671,
+        "earned": 418565,
+        "minEliteHits": 6,
+        "maxBossSeconds": 92.23014341719079
+      }
+    }
+  },
+  "feedback": {
+    "old": {
+      "careful": {
+        "completed": 100,
+        "failures": 0,
+        "remaining": 239220,
+        "earned": 387314
+      },
+      "standard": {
+        "completed": 100,
+        "failures": 1,
+        "remaining": 126005,
+        "earned": 308687
+      },
+      "struggling": {
+        "completed": 100,
+        "failures": 5,
+        "remaining": 35262,
+        "earned": 281544
+      }
+    },
+    "new": {
+      "careful": {
+        "completed": 100,
+        "failures": 0,
+        "remaining": 235420,
+        "earned": 387314
+      },
+      "standard": {
+        "completed": 100,
+        "failures": 1,
+        "remaining": 122205,
+        "earned": 308687
+      },
+      "struggling": {
+        "completed": 100,
+        "failures": 5,
+        "remaining": 34910,
+        "earned": 281544
+      }
+    }
+  },
+  "suitFlight": [
+    388,
+    503,
+    656,
+    896,
+    1235,
+    1684,
+    2309,
+    3348,
+    4826
+  ]
+}

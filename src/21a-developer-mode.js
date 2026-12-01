@@ -2,8 +2,8 @@
 // guard, NOT server authentication: the owner can inspect any bundled HTML.
 // Trial purchases and campaign wins use a separate save, never the real one.
 function developerCredits(){return devMode?'∞':String(save.credits);}
-function developerCanAfford(cost){return devMode||save.credits>=cost;}
-function developerBuy(cost){if(!developerCanAfford(cost))return false;if(!devMode)save.credits-=cost;return true;}
+function developerCanAfford(cost){return devMode||(!saveConflict&&save.credits>=cost);}
+function developerBuy(cost){if(!developerCanAfford(cost)||!saveBranchCurrent())return false;if(!devMode)save.credits-=cost;return true;}
 function developerStageAccessible(stage){return Number.isInteger(stage)&&stage>=1&&stage<=CAMPAIGN_MAX_LEVEL&&(devMode||stage<=save.campaign.highestUnlocked);}
 function developerMaxChapter(){return devMode?Math.ceil(CAMPAIGN_MAX_LEVEL/CAMPAIGN_CHAPTER_SIZE):Math.floor((save.campaign.highestUnlocked-1)/CAMPAIGN_CHAPTER_SIZE)+1;}
 

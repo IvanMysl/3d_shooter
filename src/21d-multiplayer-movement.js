@@ -60,7 +60,8 @@ function mpMatchSpawnPositions(roster,settings={}){
 function mpMatchActor(spawn){
  return {x:spawn.x,z:spawn.z,feetY:supportHeight(spawn,spawn.x,spawn.z),vy:0,grounded:true,
   yaw:0,pitch:0,walk:0,energy:100,maxEnergy:100,speed:3.05,
-  flightUnlocked:true,flying:false,shield:0,abilityCooldowns:{dash:0,pulse:0,shield:0,heal:0},
+  flightUnlocked:true,flying:false,jetpackType:-1,jetpackHover:false,jetpackLocked:false,
+  shield:0,abilityCooldowns:{dash:0,pulse:0,shield:0,heal:0},
   weapon:0,bodyArmorType:-1,bodyArmor:0,bodyArmorMax:0,shotGlow:0,
   hp:100,maxhp:100,armor:30,maxArmor:30,cooldown:0,heat:0,heatLock:0,
   armorTier:0,bodyArmorReduction:0,armorDelay:0,damage:1,rate:1,heatMod:1,
@@ -207,7 +208,7 @@ function mpMatchStartTraining(){
  }
 }
 function mpMatchInput(){
- if(mpMatch?.paused||mpMatch?.round?.ended||document.hidden||arsenalOpened||(typeof mpChat!=='undefined'&&mpChat.open))
+ if(mpMatch?.paused||mpMatch?.round?.ended||document.hidden||arsenalOpened||(typeof mpChat!=='undefined'&&mpChat.open)||(typeof sectorMapActive==='function'&&sectorMapActive()))
   return {mx:0,mz:0,j:false,s:false,yaw:game.p.yaw,pitch:game.p.pitch,f:false,w:game.p.weapon,
    ...(typeof mp6Input==='function'?mp6Input(false):{})};
  if(input.jumpQueued&&mpMatch)mpMatch.jumpUntil=Date.now()+140;
@@ -265,6 +266,8 @@ function mpMatchMove(p,cmd,dt,others=[]){
  if(cmd.j&&p.grounded){p.grounded=false;p.vy=JUMP_VELOCITY;}
  if(!p.grounded){
   p.vy-=JUMP_GRAVITY*dt;const from=p.feetY;p.feetY+=p.vy*dt;
+  const landingSpeed=Math.max(0,-p.vy);
+  let staticLanding=false;
   if(p.vy>0){
    const prevHead=from+PLAYER_SOLID_HEIGHT,nextHead=p.feetY+PLAYER_SOLID_HEIGHT;
    const bar=worldLowestContact(worldDeckHeadBarrier(p.x,p.z,.25,prevHead,nextHead),
@@ -274,11 +277,14 @@ function mpMatchMove(p,cmd,dt,others=[]){
   if(p.vy<0){
    const landing=worldHighestContact(worldDeckFeetBarrier(p.x,p.z,.25,from,p.feetY),
     worldSolidFeetBarrier(p.x,p.z,.25,from,p.feetY));
-   if(landing!==null){p.feetY=Math.max(p.feetY,landing+.004);p.vy=0;p.grounded=true;}
+   if(landing!==null){p.feetY=Math.max(p.feetY,landing+.004);p.vy=0;p.grounded=true;staticLanding=true;}
   }
   const limited=worldActorVerticalLimit(p.x,p.z,from,p.feetY,PLAYER_SOLID_HEIGHT,blockers);
   if(limited!==p.feetY){p.grounded=p.feetY<from;p.feetY=limited;p.vy=0;}
-  if(p.feetY<=floor){p.feetY=floor;p.vy=0;p.grounded=true;}
+  if(p.feetY<=floor){p.feetY=floor;p.vy=0;p.grounded=true;
+   if(typeof landingDustStaticFloor==='function')staticLanding=staticLanding||landingDustStaticFloor(p.x,p.z,floor,.25);
+  }
+  if(staticLanding&&p.grounded&&typeof emitLandingDust==='function')emitLandingDust(p,landingSpeed);
  }
  const ceiling=Math.max(floor,ceilingHeight()-PLAYER_SOLID_HEIGHT-.2);
  if(p.feetY>ceiling){p.feetY=ceiling;p.vy=Math.min(0,p.vy);}
@@ -344,6 +350,14 @@ function mpMatchFast(peer,data){
    if(missedHit&&typeof mpCombatPlayerHitFx==='function')
     mpCombatPlayerHitFx(next.id*4,{x:p.x+1,y:p.feetY+1.2,z:p.z});
    if(typeof mp6ApplyActorState==='function')mp6ApplyActorState(p,next,actor.id===m.self);
+   if(actor.id!==m.self&&typeof emitLandingDust==='function'&&typeof landingDustStaticFloor==='function'){
+    const before=actor.lastLandingSnapshot;
+    if(before&&!before.g&&next.g&&before.vy < -2.8&&next.hp>0&&
+     !next.fl&&!next.rs&&Math.hypot(next.x-before.x,next.z-before.z)<1.3&&
+     next.h<before.h+.15&&landingDustStaticFloor(next.x,next.z,next.h,.25))
+     emitLandingDust({x:next.x,z:next.z,feetY:next.h},-before.vy);
+    actor.lastLandingSnapshot={g:!!next.g,vy:next.vy,x:next.x,z:next.z,h:next.h};
+   }
    actor.kills=next.k;actor.deaths=next.d;actor.respawnAt=next.rs?m.tick+next.rs:0;
    actor.invulnUntil=next.iv?m.tick+next.iv:0;
    if(actor.id===m.self){

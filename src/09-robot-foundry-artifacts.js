@@ -186,6 +186,347 @@ function buildRobotAirframeVariant(kind){
  }
  return M.finish();
 }
+// Stage163: a dedicated baked set of endemic silhouettes. The image is made
+// of coloured 3D metal parts; no remotely hosted textures or per-frame mesh
+// generation, so even low-memory Android WebGL1 can draw the creatures offline.
+const endemicGroundMeshes={},airRobotVariantsLite={};
+function buildEndemicGroundSkin(kind){
+ const M=robotMaker(),{panel,slab,poly,rod,ellipsoid,vent}=M;
+ const P=enemies[kind],G=P.color,A=P.color.map(t=>.20+t*.40),
+   H=P.color.map(t=>Math.min(1,.42+t*.52)),D=[.075,.10,.13],S=[.36,.42,.46];
+ const stripe=(y,z)=>{for(let i=-1;i<=1;i++)slab(i*.12,y,z,.065,.035,.04,i?H:G,i?0:.35);};
+ switch(kind){
+ case 'dockrat': // low four-jointed scavenger with angled pincers
+  for(const n of [-1,1]){
+   poly([[n*.27,1.12],[n*.46,1.24],[n*.72,1.15],[n*.39,.98]],-.44,.16,A);
+   rod([n*.37,1.12,.34],[n*.61,.96,.73],.047,S);
+   rod([n*.61,.96,.73],[n*.72,1.06,.95],.034,H);
+  }
+  panel(0,1.26,.46,.32,.12,.09,G,.40);stripe(.94,.69);break;
+ case 'riveter': // upright welder with twin rivet drums and hazard stripes
+  for(const n of [-1,1]){
+   ellipsoid(n*.49,1.46,-.02,.14,.29,.22,S);
+   rod([n*.49,1.31,.15],[n*.52,1.08,.61],.078,A);
+   panel(n*.52,1.12,.64,.22,.12,.13,G,.25);
+  }
+  stripe(1.56,.55);panel(0,1.20,.53,.47,.20,.05,D);break;
+ case 'rammer': // horned compact impact frame
+  poly([[-.50,1.36],[-.42,1.69],[-.18,1.56],[.18,1.56],[.42,1.69],[.50,1.36]],-.20,.24,H);
+  for(const n of [-1,1])rod([n*.46,1.34,.34],[n*.67,1.43,.79],.074,S);
+  panel(0,1.28,.56,.51,.16,.11,G,.33);break;
+ case 'forgeguard': // furnace chimney backpacks and a shielded face
+  for(const n of [-1,1]){
+   slab(n*.49,1.61,-.26,.21,.51,.26,D);
+   slab(n*.49,1.89,-.26,.24,.09,.29,H,.16);
+   for(let i=0;i<3;i++)slab(n*.49,1.47+i*.105,-.11,.14,.032,.10,G,.2);
+  }
+  panel(0,1.45,.63,.57,.32,.16,A);stripe(1.31,.74);break;
+ case 'railstalker': // slim long-range rail antenna + laser optics
+  rod([-.30,1.43,-.30],[-.50,2.16,-.30],.026,S);
+  rod([-.50,2.16,-.30],[-.50,2.22,-.30],.08,G,.27);
+  poly([[-.24,1.48],[0,1.78],[.25,1.48]],.43,.57,D);
+  panel(0,1.52,.68,.34,.08,.12,G,.7);break;
+ case 'sapper': // paired rear launch pods + orange warning bands
+  for(const n of [-1,1]){
+   slab(n*.59,1.67,-.20,.32,.38,.49,S);
+   slab(n*.59,1.68,.10,.22,.13,.11,D);
+   panel(n*.59,1.69,.18,.15,.09,.04,G,.65);
+  }
+  stripe(1.18,.60);break;
+ case 'bastion': // short wide angled armor with fender claws
+  for(const n of [-1,1]){
+   poly([[n*.35,1.86],[n*.74,1.72],[n*.75,1.12],[n*.38,1.37]],-.25,.46,A);
+   slab(n*.64,1.08,.39,.28,.17,.32,S);
+  }
+  panel(0,1.42,.62,.56,.39,.15,H);stripe(1.53,.72);break;
+ case 'vaultkeeper': // square protective door-shield and power conduits
+  panel(0,1.45,.73,.84,.70,.12,S);
+  panel(0,1.48,.82,.59,.45,.09,A);
+  for(const n of [-1,1]){
+   rod([n*.35,1.79,.69],[n*.35,1.11,.69],.046,G,.19);
+  }
+  slab(0,1.48,.89,.15,.31,.07,G,.36);break;
+ case 'voidrunner': // asymmetric void mantle and twin antler scanners
+  poly([[-.49,1.61],[-.79,1.38],[-.63,.75],[-.24,1.30]],-.42,.07,A);
+  rod([-.24,1.69,-.01],[-.46,2.03,.04],.023,G,.28);
+  rod([.26,1.69,.0],[.62,1.90,.27],.026,H,.18);
+  panel(.29,1.24,.51,.38,.30,.07,G,.5);break;
+ case 'eclipseguard': // elite split-crown sniper / luminous chest crest
+  for(const n of [-1,1]){
+   poly([[n*.14,1.78],[n*.31,2.13],[n*.47,2.08],[n*.38,1.72]],-.16,.16,S);
+   rod([n*.51,1.47,.04],[n*.67,1.74,-.45],.041,A);
+  }
+  panel(0,1.42,.63,.42,.46,.16,A);
+  slab(0,1.42,.73,.12,.36,.08,G,.75);stripe(1.70,.52);break;
+ }
+ return M.finish();
+}
+function buildEndemicAirframe(kind,lite=false){
+ const M=robotMaker(),{ellipsoid,poly,panel,rod,slab}=M;
+ const p=ENDEMIC_AIR[kind],G=p.color,A=p.color.map(v=>.18+v*.31),
+ B=p.color.map(v=>Math.min(1,.38+v*.55)),dark=[.07,.11,.16],steel=[.28,.35,.41];
+ const wing=(s,t)=>poly([[s*.23,1.15],[s*(.55+t*.16),1.27],[s*(1.14+t*.1),1.04],
+  [s*.77,.97],[s*.38,1.05]],-.30,.32,A);
+ const core=()=>{ellipsoid(0,1.16,.10,.37,.17,.48,dark,0,lite?8:12,lite?5:7);
+  poly([[-.24,1.12],[0,1.31],[.24,1.12]],.25,.56,B);
+  panel(0,1.16,.64,.22,.075,.06,G,.48);};
+ core();
+ if(kind==='kestrel'){
+  for(const n of [-1,1]){
+   poly([[n*.24,1.22],[n*.66,1.37],[n*1.24,1.10],[n*.77,1.02]],-.45,.14,A);
+   poly([[n*.42,1.29],[n*.52,1.56],[n*.79,1.53],[n*.66,1.16]],-.42,-.13,steel);
+  }
+ }else if(kind==='cinderwing'){
+  for(const n of [-1,1]){
+   wing(n,.2);ellipsoid(n*.72,1.01,-.13,.24,.25,.41,steel,0,8,5);
+   panel(n*.72,.98,.38,.20,.10,.09,G,.50);
+  }
+  slab(0,1.27,-.15,.55,.23,.39,A);
+ }else if(kind==='aegisfly'){
+  for(const n of [-1,1]){
+   poly([[n*.27,1.48],[n*.70,1.56],[n*1.10,1.18],[n*.75,.99],[n*.28,1.01]],-.20,.34,steel);
+   panel(n*.71,1.23,.28,.24,.40,.11,G,.30);
+  }
+ }else if(kind==='prismray'){
+  for(const n of [-1,1]){
+   poly([[n*.10,1.19],[n*.63,1.44],[n*1.16,1.20],[n*.88,.96]],-.51,.07,A);
+   poly([[n*.34,1.25],[n*.50,1.66],[n*.65,1.58],[n*.64,1.17]],-.31,-.16,B);
+  }
+  panel(0,1.24,.67,.30,.11,.08,G,.63);
+ }else if(kind==='sickle'){
+  for(const n of [-1,1]){
+   poly([[n*.17,1.16],[n*.55,1.50],[n*1.22,1.57],[n*.84,1.32],[n*.66,1.01]],-.41,.10,A);
+   rod([n*.81,1.40,.11],[n*1.13,1.53,.50],.027,B);
+  }
+ }else if(kind==='mantaray'){
+  for(const n of [-1,1]){
+   poly([[n*.12,1.21],[n*.60,1.47],[n*1.27,1.19],[n*1.43,.86],[n*.75,1.07]],-.50,.17,A);
+   ellipsoid(n*.72,1.08,-.24,.17,.10,.27,steel,0,8,5);
+  }
+  ellipsoid(0,1.30,.08,.30,.13,.35,B,0,10,5);
+ }else if(kind==='zenith'){
+  for(const n of [-1,1]){
+   poly([[n*.31,1.27],[n*.56,1.57],[n*1.01,1.33],[n*.82,1.05]],-.38,-.04,steel);
+   if(!lite)rod([n*.72,1.25,-.21],[n*.76,1.53,-.64],.047,A);
+  }
+  poly([[-.16,1.44],[0,1.65],[.16,1.44]],.13,.41,G,.24);
+ }else if(kind==='nightjar'){
+  for(const n of [-1,1]){
+   poly([[n*.27,1.17],[n*.48,1.55],[n*1.13,1.45],[n*1.28,1.14],[n*.75,.92]],-.60,.12,A);
+   poly([[n*.52,1.21],[n*.61,1.53],[n*.90,1.62],[n*.78,1.16]],-.68,-.40,B);
+  }
+  rod([0,1.27,-.43],[0,1.06,-1.15],.045,steel);
+ }
+ if(!lite){
+  for(const n of [-1,1]){
+   ellipsoid(n*.64,.95,-.18,.13,.09,.20,steel,0,8,5);
+   panel(n*.64,.92,.01,.12,.07,.06,G,.35);
+   rod([n*.26,1.21,.18],[n*.62,1.07,-.11],.032,B);
+  }
+  // Matte panel seams and emissive identification strips, not recolours.
+  for(let i=0;i<3;i++)slab((i-1)*.12,1.27,.34,.052,.024,.065,i===1?G:steel,i===1?.24:0);
+ }
+ return M.finish();
+}
+// Stage141: a separate non-humanoid species, NOT a scaled boss robot.
+// The one-time GPU mesh has hand-layered skin, serrated mantle wings, veins,
+// head crest, ventral gills and glowing chromatophore patterns. All pigments
+// are baked into vertex colours (offline / WebGL1 / zero image downloads).
+let finalLeviathanMesh=null;
+function buildFinalLeviathanMesh(){
+ const M=robotMaker(),{ellipsoid,rod,panel,poly}=M;
+ const midnight=[.065,.090,.152],indigo=[.14,.17,.35],deep=[.11,.19,.29];
+ const bone=[.40,.40,.45],coral=[.79,.38,.28],vein=[.13,.65,.73];
+ const eye=[.97,.71,.36],ivory=[.68,.65,.61];
+ const fac=(a,b,c,col,em=0)=>{
+  const ab=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],
+    ac=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];
+  let n=[ab[1]*ac[2]-ab[2]*ac[1],ab[2]*ac[0]-ab[0]*ac[2],ab[0]*ac[1]-ab[1]*ac[0]];
+  const d=Math.hypot(...n)||1;n=n.map(t=>t/d);addTri(M.v,a,b,c,n,col,em);
+ };
+ // Closed torso and head: a living armoured carapace with a narrower
+ // ventral keel. The old broad dark ellipsoid read as a black disc under the
+ // creature from below; the keel keeps the silhouette organic and lighter.
+ ellipsoid(0,1.64,.02,.70,1.02,.94,deep,0,20,11);
+ ellipsoid(0,1.84,.18,.65,.76,.84,midnight,0,18,10);
+ ellipsoid(0,2.15,.80,.50,.48,.50,indigo,0,18,10);
+ panel(0,1.10,-.04,.30,.18,.86,indigo,0);
+ panel(0,.80,-.48,.22,.14,.62,deep,0);
+ panel(0,1.22,.34,.24,.11,.44,vein,.16);
+ // Biomechanical dorsal mantle, continuous layered scales over the spine.
+ for(let j=0;j<11;j++){
+  const z=-.75+j*.165,y=2.55+Math.sin(j*.56)*.13;
+  panel(0,y,z,.84-j*.008,.09,.23,j%3===0?bone:indigo,.025);
+  if(j%2===0)panel(0,y+.055,z,.11,.05,.22,vein,.35);
+ }
+ // Twice-surfaced membranes built as organic tapered triangular strips, not
+ // rigid wings bolted onto a robot. Skin tessellation is its patterned texture.
+ for(const side of [-1,1]){
+  const N=14,root=.43,span=2.04;
+  const edge=(k,front)=>{
+   const q=k/N,xx=side*(root+(span-root)*q);
+   const y=2.10+.26*Math.sin(q*Math.PI)-.28*q+.12*Math.sin(q*6.1);
+   const zz=front?(.37-.63*q+.11*Math.sin(q*4.4)):(-.73-1.15*q-.13*Math.sin(q*5));
+   return [xx,y,zz];
+  };
+  for(let j=0;j<N;j++){
+   const a=edge(j,true),b=edge(j+1,true),c=edge(j,false),d=edge(j+1,false);
+   const speck=.5+.5*Math.sin(j*2.83+side*1.7),
+    color=[.14+speck*.10,.17+speck*.065,.31+speck*.12],
+    underside=[.055+speck*.045,.12+speck*.065,.21+speck*.12];
+   fac(a,c,b,color);fac(b,c,d,color);
+   fac(b,c,a,underside);fac(d,c,b,underside);
+   // Irregular bioluminescent marbling inlaid between each rib.
+   const v0=a.map((x,k)=>x*.64+c[k]*.36),v1=b.map((x,k)=>x*.64+d[k]*.36);
+   rod(v0,v1,.018,j%3===0?coral:vein,j%3===0?.08:.26,5);
+  }
+  // Structural wing fingers and serrated trailing tips.
+  for(let j=1;j<=5;j++){
+   const at=edge(Math.round(j*N/6),true),aft=edge(Math.round(j*N/6),false);
+   rod([side*.53,2.23,.05],at,.043,bone,0,6);
+   rod(at,aft,.035,j%2?indigo:ivory,0,6);
+   const spike=[aft[0]+side*.14,aft[1]-.14,aft[2]-.39];
+   rod(aft,spike,.028,ivory,.015,6);
+  }
+  // Fleshy wing joint, emitting nodules, and sickle talons at each tip.
+  ellipsoid(side*.68,2.14,.0,.32,.24,.40,midnight,0,12,7);
+  for(let j=0;j<5;j++){
+   const x=side*(.73+j*.25),y=2.18+.17*Math.sin(j),z=.14-j*.13;
+   ellipsoid(x,y+.05,z,.085,.07,.095,j%2?vein:coral,.55,9,5);
+  }
+  rod([side*1.90,1.88,-.60],[side*2.14,1.44,-1.38],.047,ivory,0,7);
+  rod([side*2.14,1.44,-1.38],[side*2.06,1.21,-1.84],.024,bone,0,6);
+  // Twin horn crowns, six visible eyes and ribbed gill slits.
+  rod([side*.36,2.46,.89],[side*.63,3.15,1.18],.092,bone,0,9);
+  rod([side*.63,3.15,1.18],[side*.73,3.34,.95],.045,ivory,0,7);
+  for(let j=0;j<3;j++){
+   ellipsoid(side*(.24+j*.13),2.29-j*.13,1.11-j*.05,.09,.085,.062,eye,.75,10,7);
+   panel(side*.49,1.74-j*.13,.77-j*.17,.06,.11,.08,vein,.2);
+  }
+  for(let j=0;j<5;j++){
+   const zz=-.26-j*.20;
+   rod([side*.51,1.34-j*.05,zz],[side*(.83+j*.04),1.09-j*.08,zz-.16],.045,bone,0,7);
+   rod([side*(.83+j*.04),1.09-j*.08,zz-.16],
+       [side*(.87+j*.05),.78-j*.055,zz-.27],.025,indigo,0,6);
+  }
+ }
+ // Beaked maw and trailing rudder-tailed limbs; no legs, arms or guns.
+ poly([[-.20,2.12],[0,1.93],[.20,2.12],[0,2.32]],1.20,1.32,coral,.17);
+ rod([0,.78,-.65],[0,.32,-1.28],.16,deep,0,9);
+ rod([0,.34,-1.21],[0,.27,-2.12],.085,indigo,0,8);
+ for(const side of [-1,1])rod([side*.24,.87,-.55],
+  [side*.39,.38,-1.85],.055,ivory,0,7);
+ return M.finish();
+}
+// Cosmetic boss signature baked once per skin (never allocated each frame).
+// The same shared animated body is retained for physics and animation parity.
+function buildBossSignature(i,lite=false){
+ const M=robotMaker(),{poly,panel,slab,rod,fastener}=M;
+ const s=BOSS_SKINS[i],B=s.base,A=s.mark,K=RF.soot,detail=i%5;
+ const shape=(pts,z0,z1,c,em=0)=>poly(pts,z0,z1,c,em);
+ // An armored insignia visible over the destructible breastplate.
+ if(!lite){
+  panel(0,1.39,.900,.56,.42,.045,K);
+  panel(0,1.39,.931,.50,.35,.026,B);
+  const beams=2+(i%4);
+  for(let j=0;j<beams;j++){
+   const x=(j-(beams-1)/2)*(.36/(beams-1));
+   if(detail===0)rod([x,1.23,.959],[-x,1.56,.962],.013,A,.12,5);
+   if(detail===1)rod([x,1.23,.960],[x,1.57,.960],.015,j%2?A:RF.light,.13,5);
+   if(detail===2)rod([x,1.23,.961],[x+.15,1.54,.962],.013,A,.10,5);
+   if(detail===3){
+    rod([x,1.23,.962],[x+.075,1.40,.962],.013,A,.10,5);
+    rod([x+.075,1.40,.962],[x,1.57,.962],.013,A,.10,5);
+   }
+   if(detail===4)rod([x,1.23,.962],[x+.04*Math.sin(j*2.2+i),1.56,.962],.015,A,.13,5);
+  }
+  const cy=1.41,off=.11;
+  if(i%3===0)shape([[-off,cy],[0,cy+.15],[off,cy],[0,cy-.15]],.965,.993,A,.20);
+  else if(i%3===1){
+   shape([[-off,cy+.05],[0,cy+.17],[off,cy+.05],[0,cy-.07]],.965,.993,A,.19);
+   panel(0,cy-.115,.995,.15,.025,.020,A);
+  }else{
+   shape([[-off,cy-.06],[0,cy+.15],[off,cy-.06]],.965,.994,A,.20);
+   panel(0,cy-.105,.992,.16,.025,.020,RF.light);
+  }
+  // Stage166: 19 *authored* symbols, mirrored in Canvas. Bright etched
+  // strokes sit proud of the armor, not procedurally resampled numbers.
+  for(const path of BOSS_EMBLEMS[i])for(let k=1;k<path.length;k++){
+   const a=path[k-1],b=path[k];
+   rod([a[0]*.182,1.40+a[1]*.170,1.016],
+       [b[0]*.182,1.40+b[1]*.170,1.016],.017,A,.32,5);
+  }
+  for(let j=0;j<5;j++)if((i+1)&(1<<j))
+   slab(-.28+j*.14,1.10,.75,.080,.030,.035,A,.09);
+ }
+ // Stage167: independent high-contrast wing outlines, including damaged LOD.
+ // Baked once into both mesh tiers, keeping runtime draw count identical.
+ const wing=BOSS_WING_PROFILES[i],crown=BOSS_CROWN_PROFILES[i];
+ for(const side of [-1,1]){
+  const pts=wing.map(([x,y])=>[side*x,y]);
+  M.polyExact(pts,.465,.55,B);
+  for(let k=1;k<pts.length;k+=2){
+   const a=pts[k-1],b=pts[k];
+   rod([a[0],a[1],.558],[b[0],b[1],.558],.013,A,.13,5);
+  }
+ }
+ for(let k=1;k<crown.length;k++){
+  const a=crown[k-1],b=crown[k];
+  rod([a[0],a[1],.24],[b[0],b[1],.24],.028,A,.16,6);
+ }
+ // Boss heads and shoulder exoskeletons remain distinct when chest plate is destroyed.
+ const height=.15+(i%4)*.047,width=.23+(i%3)*.035;
+ for(let side of [-1,1]){
+  const x=side*(.31+(i%3)*.045),top=2.21+height;
+  if(detail===0){
+   rod([x,2.17,.02],[side*(.39+width),top,.04],.045,B,0,7);
+   rod([side*(.39+width),top,.04],[side*(.47+width),top+.11,-.04],.022,A,0,6);
+  }else if(detail===1){
+   shape([[side*.24,2.15],[side*.39,top+.12],[side*.50,2.19]],-.18,.15,B);
+   panel(side*.39,top-.02,.160,.085,.12,.026,A,.15);
+  }else if(detail===2){
+   rod([x,2.17,-.04],[x,top+.12,-.10],.040,B,0,8);
+   rod([x,top+.12,-.10],[side*.55,top+.18,-.20],.021,A,.12,6);
+  }else if(detail===3){
+   shape([[side*.27,2.16],[side*.35,top+.19],[side*.53,top+.06],[side*.43,2.21]],-.17,.18,B);
+   rod([side*.31,2.20,.18],[side*.44,top+.09,.20],.025,A,.15,6);
+  }else{
+   rod([x,2.18,-.11],[side*.51,top+.10,-.14],.048,B,0,8);
+   rod([side*.51,top+.10,-.14],[side*.66,top+.10,.02],.020,A,0,7);
+  }
+  const shoulderY=1.63+(i%3)*.055;
+  // Four different exoskeletons crossed with five crest geometries.
+  const family=i%4;
+  if(family===0){
+    shape([[side*.60,1.72],[side*.88,1.97],[side*1.04,1.89],[side*.80,1.52]],-.21,.26,B);
+    if(!lite)rod([side*.80,1.68,.28],[side*1.00,1.92,.30],.024,A,.10,6);
+  }else if(family===1){
+    shape([[side*.53,1.75],[side*.91,1.78],[side*1.01,1.55],[side*.78,1.40]],.04,.31,B);
+    if(!lite)panel(side*.86,1.65,.335,.18,.10,.04,A,.16);
+  }else if(family===2){
+    rod([side*.58,1.54,-.21],[side*(.92+.025*(i%3)),2.10,-.32],.055,B,0,7);
+    if(!lite)rod([side*.72,1.85,-.25],[side*.95,2.15,-.42],.023,A,.13,6);
+  }else{
+    shape([[side*.57,1.52],[side*.79,1.92],[side*.96,1.79],[side*.73,1.43]],.21,.46,B);
+    if(!lite)panel(side*.74,1.72,.470,.13,.23,.04,A,.10);
+  }
+  if(!lite){
+   shape([[side*.53,shoulderY-.13],[side*.83,shoulderY-.05],
+     [side*(.91+(i%4)*.029),shoulderY+.21],[side*.61,shoulderY+.15]],.36,.455,B);
+   rod([side*.58,shoulderY+.12,.470],[side*.84,shoulderY+.08,.470],.020,A,.18,6);
+   fastener(side*.69,shoulderY,.48,.022,A);
+  }
+ }
+ if(!lite){
+  // Distinct asymmetric dorsal aerial/spine creates extra silhouette identity.
+  const asym=(i%2)?1:-1;
+  rod([asym*.31,1.68,-.34],[asym*(.42+.035*(i%4)),2.03+.045*(i%3),-.43],.035,B,0,7);
+  panel(asym*.48,1.83,-.43,.07,.13,.06,A,.13);
+ }
+ return M.finish();
+}
+const bossSignatures=[];
+const bossSignaturesLite=[];
 const airRobotVariants={};
 function initRobotFoundry(){
   const keys=['scout','charger','shooter','brute','sniper','medic','warden','artillery','raider','drone','boss'];
@@ -206,19 +547,40 @@ function initRobotFoundry(){
     };
   }
  for(const kind of ['skyhunter','skyguard','stormray'])airRobotVariants[kind]=buildRobotAirframeVariant(kind);
+ for(const kind of Object.keys(ENDEMIC_GROUND))endemicGroundMeshes[kind]=buildEndemicGroundSkin(kind);
+ for(const kind of Object.keys(ENDEMIC_AIR)){
+  airRobotVariants[kind]=buildEndemicAirframe(kind,false);
+  airRobotVariantsLite[kind]=buildEndemicAirframe(kind,true);
+ }
+ for(let i=0;i<BOSS_SKINS.length;i++){bossSignatures[i]=buildBossSignature(i);bossSignaturesLite[i]=buildBossSignature(i,true);}
+ finalLeviathanMesh=buildFinalLeviathanMesh();
  if(glReady)robotDebrisMesh=buildRobotDebrisMesh();
 }
 function drawEnemyModel(e,g,p){
   const dx=e.x-p.x,dz=e.z-p.z,d=Math.hypot(dx,dz);
-  if(d>39 || e.dead)return;
+  if(d>(e.megaBoss?95:39) || e.dead)return;
+  if(e.megaBoss){
+    // Physically larger, never a humanoid pack or articulated walking limbs.
+    const cy=Number.isFinite(e.feetY)?e.feetY:floorHeight(e.x,e.z);
+    const yaw=Number.isFinite(e.robotYaw)?e.robotYaw:Math.atan2(p.x-e.x,p.z-e.z);
+    gl.uniform1f(u.uMatOverride,4);
+    gl.uniform1f(u.uRobotDamage,clamp(1-e.hp/Math.max(1,e.maxhp),0,1));
+    const tint=e.flash>0?[1.45,1.29,1.2]:[1,1,1];
+    draw(finalLeviathanMesh,e.x,cy+Math.sin(g.t*2.5)*.12,e.z,
+      2.5,2.5,2.5,yaw,tint,.085+.05*Math.sin(g.t*3.1),
+      .075*Math.sin(g.t*1.7));
+    gl.uniform1f(u.uMatOverride,0);
+    gl.uniform1f(u.uRobotDamage,0);
+    return;
+  }
   // Shared animated drone core; advanced flyers have individual airframe skins.
-  const kind=e.boss?'boss':e.airborne?'drone':e.type,pack=robotFoundry[kind]||robotFoundry.shooter;
+  const kind=e.boss?'boss':e.airborne?'drone':enemyBehaviorRole(e.type),pack=robotFoundry[kind]||robotFoundry.shooter;
   if(!pack)return;
   // Advanced flyers have their own complete airframe. Rendering a whole
   // humanoid drone *under* the manta/interceptor skin superimposed two robots
   // (most obvious when a stormray came close to the camera).
   const completeAirframe=e.airborne?airRobotVariants[e.type]:null;
-  const r=e.boss?1.75:Math.max(.76,Math.min(1.31,e.radius/.51));
+  const r=e.megaBoss?2.5:e.boss?1.75:Math.max(.76,Math.min(1.31,e.radius/.51));
   const floor=Number.isFinite(e.feetY)?e.feetY:floorHeight(e.x,e.z);
   const hover=kind==='drone'||kind==='medic';
   const dMotion=clamp(Number(e.robotMotion)||0,0,1);
@@ -231,11 +593,15 @@ function drawEnemyModel(e,g,p){
   const mobile=touchOnly||save.settings.quality===0;
   const full=(!mobile&&d<18)||(mobile&&d<8)||(e.boss&&d<20);
   const reduced=(!full || (save.settings.quality===0&&d>5));
-  const tint=e.flash>0?[1.22,1.10,1.08]:e.airborne?
+  const skinId=bossSkinIndex(e,g.sector),skin=skinId>=0?BOSS_SKINS[skinId]:null;
+  const tint=e.flash>0?[1.22,1.10,1.08]:skin?
+    skin.base.map(c=>.59+c*1.65):e.airborne?
     e.color.map(c=>.76+.49*c):[1,1,1];
   const pitchOffset=e.stun>0?Math.sin(g.t*17+e.id)*.03:0;
   gl.uniform1f(u.uMatOverride,4);
   gl.uniform1f(u.uRobotDamage,clamp(1-e.hp/Math.max(1,e.maxhp),0,1));
+  gl.uniform1f(u.uBossStyle,skinId);
+  if(skin)gl.uniform3fv(u.uBossAccent,skin.mark);
   const hitKick=Math.max(0,Number(e.hitReact)||0);
   const hitTilt=hitKick*.33*Math.sin((.24-hitKick)*34);
   const turnLean=Number(e.robotLean)||0;
@@ -246,8 +612,13 @@ function drawEnemyModel(e,g,p){
   try{
     // Mobile and distant targets keep the existing low-detail silhouette;
     // the advanced mesh is reserved for close inspection / high detail.
-    if(completeAirframe&&full)draw(completeAirframe,e.x,foot,e.z,r,r,r,yaw,tint,0,bodyTilt);
+    if(completeAirframe&&(full||airRobotVariantsLite[e.type]))
+      draw(full?completeAirframe:airRobotVariantsLite[e.type],e.x,foot,e.z,r,r,r,yaw,tint,0,bodyTilt);
     else draw((full?pack.body:pack.bodyLite)||pack.body,e.x,foot,e.z,r,r,r,yaw,tint,0,bodyTilt);
+    if(!e.airborne&&endemicGroundMeshes[e.type])
+      draw(endemicGroundMeshes[e.type],e.x,foot,e.z,r,r,r,yaw,tint,0,bodyTilt);
+    if(skin&&!full&&bossSignaturesLite[skinId])
+      draw(bossSignaturesLite[skinId],e.x,foot,e.z,r,r,r,yaw,[1,1,1],0,bodyTilt);
     // Armor has a *visible lifecycle*: protruding plates break away permanently.
     // Stage is derived from HP, so older saves load without extra migration.
     if(full&&!completeAirframe){
@@ -257,6 +628,10 @@ function drawEnemyModel(e,g,p){
       if(condition>.71 && pack.armorLeft)draw(pack.armorLeft,e.x,foot,e.z,r,r,r,yaw,tint,0,bodyTilt);
       if(condition>.29 && pack.armorRight)draw(pack.armorRight,e.x,foot,e.z,r,r,r,yaw,tint,0,bodyTilt);
       if((e.elite||e.boss)&&pack.eliteRig)draw(pack.eliteRig,e.x,foot,e.z,r,r,r,yaw,tint,.07,bodyTilt);
+      if(skin){
+        const signature=condition>.46?bossSignatures[skinId]:bossSignaturesLite[skinId];
+        if(signature)draw(signature,e.x,foot,e.z,r,r,r,yaw,[1,1,1],0,bodyTilt);
+      }
       // Volumetric optic flare; brighter when target is locked or taking aim.
       const opticPower=e.telegraph>0?.84:(e.attack<.37?.46:.13);
       const flicker=e.stun>0?.3:.85+.15*Math.sin(g.t*9+e.id);
@@ -267,6 +642,11 @@ function drawEnemyModel(e,g,p){
         draw(geom.orb,...at,r*.046,r*.029,r*.014,yaw,e.color,opticPower*flicker*.7);
       }
     }
+    // Stage164: an endemic aircraft is ONE complete mesh. Stage163 still
+    // attached the original drone's rotating engines and damaged drone rig to
+    // these silhouettes, making every species appear partially identical.
+    // Legacy flyers still receive their original articulated equipment.
+    if(!completeAirframe){
     if(kind==='drone'){
       for(const side of [-1,1]){
         if(!reduced){
@@ -358,6 +738,15 @@ function drawEnemyModel(e,g,p){
       const pulse=.09+.30*Math.max(0,Math.sin(g.t*(9+damage*9)+e.id)) + (Number(e.robotDamageHeat)||0)*.25;
       if(pack.reactor && d<(mobile?6.5:20))draw(pack.reactor,e.x,foot,e.z,r,r,r,yaw,[1,1,1],pulse);
     }
+    }else if(full&&(Number(e.attackPulse)||0)>.005){
+      // Compact muzzle flash at the endemic craft's OWN nose, not an old
+      // robot arm or a pair of bolted-on generic drone thrusters.
+      const f=clamp((Number(e.attackPulse)||0)/.19,0,1);
+      const pt=world(0,r*1.17,r*.72);
+      draw(geom.orb,...pt,r*(.12+f*.12),r*(.09+f*.08),r*(.12+f*.12),yaw,e.color,f*.9);
+    }
+    // HUD health bars are not part of the robot's painted metal surface.
+    if(skin)gl.uniform1f(u.uBossStyle,-1);
     if(e.maxhp>=120){
       const health=clamp(e.hp/e.maxhp,0,1),pt=world(0,r*2.44,0);
       draw(geom.cube,...pt,r*1.45,.038,.085,yaw,RF.dark,0);
@@ -365,6 +754,7 @@ function drawEnemyModel(e,g,p){
       draw(geom.cube,...hpPt,r*1.45*health,.042,.087,yaw,health>.33?[.25,.79,.59]:[.92,.30,.23],.54);
     }
   }finally{
+    gl.uniform1f(u.uBossStyle,-1);
     gl.uniform1f(u.uMatOverride,-1);
     gl.uniform1f(u.uRobotDamage,0);
   }

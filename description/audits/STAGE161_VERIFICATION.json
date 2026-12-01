@@ -1,0 +1,11 @@
+{
+  "build": 161,
+  "low_maps": 46,
+  "high_maps": 54,
+  "assertions": 2803,
+  "browser": 52,
+  "python": 16,
+  "integrity": 10,
+  "modules": 44,
+  "android_hardware": false
+}

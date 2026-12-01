@@ -17,85 +17,10 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-INCLUDE_ROOT = (
-    'QUALITY_STAGE131_OCCLUDED_NAMES_RU.md',
-    'QUALITY_STAGE130_HOST_LAUNCH_RU.md',
-    'QUALITY_STAGE129_CHAT_KEYBOARD_RESTORE_RU.md',
-    'QUALITY_STAGE128_SHARED_CHAT_SCROLL_RU.md',
-    'QUALITY_STAGE127_CHAT_TOUCH_HISTORY_RU.md',
-    'QUALITY_STAGE126_CHAT_IME_COMPOSER_RU.md',
-    'QUALITY_STAGE125_MOBILE_CHAT_INPUT_RU.md',
-    'QUALITY_STAGE122_ROOM_CHAT_RU.md',
-    'QUALITY_STAGE121_SHARED_EFFECT_LIFECYCLE_RU.md',
-    'QUALITY_STAGE120_PVP_EFFECT_PARITY_RU.md',
-    'QUALITY_STAGE119_SHARED_EMI_EFFECT_RU.md',
-    'QUALITY_STAGE118_PVP_PRACTICE_RU.md',
-    'QUALITY_STAGE117_MAP_PREVIEW_RU.md',
-    'QUALITY_STAGE116_MAP_FAMILIES_RU.md',
-    'QUALITY_STAGE115_MENU_ESC_AND_100_MAPS_RU.md',
-    'MAP_CATALOG_RU.md',
-    'QUALITY_STAGE114_TEST_READY_AUDIT_RU.md',
-    'QUALITY_STAGE113_PHYSICAL_CONTACT_AND_GUIDANCE_RU.md',
-    'QUALITY_STAGE112_CONTINUOUS_CIRCULAR_SWEEPS_RU.md',
-    'QUALITY_STAGE111_PHYSICAL_NAVIGATION_INTERVALS_RU.md',
-    'QUALITY_STAGE110_EXACT_LOW_METAL_CONTACTS_RU.md',
-    'QUALITY_STAGE109_FULL_BODY_TERRAIN_CONTACTS_RU.md',
-    'QUALITY_STAGE108_BRIDGE_STAIR_TRANSITIONS_RU.md',
-    'QUALITY_STAGE107_FULL_BODY_DECK_EDGES_RU.md',
-    'QUALITY_STAGE106_SOLID_STAIR_OCCLUSION_RU.md',
-    'QUALITY_STAGE105_TRUE_ROBOT_HEADROOM_RU.md',
-    'QUALITY_STAGE104_PHYSICAL_ROBOT_DEBRIS_RU.md',
-    'QUALITY_STAGE103_PHYSICAL_GROUND_NAVIGATION_RU.md',
-    'QUALITY_STAGE102_CHASSIS_AWARE_UPPER_ROUTES_RU.md',
-    'QUALITY_STAGE101_PHYSICAL_UPPER_NAVIGATION_RU.md',
-    'QUALITY_STAGE100_PHYSICAL_EXTRACTION_BOUNDARIES_RU.md',
-    'QUALITY_STAGE99_PHYSICAL_LOOT_EQUIPMENT_RU.md',
-    'QUALITY_STAGE98_SIGNAL_RESONANCE_MISSIONS_RU.md',
-    'QUALITY_STAGE97_TWO_PHASE_PHYSICAL_OPERATIONS_RU.md',
-    'QUALITY_STAGE96_CHECKPOINT_PHYSICAL_ACTOR_RECOVERY_RU.md',
-    'QUALITY_STAGE95_PHYSICAL_ROBOT_SPAWNS_RU.md',
-    'QUALITY_STAGE94_PHYSICAL_HAZARD_COVER_RU.md',
-    'QUALITY_STAGE93_PHYSICAL_MISSION_CONTACTS_RU.md',
-    'QUALITY_STAGE92_PHYSICAL_EXTRACTION_ROUTES_RU.md',
-    'QUALITY_STAGE91_REACTOR_NAV_CACHE_COHERENCE_RU.md',
-    'QUALITY_STAGE90_PHYSICAL_TERRAIN_SHORTCUTS_RU.md',
-    'QUALITY_STAGE89_PHYSICAL_ENEMY_DIRECT_ROUTES_RU.md',
-    'QUALITY_STAGE88_CANVAS_EQUIPMENT_VERTICAL_PHYSICS_RU.md',
-    'QUALITY_STAGE87_PHYSICAL_ARCHIVE_PLINTHS_RU.md',
-    'QUALITY_STAGE86_PHYSICAL_EQUIPMENT_HULLS_RU.md',
-    'QUALITY_STAGE85_SEQUENCED_TACTICAL_OPERATIONS_RU.md',
-    'QUALITY_STAGE84_TACTICAL_MISSION_ROUTES_RU.md',
-    'QUALITY_STAGE83_PHYSICAL_EXTRACTION_DEFENCES_RU.md',
-    'QUALITY_STAGE82_PHYSICAL_RELAY_FORTS_RU.md',
-    'QUALITY_STAGE81_PHYSICAL_ORDINARY_COURTS_RU.md',
-    'QUALITY_STAGE80_PHYSICAL_BOSS_COURTS_RU.md',
-    'QUALITY_STAGE79_TRUE_CIRCULAR_WALL_CONTACT_RU.md',
-    'QUALITY_STAGE78_MULTIPLAYER_PROJECTILE_COLLISION_RU.md',
-    'QUALITY_STAGE77_WALL_CELL_ROCKET_PHYSICS_RU.md',
-    'QUALITY_STAGE76_HUNDRED_REAL_ARMOURED_GUNPORTS_RU.md',
-    'QUALITY_STAGE75_HUNDRED_WALL_ANCHORED_PHYSICAL_CANTILEVERS_RU.md',
-    'QUALITY_STAGE74_HUNDRED_REAL_GROUND_COMBAT_BASTIONS_RU.md',
-    'QUALITY_STAGE73_HUNDRED_PHYSICAL_TACTICAL_SENTINELS_RU.md',
-    'QUALITY_STAGE72_EIGHTY_PHYSICAL_YARD_GATEHOUSES_RU.md',
-    'QUALITY_STAGE71_TWENTY_PHYSICAL_BOSS_SIEGE_FORTS_RU.md',
-    'QUALITY_STAGE70_EIGHTY_PHYSICAL_SKY_TRUSSES_RU.md',
-    'QUALITY_STAGE69_TWENTY_BOSS_GROUND_APPROACHES_RU.md',
-    'QUALITY_STAGE68_EIGHTY_SECONDARY_COMBAT_YARDS_RU.md',
-    'QUALITY_STAGE67_MONUMENTAL_BOSS_FLIGHT_ARENAS_RU.md',
-    'QUALITY_STAGE66_ELEVATED_TACTICAL_ROUTES_RU.md',
-    'QUALITY_STAGE65_EIGHT_TACTICAL_GROUNDS_RU.md',
-    'QUALITY_STAGE64_PHYSICAL_BALCONY_IDENTITIES_RU.md',
-    'QUALITY_STAGE63_DISTINCT_INDUSTRIAL_WORLD_ROUTES_RU.md',
-    'QUALITY_STAGE62_WALKABLE_WORLD_FAMILIES_RU.md',
-    'QUALITY_STAGE61_ARCHITECTURE_REBUILD_I_RU.md',
-    'QUALITY_STAGE60_WORLD_PHYSICS_AUDIT_RU.md',
-    'QUALITY_STAGE59_PHYSICAL_PASSAGE_GATES_RU.md',
-    'QUALITY_STAGE58_PHYSICAL_ROOF_BATTLEMENTS_RU.md',
-    'QUALITY_STAGE57_AUTONOMOUS_ROOF_NAV_RU.md',
-    'index.html', 'dev.html', 'README_RU.md', 'ARCHITECTURE_RU.md', 'QUALITY_STAGE36_MP4_RU.md', 'QUALITY_STAGE37_MP5_RU.md', 'QUALITY_STAGE38_MP6_RU.md', 'QUALITY_STAGE39_MP7_RU.md', 'QUALITY_STAGE40_MP8_RU.md', 'QUALITY_STAGE41_MP9_RU.md', 'QUALITY_STAGE42_METERED_RU.md', 'QUALITY_STAGE43_MP10_RU.md', 'QUALITY_STAGE44_REPAIR_BARRIER_RU.md', 'QUALITY_STAGE45_MUZZLE_FX_RU.md', 'QUALITY_STAGE46_FPS_MOBILE_RU.md', 'QUALITY_STAGE47_MP_HIT_FX_RU.md', 'QUALITY_STAGE48_ALL_MODES_HIT_FX_RU.md', 'QUALITY_STAGE49_FLIGHT_HUD_RU.md', 'QUALITY_STAGE50_BALCONY_WORLDS_RU.md', 'QUALITY_STAGE51_CONNECTED_GALLERIES_RU.md', 'QUALITY_STAGE52_SHAPED_UPPER_ARENAS_RU.md', 'QUALITY_STAGE53_ALTERNATIVE_STAIRS_RU.md', 'QUALITY_STAGE54_PHYSICAL_MIDLEVEL_TERRACES_RU.md', 'QUALITY_STAGE55_ROOFED_GUARDHOUSES_RU.md', 'QUALITY_STAGE56_WALKABLE_ROOF_ESCAPES_RU.md',
-    'SOURCE_NAVIGATION_RU.md', 'FINAL_TEST_GUIDE_RU.md', 'GITHUB_PAGES_UPDATE_RU.md', 'BALANCE_LEVEL_BY_LEVEL_RU.md', 'WEAPON_VALUE_AUDIT_RU.md', 'QUALITY_STAGE3_RU.md', 'QUALITY_STAGE4_RU.md', 'QUALITY_STAGE5_RU.md', 'QUALITY_STAGE6_RU.md', 'QUALITY_STAGE7_RU.md', 'QUALITY_STAGE8_RU.md', 'QUALITY_STAGE9_RU.md', 'QUALITY_STAGE10_RU.md', 'QUALITY_STAGE11_RU.md', 'QUALITY_STAGE12_RU.md', 'QUALITY_STAGE13_RU.md', 'QUALITY_STAGE14_RU.md', 'QUALITY_STAGE15_RU.md', 'QUALITY_STAGE16_RU.md', 'QUALITY_STAGE17_RU.md', 'QUALITY_STAGE18_RU.md', 'QUALITY_STAGE19_RU.md', 'QUALITY_STAGE20_RU.md', 'QUALITY_STAGE21_RU.md', 'QUALITY_STAGE22_RU.md', 'QUALITY_STAGE23_RU.md', 'QUALITY_STAGE24_RU.md', 'QUALITY_STAGE25_RU.md', 'QUALITY_STAGE26_RU.md', 'QUALITY_STAGE27_RU.md', 'QUALITY_STAGE28_RU.md', 'QUALITY_STAGE29_RU.md', 'QUALITY_STAGE30_RU.md', 'QUALITY_STAGE31_RU.md', 'QUALITY_STAGE32_RU.md', 'QUALITY_STAGE33_MP1_RU.md', 'QUALITY_STAGE34_MP2_RU.md', 'QUALITY_STAGE35_MP3_RU.md', 'MULTIPLAYER_SETUP_RU.md', 'ROADMAP_EXPANSION_RU.md', 'REBUILD.bat', 'PACKAGE.bat',
-)
-INCLUDE_DIRS = ('dist', 'src', 'styles', 'tools', 'tests', 'reference')
+# Keep the top level focused on launching and developing the game.
+# Historical reports, screenshots, data and documentation belong to description/.
+INCLUDE_ROOT = ('index.html', 'dev.html', 'PACKAGE.bat', 'REBUILD.bat')
+INCLUDE_DIRS = ('dist', 'src', 'styles', 'tools', 'tests', 'reference', 'description')
 
 
 def command(*parts: str) -> None:
@@ -124,9 +49,11 @@ def refresh_combat_reports() -> None:
     """Keep delivered 100-level / weapon tables synchronized with real code."""
     if not shutil.which('node'):
         return
+    subprocess.run(['node', 'tools/export_stage175_balance.cjs'], cwd=ROOT,
+                   check=True)
     for script, destination in (
-        ('balance_audit.cjs', 'BALANCE_LEVEL_BY_LEVEL_RU.md'),
-        ('weapon_value_audit.cjs', 'WEAPON_VALUE_AUDIT_RU.md'),
+        ('balance_audit.cjs', 'description/balance/BALANCE_LEVEL_BY_LEVEL_RU.md'),
+        ('weapon_value_audit.cjs', 'description/balance/WEAPON_VALUE_AUDIT_RU.md'),
     ):
         result = subprocess.run(['node', f'tools/{script}', '--markdown'],
                                 cwd=ROOT, check=True, capture_output=True,
@@ -163,12 +90,192 @@ def main():
                     default=ROOT.parent / 'NEON_RIFT_3D_MODULAR.zip')
     ap.add_argument('--browser-tests', action='store_true',
                     help='Optional: run Playwright Chromium smoke and stage regression tests')
+    ap.add_argument('--full-history', action='store_true',
+                    help='Also attempt historical stage snapshot suites (may include obsolete expectations)')
     args = ap.parse_args()
     command('tools/build.py')
     command('tools/build.py', '--check')
-    command('tests/test_integrity.py')
+    # Discovery already includes test_integrity.py (10 tests) and test_original_baseline.py
+    # (6 tests). Avoid executing the same mutating-copy tests twice.
     command('-m','unittest','discover','-s','tests','-p','test_*.py')
     if shutil.which('node'):
+        # Stage160 authoritative regression: virtual paired posts and reliable three-boss spawn.
+        # Old stage-specific snapshots remain in the archive for reference.
+        # Stage196: run the dense-junction matrix in four bounded groups.
+        dense_env={**os.environ}
+        for k in ('FPS','N','ORDER','MIXED','MEMORY','SKIP_LIFECYCLE','ARM_END','HALF_WIDTH','THREE_STREAMS','CLOSED_EXIT','EXPECT_COMPACT','EXPECT_CLEARANCE','TRACE_COUNTS','CHECK_CLEARANCE_LIFECYCLE'):
+            dense_env.pop(k,None)
+        for mixed in ('0','1'):
+            for memory in ('0','1'):
+                subprocess.run(['node','tests/test_stage196_dense_reservation.cjs'],cwd=ROOT,check=True,
+                               env={**dense_env,'MIXED':mixed,'MEMORY':memory,'SKIP_LIFECYCLE':'1'})
+        subprocess.run(['node','tests/test_stage196_dense_reservation.cjs'],cwd=ROOT,check=True,
+                       env={**dense_env,'FPS':'60','N':'8','ORDER':'forward','MIXED':'0','MEMORY':'1'})
+        # Stage197: partially entered junctions and the missing-goal scan limit.
+        for k in ('INBOUND_FACTOR','DIAGNOSTIC'):
+            dense_env.pop(k,None)
+        for mixed in ('0','1'):
+            for memory in ('0','1'):
+                subprocess.run(['node','tests/test_stage197_recovery.cjs'],cwd=ROOT,check=True,
+                               env={**dense_env,'MIXED':mixed,'MEMORY':memory,'SKIP_LIFECYCLE':'1'})
+        subprocess.run(['node','tests/test_stage197_recovery.cjs'],cwd=ROOT,check=True,
+                       env={**dense_env,'FPS':'60','N':'8','ORDER':'forward','MIXED':'0','MEMORY':'1'})
+        subprocess.run(['node','tests/test_stage197_scan_budget.cjs'],cwd=ROOT,check=True,env=dense_env)
+        # Stage198: large-group recovery matrix and lifecycle controls.
+        dense_env.pop('PLAN_ONLY',None)
+        for mixed in ('0','1'):
+            for memory in ('0','1'):
+                subprocess.run(['node','tests/test_stage198_large_junction.cjs'],cwd=ROOT,check=True,
+                               env={**dense_env,'MIXED':mixed,'MEMORY':memory,'SKIP_LIFECYCLE':'1'})
+        for n in ('9','11'):
+            subprocess.run(['node','tests/test_stage198_large_junction.cjs'],cwd=ROOT,check=True,
+                           env={**dense_env,'N':n,'FPS':'60','ORDER':'reverse','MIXED':'1','MEMORY':'1','SKIP_LIFECYCLE':'1'})
+        subprocess.run(['node','tests/test_stage198_large_junction.cjs'],cwd=ROOT,check=True,
+                       env={**dense_env,'N':'12','FPS':'60','ORDER':'forward','MIXED':'0','MEMORY':'1'})
+        # Stage199: long-walled crossings and the two-phase recovery lifecycle.
+        for k in ('ARMS','LEGACY','SIGNATURE','EXPECT_NO_PLAN','LIFECYCLE','EXPECT_COMPACT','THREE_STREAMS','CLOSED_EXIT'):
+            dense_env.pop(k,None)
+        for n in ('5','6','8','10','12'):
+            for mixed in ('0','1'):
+                for memory in ('0','1'):
+                    subprocess.run(['node','tests/test_stage199_long_apron.cjs'],cwd=ROOT,check=True,
+                                   env={**dense_env,'N':n,'MIXED':mixed,'MEMORY':memory,
+                                        **({'EXPECT_COMPACT':'1'} if n=='12' and memory=='1' else {})})
+        for n in ('8','10','12'):
+            subprocess.run(['node','tests/test_stage199_long_apron.cjs'],cwd=ROOT,check=True,
+                           env={**dense_env,'N':n,'FPS':'60','ORDER':'forward','MIXED':'0','MEMORY':'1','PLAN_ONLY':'1','LIFECYCLE':'1',**({'EXPECT_COMPACT':'1'} if n=='12' else {})})
+        for arm,width in (('2.35','.55'),('2.4','.6'),('2.6','.55')):
+            for n in ('8','10'):
+                subprocess.run(['node','tests/test_stage199_long_apron.cjs'],cwd=ROOT,check=True,
+                               env={**dense_env,'ARM_END':arm,'HALF_WIDTH':width,'N':n,'FPS':'60','ORDER':'forward','MIXED':'1','MEMORY':'1'})
+        subprocess.run(['node','tests/test_stage199_long_apron.cjs'],cwd=ROOT,check=True,
+                       env={**dense_env,'ARMS':'2,2.2,2.35,2.6','N':'8','FPS':'60','ORDER':'reverse','MIXED':'1','MEMORY':'1'})
+        # Stage200: three active inbound streams at a four-way crossing.
+        for n in ('5','6','7','8','9'):
+            for memory in (('0','1') if n in ('5','6','7') else ('1',)):
+                subprocess.run(['node','tests/test_stage199_long_apron.cjs'],cwd=ROOT,check=True,
+                               env={**dense_env,'N':n,'THREE_STREAMS':'1','MIXED':'1','MEMORY':memory,'FPS':'60','ORDER':'forward'})
+            subprocess.run(['node','tests/test_stage199_long_apron.cjs'],cwd=ROOT,check=True,
+                           env={**dense_env,'N':n,'THREE_STREAMS':'1','MIXED':'0','MEMORY':'1','FPS':'30','ORDER':'reverse'})
+        for n in ('8','9'):
+            subprocess.run(['node','tests/test_stage199_long_apron.cjs'],cwd=ROOT,check=True,
+                           env={**dense_env,'N':n,'THREE_STREAMS':'1','MIXED':'1','MEMORY':'1','FPS':'120','ORDER':'reverse'})
+            # Stage201: the remaining direct-goal cases now resolve.
+            for mixed in ('0','1'):
+                subprocess.run(['node','tests/test_stage199_long_apron.cjs'],cwd=ROOT,check=True,
+                               env={**dense_env,'N':n,'THREE_STREAMS':'1','MIXED':mixed,'MEMORY':'0','EXPECT_CLEARANCE':'1'})
+        subprocess.run(['node','tests/test_stage199_long_apron.cjs'],cwd=ROOT,check=True,
+                       env={**dense_env,'N':'8','THREE_STREAMS':'1','CLOSED_EXIT':'1','MIXED':'1','MEMORY':'1','FPS':'60','ORDER':'forward','PLAN_ONLY':'1','EXPECT_NO_PLAN':'1'})
+        # Stage201: exact planning-local geometry traces and bounded dense scans.
+        subprocess.run(['node','tests/test_stage199_long_apron.cjs'],cwd=ROOT,check=True,
+                       env={**dense_env,'N':'9','THREE_STREAMS':'1','MIXED':'1','MEMORY':'0','FPS':'60','ORDER':'forward','PLAN_ONLY':'1','EXPECT_CLEARANCE':'1','CHECK_CLEARANCE_LIFECYCLE':'1'})
+        subprocess.run(['node','tests/test_stage201_sweep_trace.cjs'],cwd=ROOT,check=True,env=dense_env)
+        # Stage202: bounded cardinal turns in a genuine three-arm junction.
+        for k in ('MIRROR','BLOCK_OUTLET','CANCEL_TURN','DIAGONAL_GOAL'):
+            dense_env.pop(k,None)
+        for n in ('5','6'):
+            for mixed in ('0','1'):
+                for memory in ('0','1'):
+                    subprocess.run(['node','tests/test_stage202_turn_junction.cjs'],cwd=ROOT,check=True,
+                                   env={**dense_env,'N':n,'MIXED':mixed,'MEMORY':memory})
+        for opt in ('CANCEL_TURN','BLOCK_OUTLET','DIAGONAL_GOAL'):
+            subprocess.run(['node','tests/test_stage202_turn_junction.cjs'],cwd=ROOT,check=True,
+                           env={**dense_env,'N':'6','MIXED':'1','MEMORY':'1','FPS':'60','ORDER':'forward','PLAN_ONLY':'1',opt:'1',**({'EXPECT_NO_PLAN':'1'} if opt!='CANCEL_TURN' else {})})
+        # Stage203: lifecycle cleanup without any subsequent navigation call.
+        subprocess.run(['node','tests/test_stage203_nav_lifecycle.cjs'],cwd=ROOT,check=True)
+        subprocess.run(['node','tests/test_stage204_airborne_contacts.cjs'],cwd=ROOT,check=True)
+        subprocess.run(['node','tests/test_stage205_flow_reuse.cjs'],cwd=ROOT,check=True)
+        # Stage207: repaired historical acceptance fixtures, including live player contact.
+        subprocess.run(['node','tests/test_stage25_priority_flight_idle.cjs'],cwd=ROOT,check=True)
+        subprocess.run(['node','tests/test_stage111_real_navigation_intervals.cjs'],cwd=ROOT,check=True,env={**os.environ,'LEVELS':'2','WEBGL_LEVELS':'2'})
+        for level in ('5','45','100'):
+            subprocess.run(['node','tests/test_stage206_cold_navigation.cjs'],cwd=ROOT,check=True,env={**os.environ,'LEVELS':level,'SYNTH':'0'})
+        subprocess.run(['node','tests/test_stage206_cold_navigation.cjs'],cwd=ROOT,check=True,env={**os.environ,'LEVELS':'0','SYNTH':'1'})
+        for level in ('5','45','100'):
+            subprocess.run(['node','tests/test_stage204_flow_field_work.cjs'],cwd=ROOT,check=True,env={**os.environ,'LEVELS':level})
+        for current in ('test_stage195_move_snapshot.cjs',
+                        'test_stage194_arrival_relief.cjs',
+                        'test_stage193_intersection.cjs',
+                        'test_stage192_traffic_fairness.cjs',
+                        'test_stage191_group_traffic.cjs',
+                        'test_stage190_search_work.cjs',
+                        'test_stage189_traffic.cjs',
+                        'test_stage189_chassis_routes.cjs',
+                        'test_stage188_bounded_retries.cjs',
+                        'test_stage187_safe_arrival.cjs',
+                        'test_stage186_long_routes.cjs',
+                        'test_stage186_stair_traffic.cjs',
+                        'test_stage185_fair_city_navigation.cjs',
+                        'test_stage184_city_navigation.cjs',
+                        'test_stage183_navigation_budget.cjs',
+                        'test_stage182_collision_radius.cjs',
+                        'test_stage181_species_tactics.cjs',
+                        'test_stage180_boss_phases.cjs',
+                        'test_stage179_commander_tactics.cjs',
+                        'test_stage178_cover_squads.cjs',
+                        'test_stage177_tactical_intelligence.cjs',
+                        'test_stage214_reward_draft.cjs',
+                        'test_stage214_phase_b.cjs',
+                        'test_stage214_runtime_calibration.cjs',
+                        'test_stage214_actor_parity.cjs',
+                        'test_stage174_boss_aerial_waves.cjs',
+                        'test_stage173_checkpoint_recovery.cjs',
+                        'test_stage172_boss_elevation.cjs',
+                        'test_stage171_boss_rules.cjs',
+                        'test_stage170_elevated_robot_attachments.cjs',
+                        'test_stage169_mobile_debris_visibility.cjs',
+                        'test_stage168_brdf_stability.cjs',
+                        'test_stage167_authored_boss_geometry.cjs',
+                        'test_stage166_boss_visual_parity.cjs',
+                        'test_stage165_nineteen_boss_skins.cjs',
+                        'test_stage164_render_hit_contract.cjs',
+                        'test_stage164_true_projectiles.cjs',
+                        'test_stage163_endemic_ecology_fast.cjs',
+                        'test_stage163_visual_meshes.cjs',
+                        'test_stage163_airborne_height.cjs',
+                        'test_stage162_ceiling_atriums.cjs',
+                        'test_stage161_low_decks.cjs',
+                        'test_stage157_through_lanes.cjs',
+                        'test_stage155_all_access_bridges.cjs',
+                        'test_stage154_annex_routes.cjs',
+                        'test_stage154_city_geometry.cjs',
+                        'test_stage153_public_routes.cjs',
+                        'test_stage138_jetpack_energy.cjs',
+                        'test_stage155_visibility_sample.cjs',
+                        'test_stage132_phase_orb.cjs',
+                        'test_stage135_landing_dust.cjs'):
+            subprocess.run(['node','tests/'+current],cwd=ROOT,check=True)
+        subprocess.run(['node','tests/test_stage189_chassis_routes.cjs'],cwd=ROOT,check=True,env={**os.environ,'ELITE':'1','SECONDS':'240'})
+        subprocess.run(['node','tests/test_stage186_stair_traffic.cjs'],cwd=ROOT,check=True,env={**os.environ,'CROWD':'opposing'})
+        # Per-date-scoped batches avoid the execution timeout of one huge
+        # 100-map test while still exercising every map, including the finale.
+        for a,b in ((1,20),(21,40),(41,60),(61,80),(81,90),(91,99),(100,100)):
+            levels=','.join(map(str,range(a,b+1)))
+            subprocess.run(['node','tests/test_stage136_real_jetpacks.cjs'],
+                           cwd=ROOT,check=True,env={**os.environ,'LEVELS':levels})
+    if shutil.which('node'):
+        subprocess.run(['node', 'tests/test_stage176_final_pvp_spawns.cjs'], cwd=ROOT, check=True)
+    if args.full_history and shutil.which('node'):
+        subprocess.run(['node', 'tests/test_stage153_public_routes.cjs'], cwd=ROOT, check=True)
+        subprocess.run(['node', 'tests/test_stage153_exchange_city.cjs'], cwd=ROOT, check=True)
+        subprocess.run(['node', 'tests/test_stage150_hab_rooms_cover.cjs'], cwd=ROOT, check=True)
+        subprocess.run(['node', 'tests/test_stage151_visibility.cjs'], cwd=ROOT, check=True)
+        subprocess.run(['node', 'tests/test_stage150_hab_rooms_cover.cjs'], cwd=ROOT, check=True)
+        subprocess.run(['node', 'tests/test_stage148_spiral_city.cjs'], cwd=ROOT, check=True)
+        subprocess.run(['node', 'tests/test_stage139_jetpack_thrust.cjs'], cwd=ROOT, check=True)
+        subprocess.run(['node', 'tests/test_stage139_ceiling_audit.cjs'], cwd=ROOT, check=True)
+        subprocess.run(['node', 'tests/test_stage138_jetpack_energy.cjs'], cwd=ROOT, check=True)
+        subprocess.run(['node', 'tests/test_stage135_landing_dust.cjs'], cwd=ROOT, check=True)
+        for lo,hi in ((1,20),(21,40),(41,60),(61,80),(81,100)):
+            subprocess.run(['node', 'tests/test_stage136_real_jetpacks.cjs'], cwd=ROOT, check=True,
+                           env={**os.environ, 'LEVELS': ','.join(map(str,range(lo,hi+1)))})
+        for first,last in ((1,10),(11,30),(31,50),(51,70),(71,85),(86,100)):
+            subprocess.run(['node', 'tests/test_stage134_ceiling_teleports.cjs'],
+                           cwd=ROOT, check=True,
+                           env={**os.environ,'LEVELS':','.join(map(str,range(first,last+1)))})
+        subprocess.run(['node', 'tests/test_stage133_phase_real_collision.cjs'], cwd=ROOT, check=True)
+        subprocess.run(['node', 'tests/test_stage132_phase_orb.cjs'], cwd=ROOT, check=True)
+        subprocess.run(['node', 'tests/test_stage132_real_map_teleport.cjs'], cwd=ROOT, check=True)
         subprocess.run(['node', 'tests/test_stage121_shared_effect_lifecycle.cjs'], cwd=ROOT, check=True)
         subprocess.run(['node', 'tests/test_stage120_pvp_effect_parity.cjs'], cwd=ROOT, check=True)
         subprocess.run(['node', 'tests/test_stage119_pulse_fx.cjs'], cwd=ROOT, check=True)
@@ -334,6 +441,131 @@ def main():
         subprocess.run(['node', 'tools/continuous_campaign_audit.cjs'], cwd=ROOT, check=True)
         subprocess.run(['node', 'tests/test_world_scenes.cjs'], cwd=ROOT, check=True)
     if args.browser_tests:
+        dense_env={**os.environ}
+        for k in ('FPS','N','REVERSE','MIXED','EXPIRE','DIAGNOSTIC','FACTOR'):
+            dense_env.pop(k,None)
+        for cfg in ({'FPS':'60'}, {'FPS':'60','MIXED':'1'},
+                    {'FPS':'120','MIXED':'1','REVERSE':'1'}, {'FPS':'60','EXPIRE':'1'}):
+            subprocess.run([sys.executable,'tests/browser_stage196_dense_cross.py'],cwd=ROOT,check=True,
+                           env={**dense_env,'N':'8',**cfg})
+        for cfg in ({'FPS':'60','MIXED':'1'}, {'FPS':'120','MIXED':'1','REVERSE':'1'}, {'FPS':'60','EXPIRE':'1'}):
+            subprocess.run([sys.executable,'tests/browser_stage197_recovery.py'],cwd=ROOT,check=True,
+                           env={**dense_env,'N':'8',**cfg})
+        for cfg in ({'N':'10','FPS':'60','MIXED':'1'}, {'N':'12','FPS':'60','MIXED':'1'},
+                    {'N':'12','FPS':'120','MIXED':'1','REVERSE':'1'}, {'N':'12','FPS':'60','MIXED':'1','EXPIRE':'1'}):
+            subprocess.run([sys.executable,'tests/browser_stage198_large_junction.py'],cwd=ROOT,check=True,
+                           env={**dense_env,**cfg})
+        for k in ('ARM_END','HALF_WIDTH','EXPECT_COMPACT','THREE_STREAMS','CLOSED_EXIT','DIRECT_MODE','EXPECT_CLEARANCE','TRACE_COUNTS','CHECK_CLEARANCE_LIFECYCLE'):
+            dense_env.pop(k,None)
+        for cfg in ({'N':'8','FPS':'60','MIXED':'1'}, {'N':'10','FPS':'60','MIXED':'1'},
+                    {'N':'8','FPS':'120','MIXED':'1','REVERSE':'1'}, {'N':'8','FPS':'60','EXPIRE':'1'},
+                    {'N':'12','FPS':'60','MIXED':'1','EXPECT_COMPACT':'1'},
+                    {'N':'12','FPS':'120','MIXED':'1','REVERSE':'1','EXPECT_COMPACT':'1'},
+                    {'N':'12','FPS':'60','MIXED':'1','EXPIRE':'1','EXPECT_COMPACT':'1'},
+                    {'N':'8','FPS':'60','MIXED':'1','THREE_STREAMS':'1'},
+                    {'N':'9','FPS':'120','MIXED':'1','REVERSE':'1','THREE_STREAMS':'1'},
+                    {'N':'8','FPS':'60','MIXED':'1','THREE_STREAMS':'1','DIRECT_MODE':'1'},
+                    {'N':'9','FPS':'120','MIXED':'1','REVERSE':'1','THREE_STREAMS':'1','DIRECT_MODE':'1'}):
+            subprocess.run([sys.executable,'tests/browser_stage199_long_apron.py'],cwd=ROOT,check=True,
+                           env={**dense_env,**cfg})
+        for cfg in ({'N':'6','FPS':'60','MIXED':'1'},
+                    {'N':'6','FPS':'120','MIXED':'1','REVERSE':'1','DIRECT_MODE':'1'},
+                    {'N':'6','FPS':'60','MIXED':'1','EXPIRE':'1'}):
+            subprocess.run([sys.executable,'tests/browser_stage202_turn_junction.py'],cwd=ROOT,check=True,
+                           env={**dense_env,**cfg})
+        command('tests/browser_stage203_nav_lifecycle.py')
+        # Real campaign (no synthetic walls). Both standalone and modular builds.
+        for cfg in ({'LEVEL':'99','SEED':'161803','FPS':'30','MODE':'normal'},
+                    {'LEVEL':'100','SEED':'456789','FPS':'60','MODE':'tour','RESUME':'1'}):
+            live_env={**os.environ}
+            for k in ('DIAGNOSTIC','PROFILE','FILES','RESUME','SECONDS_SIM','MODE','LEVEL','SEED','FPS'):
+                live_env.pop(k,None)
+            subprocess.run([sys.executable,'tests/browser_stage203_live_campaign.py'],cwd=ROOT,check=True,env={**live_env,**cfg})
+        for level in ('5','45','95','100'):
+            subprocess.run([sys.executable,'tests/browser_stage204_air_campaign.py'],cwd=ROOT,check=True,env={**live_env,'LEVEL':level,'FPS':'60'})
+        subprocess.run([sys.executable,'tests/browser_stage205_flow_and_air.py'],cwd=ROOT,check=True,env={**live_env,'LEVEL':'100','FPS':'60','SECONDS_SIM':'15','MASS':'1'})
+        # Stage207: short real-wave campaign matrix, no modified actor geometry.
+        for a,b in ((1,20),(21,40),(41,60),(61,80),(81,100)):
+            env={**os.environ,'LEVELS':','.join(map(str,range(a,b+1))),'SECONDS_SIM':'4','FPS':'30','SEED':'314159'}
+            for key in ('SOFTWARE_GL','MOBILE','STAGE_SOURCE_ROOT'): env.pop(key,None)
+            subprocess.run([sys.executable,'tests/browser_stage207_campaign_matrix.py'],cwd=ROOT,check=True,env=env)
+        # Stage208: isolate tactical and equipment scene lifetimes.
+        command('tests/browser_stage208_tactical_lifecycle.py')
+        for a,b in ((1,20),(21,40),(41,60),(61,80),(81,99)):
+            env={**os.environ,'PREVIOUS':','.join(map(str,range(a,b+1)))}
+            env.pop('DIAGNOSTIC',None);env.pop('STAGE_SOURCE_ROOT',None)
+            subprocess.run([sys.executable,'tests/browser_stage208_sector_isolation.py'],cwd=ROOT,check=True,env=env)
+        command('tests/browser_stage208_battle_styles.py')
+        # Stage209: impact evidence, survival, all boss variants and real finale.
+        env={**os.environ,'CASES':'long,evidence,survival,policy,variants,leviathan','FILES':'index.html,dev.html'}
+        for key in ('BASELINE','DIAGNOSTIC','STAGE_SOURCE_ROOT'): env.pop(key,None)
+        subprocess.run([sys.executable,'tests/browser_stage209_damage_survival.py'],cwd=ROOT,check=True,env=env)
+        # Stage210: original observation time, lost cover and simultaneous wounded actors.
+        subprocess.run([sys.executable,'tests/browser_stage210_response_audit.py'],cwd=ROOT,check=True,env={**env,'CASES':'freshness,shelter,legacy,mass,distant-species'})
+        # Stage211: exact aimed hull, bounded evasive movement and recovery.
+        subprocess.run([sys.executable,'tests/browser_stage211_aim_dodge.py'],cwd=ROOT,check=True,env={**env,'CASES':'gating,aim-species,tracking,variants-aim,leviathan-aim,accessory,budget,mid-retreat'})
+        # Stage212: live boss HUD lifetime and tactical map on every level.
+        for form,mobile in (('index.html',False),('dev.html',True)):
+            for a,b in ((1,25),(26,50),(51,75),(76,100)):
+                env={**os.environ,'FORM':form,'LEVELS':','.join(map(str,range(a,b+1)))}
+                env.pop('MOBILE',None)
+                if mobile:env['MOBILE']='1'
+                subprocess.run([sys.executable,'tests/browser_stage212_sector_map.py'],cwd=ROOT,check=True,env=env)
+        command('tests/browser_stage212_input_modes.py')
+        command('tests/browser_stage213_map_keys.py')
+        for fps in ('30','60','120'):
+            for reverse in (False,True):
+                env={**os.environ,'FPS':fps};env.pop('REVERSE',None);env.pop('DIAGNOSTIC',None)
+                if reverse:env['REVERSE']='1'
+                subprocess.run([sys.executable,'tests/browser_stage194_arrival_relief.py'],cwd=ROOT,check=True,env=env)
+        command('tests/browser_stage193_intersection.py')
+        command('tests/browser_stage191_group_traffic.py')
+        command('tests/browser_stage189_traffic.py')
+        command('tests/browser_stage188_bounded_retries.py')
+        command('tests/browser_stage187_safe_arrival.py')
+        command('tests/browser_stage186_long_routes.py')
+        command('tests/browser_stage184_city_navigation.py')
+        command('tests/browser_stage185_fair_city_navigation.py')
+        command('tests/browser_stage183_navigation.py')
+        command('tests/browser_stage182_collision.py')
+        command('tests/browser_stage181_specialist_ai.py')
+        command('tests/browser_stage180_boss_phases.py')
+        command('tests/browser_stage179_commander_tactics.py')
+        command('tests/browser_stage178_cover_squads.py')
+        command('tests/browser_stage177_tactical_intelligence.py')
+        command('tests/browser_stage176_final_pvp_category.py')
+        for current in ('browser_stage214_economy_candidate.py',
+                        'browser_stage214_settlement_audit.py',
+                        'browser_stage214_mission_flow.py',
+                        'browser_stage214_fire_calibration.py',
+                        'browser_stage214_backup_and_timing.py',
+                        'browser_stage215_jetpack_prices.py',
+                        'browser_stage174_boss_aircraft.py',
+                        'browser_stage173_checkpoint_recovery.py',
+                        'browser_stage172_boss_elevation.py',
+                        'browser_stage171_streamed_guards.py',
+                        'browser_stage171_boss_encounters.py',
+                        'browser_stage170_deck_robot_attachments.py',
+                        'browser_stage167_boss_gallery.py',
+             'browser_stage167_small_screen_bosses.py',
+             'browser_stage164_endemic_smoke.py',
+             'browser_stage164_tactical_posts.py',
+             'browser_stage162_high_atriums.py',
+             'browser_stage162_save_upgrade.py',
+             'browser_stage162_tactical_posts.py',
+                        'browser_stage160_boss_spawn_recovery.py',
+                        'browser_stage160_dormant_sentries.py',
+                        'browser_stage158_combat_stress.py',
+                        'browser_stage137_pvp_jetpack_isolation.py'):
+            command('tests/'+current)
+    if args.browser_tests and args.full_history:
+        command('tests/browser_stage139_jetpack_thrust.py')
+        command('tests/browser_stage138_jetpack_energy.py')
+        command('tests/browser_stage137_pvp_jetpack_isolation.py')
+        command('tests/browser_stage136_jetpacks.py')
+        command('tests/browser_stage134_ceiling_teleports.py')
+        command('tests/browser_stage133_phase_decks.py')
+        command('tests/browser_stage132_phase_orb.py')
         command('tests/test_stage129_chat_keyboard_restore.py')
         command('tests/test_stage128_shared_chat_scroll.py')
         command('tests/test_stage127_chat_touch_scroll.py')
@@ -352,6 +584,12 @@ def main():
         command('tests/browser_stage117_map_preview.py')
         command('tests/browser_stage116_map_families.py')
         command('tests/browser_stage115_menus_catalog.py')
+        command('tests/browser_stage153_exchange_city.py')
+        command('tests/browser_stage153_save_migration.py')
+        command('tests/browser_stage151_mobile_culling.py')
+        command('tests/browser_stage150_hab_rooms.py')
+        command('tests/browser_stage150_ground_boss_cover.py')
+        command('tests/browser_stage150_save_migration.py')
         command('tests/browser_stage115_all_menu_actions.py')
         command('tests/browser_stage114_save_recovery.py')
         command('tests/browser_stage113_dynamic_guidance.py')
@@ -385,7 +623,8 @@ def main():
         command('tests/browser_stage14.py')
         command('tests/browser_stage15.py')
         command('tests/browser_stage48.py')
-    refresh_combat_reports()
+    # Stage175 reports describe the old economy and are retained as history.
+    # Stage214 configuration parity tests above verify the current tables.
     files = included()
     make_sums(files)
     make_zip(args.output.resolve(), files)

@@ -26,7 +26,7 @@ for(const f of ['03-height-and-collision.js','04a-static-world-solids.js',
 const ev=code=>vm.runInContext(code,ctx);
 const expected={2:1,4:3,6:2,9:2};
 const MP=fs.readFileSync(path.resolve(__dirname,'../src/21b-multiplayer-lobby.js'),'utf8');
-check(/const MP_VERSION=(6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42)\b/.test(MP),'shaped arenas require a new multiplayer geometry version');
+check(/const MP_VERSION=(6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42|45)\b/.test(MP),'shaped arenas require a new multiplayer geometry version');
 
 function route(from,to,y){
  const size=ctx.mapSize,at=(x,z)=>z*size+x;

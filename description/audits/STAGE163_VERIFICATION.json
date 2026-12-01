@@ -1,0 +1,29 @@
+{
+  "build": 163,
+  "date": "2026-11-24",
+  "basis": "Stage162",
+  "added": {
+    "ground": 10,
+    "air": 8,
+    "blocks": 10
+  },
+  "ceiling": {
+    "low": 30,
+    "high": 70
+  },
+  "completed_checks": {
+    "endemic_pool": 2704,
+    "unique_visual_meshes": 35,
+    "vertical_flight": 9024,
+    "browser_scenes": 18,
+    "stage162_ceiling": 4688,
+    "integrity": 10,
+    "python_unittest": 16,
+    "javascript_modules": 44
+  },
+  "not_verified": [
+    "Android hardware WebGL and FPS",
+    "full-history legacy tests",
+    "WAN PvP two real devices"
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "stage": 156,
+  "source_stage": 155,
+  "release_date": "2026-11-24",
+  "change_scope": "sector 100 ground-level backstreets only",
+  "new_ground_nooks": 22,
+  "new_physical_props": 110,
+  "authored_AABB": 5105,
+  "static_physical_AABB": 7062,
+  "spatial_index_refs": 61856,
+  "checkpoint_schema": "v31",
+  "multiplayer_version": 45,
+  "tests": {
+    "new_physics_checks": 62486,
+    "nook_actor_steps": 1672,
+    "nook_blocked_shots": 22,
+    "city_geometry_checks": 78054,
+    "browser_checks": 128,
+    "save_profiles": 4,
+    "jetpack_all_100_maps": 54460,
+    "jetpack_energy": 104374,
+    "jetpack_thrust": 44,
+    "pvp_browser": 120,
+    "boss_movement_steps": 1000,
+    "boss_intersections": 0,
+    "ground_boss_checks": 14,
+    "phase_orb_checks": 233,
+    "landing_dust_checks": 321,
+    "visibility_checks": 119767,
+    "python_unit_pass": 16,
+    "js_modules": 44
+  },
+  "limitations": [
+    "no real Android hardware WebGL/FPS test",
+    "no real two-device PvP test",
+    "full historical regression suite not run"
+  ]
+}

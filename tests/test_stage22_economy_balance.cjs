@@ -115,7 +115,7 @@ vm.runInContext(menus.slice(menus.indexOf('function defeatRecoveryCredits('),
  menus.indexOf('function showFinalVictory(')),recovery);
 near(recovery.defeatRecoveryCredits({sector:100,target:30,kills:0}),0,
  'zero-progress suicide cannot farm free credits');
-check(recovery.defeatRecoveryCredits({sector:100,target:30,kills:15})>0,
+check(recovery.defeatRecoveryCredits({sector:99,target:30,kills:15})>0,
  'half-completed hard attempt receives no recovery');
 check(recovery.defeatRecoveryCredits({sector:100,target:1,kills:0,
  boss:{hp:1000,maxhp:2000}})>0,

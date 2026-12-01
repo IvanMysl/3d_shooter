@@ -81,5 +81,5 @@ test(ctx.mpProjectileRadius(m.projectiles[0].w)===m.projectiles[0].rad &&
  'all server projectiles and client display share their physical radii');
 // Network version protects owners from mismatched collision semantics.
 test(Number(src('00-core-save.js').match(/const GAME_BUILD='(\d+)'/)?.[1])>=78,'build is Stage78 or newer');
-test(/const MP_VERSION=(31|32|33|34|35|36|37|38|39|40|41|42)\b/.test(src('21b-multiplayer-lobby.js')),'network collision version bumped');
+test(/const MP_VERSION=(31|32|33|34|35|36|37|38|39|40|41|42|45)\b/.test(src('21b-multiplayer-lobby.js')),'network collision version bumped');
 console.log(`Stage78 PvP projectile geometry: ${checked} checks passed`);

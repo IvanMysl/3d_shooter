@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -22,6 +23,18 @@ MANIFEST = json.loads((ROOT / 'src/manifest.json').read_text('utf-8'))
 
 
 class AssetParser(HTMLParser):
+    def feed_document(self, html: str) -> None:
+        # HTMLParser buffers the entire megabyte inline JS/CSS body, and its
+        # fallback scanning can be quadratic on large realistic scripts.
+        # Asset/ID checks need only TAGS, not the contents of raw elements.
+        # build.py separately rejects nested </script> / </style> tokens.
+        markup = re.sub(r'(<script\b[^>]*>).*?(</script\s*>)',
+                        lambda m: m[1] + m[2], html, flags=re.I | re.S)
+        markup = re.sub(r'(<style\b[^>]*>).*?(</style\s*>)',
+                        lambda m: m[1] + m[2], markup, flags=re.I | re.S)
+        self.feed(markup)
+        self.close()
+
     def __init__(self):
         super().__init__()
         self.scripts = []
@@ -133,7 +146,7 @@ class ModularIntegrity(unittest.TestCase):
 
     def test_dev_uses_all_local_assets_in_order(self):
         doc = AssetParser()
-        doc.feed((ROOT / 'dev.html').read_text('utf-8'))
+        doc.feed_document((ROOT / 'dev.html').read_text('utf-8'))
         self.assertEqual(doc.external, [])
         self.assertEqual([x.get('href') for x in doc.css],
                          ['styles/' + f for f in MANIFEST['styleOrder']])
@@ -145,8 +158,8 @@ class ModularIntegrity(unittest.TestCase):
     def test_launchers_share_exact_dom_ids(self):
         # Prevent index.html from getting a new control which dev.html lacks.
         standalone, developer = AssetParser(), AssetParser()
-        standalone.feed((ROOT / 'index.html').read_text('utf-8'))
-        developer.feed((ROOT / 'dev.html').read_text('utf-8'))
+        standalone.feed_document((ROOT / 'index.html').read_text('utf-8'))
+        developer.feed_document((ROOT / 'dev.html').read_text('utf-8'))
         self.assertEqual(set(standalone.ids), set(developer.ids))
         self.assertEqual(len(standalone.ids), len(set(standalone.ids)))
         self.assertEqual(len(developer.ids), len(set(developer.ids)))
@@ -156,7 +169,7 @@ class ModularIntegrity(unittest.TestCase):
     def test_standalone_has_all_assets_inline(self):
         page = (ROOT / 'index.html').read_bytes()
         doc = AssetParser()
-        doc.feed(page.decode('utf-8'))
+        doc.feed_document(page.decode('utf-8'))
         self.assertEqual(doc.external, [])
         self.assertEqual(doc.css, [])
         self.assertEqual(len(doc.scripts), 2)

@@ -13,7 +13,7 @@ const lobby=fs.readFileSync(path.join(root,'src/21b-multiplayer-lobby.js'),'utf8
 const match=fs.readFileSync(path.join(root,'src/21d-multiplayer-movement.js'),'utf8');
 function simpleUI(){return app(new FakeMetered());}
 async function test(){
- check(/const MP_VERSION=44\b/.test(lobby),'protocol upgraded: old readiness peers cannot join');
+ check(/const MP_VERSION=(?:44|45)\b/.test(lobby),'protocol upgraded: old readiness peers cannot join');
  check(!/function mpReady\b|id="mpReady"|kind==='ready'/.test(lobby),'readiness action and protocol branch removed');
  check(!/\.ready\b|\bready:false\b|\bready:true\b/.test(lobby),'player readiness field removed');
  check(!/p\.ready\b/.test(match),'match readiness no longer depends on human flags');

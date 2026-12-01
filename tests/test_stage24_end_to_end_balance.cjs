@@ -15,7 +15,7 @@ vm.createContext(weaponCtx);
 vm.runInContext(src('12-arsenal-and-game.js').split('function newPlayer(')[0],weaponCtx);
 vm.runInContext(src('12a-loadout-economy.js'),weaponCtx);
 const weaponSrc=src('17-weapon-combat.js');
-weaponCtx.fireBurstShot=()=>{};weaponCtx.toast=()=>{};weaponCtx.sound=()=>{};
+weaponCtx.fireBurstShot=()=>{};weaponCtx.toast=()=>{};weaponCtx.sound=()=>{};weaponCtx.emitOverheatFx=()=>{};
 weaponCtx.game={state:'playing',p:null,burstQueue:[]};
 vm.runInContext(weaponSrc.slice(weaponSrc.indexOf('let ammoShots=0;'),weaponSrc.indexOf('function updatePlayerOrdnance(')),weaponCtx);
 for(let gun=0;gun<10;gun++)for(const levels of [0,20])for(const fps of [30,60,120]){

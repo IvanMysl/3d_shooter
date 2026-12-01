@@ -239,3 +239,37 @@ body:not(.webgl).thirdPersonCameraClose #gun{display:block!important}
 @media (max-height:570px) and (orientation:landscape){
  #flightControls{top:auto;right:14px;bottom:147px;}
 }
+
+/* Stage136: held thrust and independent enhanced hover for mobile. */
+#hoverToggle{display:none}
+body.jetpackAdvanced #hoverToggle{display:block}
+body.jetpackThrust #flightUp,body.jetpackThrust #flightDown{display:none!important}
+body.jetpackEquipped #flightTuning{display:none!important}
+body.jetpackEquipped #flightControls #flightToggle{min-width:84px}
+body.jetpackEquipped #flightControls #hoverToggle{min-width:79px}
+#hoverToggle[aria-pressed="true"],body.jetpackThrust #flightToggle[aria-pressed="true"]{border-color:#b2ffca;background:#235a52}
+.gearCategory{border:1px solid #3c71837a;border-radius:12px;margin:11px 0;background:#091a28aa;overflow:hidden}
+.gearCategory>summary{cursor:pointer;min-height:48px;padding:13px 15px;background:#12313eaa;color:#c6f3ed;font-size:14px;font-weight:900;letter-spacing:.06em}
+.gearCategory>summary span{font-size:11px;color:#8fc9d3;margin-left:10px;font-weight:600}
+.gearCategory[open]>summary{border-bottom:1px solid #3a86957a}
+.gearCategory>.shopitems,.gearCategory>.gearContents{padding:8px 12px 12px}
+@media (hover:none),(pointer:coarse){.gearCategory>summary{min-height:48px}body.jetpackAdvanced #flightControls{gap:4px}body.jetpackAdvanced #flightControls button{font-size:10px;padding:6px}}
+
+.gearCategory .armorShopButtons button{min-height:42px}
+@media(max-width:560px){.gearCategory .armorShopButtons button{min-height:44px}}
+
+/* Stage212: independent viewport; no stretching of the HUD radar canvas. */
+#minimap{touch-action:manipulation;cursor:pointer}
+#sectorMapLayer[hidden]{display:none!important}
+#sectorMapLayer{position:fixed;inset:0;z-index:50;background:#07121b;color:#e1f6fb;display:grid;grid-template-rows:auto minmax(0,1fr);gap:8px;padding:max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));overflow:hidden;pointer-events:auto;user-select:none}
+.sectorMapHeader{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #355263;padding-bottom:7px;min-width:0}
+.sectorMapHeader small{font-size:10px;letter-spacing:.12em;color:#8ec9ce}.sectorMapHeader h2{font-size:clamp(13px,2.2vw,22px);margin:2px 0;overflow-wrap:anywhere}.sectorMapHeader #sectorMapInfo{font-size:11px;color:#a5b9c4}
+#sectorMapLayer button{border:1px solid #517b8d;background:#102a38;color:#d8f7fa;min-height:34px;border-radius:7px;padding:5px 9px;font:600 12px system-ui;cursor:pointer;touch-action:manipulation}
+#sectorMapLayer button:disabled{opacity:.36;cursor:default}#sectorMapLayer button:focus-visible{outline:2px solid #a7faff;outline-offset:2px}#sectorMapClose{font-size:24px!important;min-width:44px;min-height:44px;flex:none}
+.sectorMapBody{display:grid;grid-template-columns:minmax(0,1fr) minmax(154px,210px);gap:12px;min-height:0;min-width:0}.sectorMapViewport{display:grid;place-items:center;min-width:0;min-height:0;container-type:size;overflow:hidden}
+#sectorMapCanvas{display:block;box-sizing:content-box;width:min(100cqw,100cqh);height:min(100cqw,100cqh);aspect-ratio:1;max-width:100%;max-height:100%;background:#040c19;outline:1px solid #456778;touch-action:none;cursor:grab}#sectorMapCanvas:active{cursor:grabbing}
+.sectorMapSidebar{min-height:0;overflow:auto;display:flex;flex-direction:column;gap:9px;overscroll-behavior:contain}#sectorMapStatus{font-size:10px;font-weight:700;color:#9dd8c7;letter-spacing:.05em}
+.sectorMapTools{display:grid;grid-template-columns:1fr 1fr;gap:5px}.sectorMapTools #sectorMapSlice{grid-column:1/-1}.sectorMapTools #sectorMapSlice[aria-pressed=true]{background:#24514f}
+.sectorMapLegend{display:grid;gap:3px;font-size:11px;color:#c0d3de}.sectorMapLegend span{white-space:nowrap}.sectorMapLegend i{display:inline-block;width:18px;color:var(--mark);font-style:normal;text-align:center}.sectorMapHelp{font-size:10px;line-height:1.45;margin:0;color:#8aaab8}
+@media(max-width:560px) and (orientation:portrait){.sectorMapBody{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}.sectorMapSidebar{max-height:35dvh}.sectorMapLegend{grid-template-columns:repeat(2,minmax(0,1fr))}.sectorMapTools{grid-template-columns:repeat(4,minmax(0,1fr))}.sectorMapTools #sectorMapSlice{grid-column:1/-1}}
+@media(max-height:480px) and (orientation:landscape){#sectorMapLayer{gap:5px;padding:max(5px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(5px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}.sectorMapHeader{padding-bottom:4px}.sectorMapBody{grid-template-columns:minmax(0,1fr) 190px;gap:8px}.sectorMapSidebar{gap:5px}.sectorMapLegend{font-size:10px;gap:1px}.sectorMapHelp{display:none}#sectorMapLayer button{min-height:30px}}

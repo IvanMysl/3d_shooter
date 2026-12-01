@@ -1,0 +1,43 @@
+{
+  "version": 157,
+  "date": "2026-11-24",
+  "source": "Stage156",
+  "arena": {
+    "level": 100,
+    "size": [
+      109,
+      109
+    ],
+    "ceiling_m": 42,
+    "buildings": 16,
+    "existing_alley_count": 22,
+    "dual_exit_alley_count": 11,
+    "defensive_nooks": 11,
+    "authored_aabb": 5116,
+    "physics_aabb": 7073,
+    "spatial_refs": 61954
+  },
+  "tests": {
+    "through_city_node": 63979,
+    "through_city_browser": 132,
+    "physical_dual_direction_walks": 22,
+    "dual_exit_wall_shots": 11,
+    "jetpacks_all_100_levels": 54460,
+    "energy": 104374,
+    "pvp_browser": 120,
+    "boss_stress_steps": 1000,
+    "boss_collisions": 0,
+    "ground_boss_movement_pass": 14,
+    "phase_orb": 233,
+    "landing_dust": 321,
+    "visibility": 119738,
+    "python_unittest": 16,
+    "integrity": 10,
+    "modules": 44,
+    "save_migration_profiles": 4
+  },
+  "network_protocol": 45,
+  "checkpoint_schema": "v32",
+  "android_hardware_tested": false,
+  "full_historical_suite_tested": false
+}

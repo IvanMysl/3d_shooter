@@ -14,32 +14,38 @@ vm.createContext(ctx);vm.runInContext('const DASH_DISTANCE_BASE=2.52,DASH_UPGRAD
 const arsenal=read('12-arsenal-and-game.js'),loadout=read('12a-loadout-economy.js');
 vm.runInContext(arsenal.slice(0,arsenal.indexOf('function newPlayer(')),ctx);
 vm.runInContext(loadout,ctx);
+// Stage175: audit the actual combat and shop pricing formulas, not stale copies.
+vm.runInContext('const CAMPAIGN_MAX_LEVEL=100,PERM_MAX_LEVEL=40;',ctx);
+const spawn=read('13-enemy-navigation-spawn.js');
+vm.runInContext(spawn.slice(spawn.indexOf('function stage163EnemyPool('),spawn.indexOf('function enemyTypeForCeiling(')),ctx);
+vm.runInContext(spawn.slice(spawn.indexOf('function campaignEnemyDamageMultiplier('),spawn.indexOf('function spawnEnemy(')),ctx);
+const menus=read('22-menus-and-upgrades.js');
+vm.runInContext(menus.slice(menus.indexOf('const PERM_PRICE_BASE='),menus.indexOf('function weaponShopHTML(')),ctx);
 vm.runInContext(arsenal.slice(arsenal.indexOf('function newPlayer('),arsenal.indexOf('function freshGame(')),ctx);
 const calc=s=>vm.runInContext(s,ctx);
 const enemy=calc('enemies'),suits=calc('BODY_ARMOR_CATALOG'),gunNames=calc('weapons');
 const MAX=100;
+const highDecks=new Set(JSON.parse(fs.readFileSync(path.join(ROOT,"description/audits/NEON_RIFT_3D_STAGE140_CEILING_AUDIT.json"),"utf8")).high_levels);
 function gain(level){return 10+level*2+15+Math.floor(level*1.5)+Math.round(level*20+level*level*.25);}
-const maxTypeForLevel=n=>{
- const types=['scout','shooter','charger'];
- if(n>2)types.push('brute');if(n>3)types.push('sniper','medic');
- if(n>5)types.push('warden');if(n>8)types.push('artillery','raider');
- if(n>11)types.push('drone');if(n>=14)types.push('skyhunter');
- if(n>=20)types.push('skyguard');if(n>=26)types.push('stormray');
- return types.sort((a,b)=>enemy[b].damage-enemy[a].damage)[0];
-};
+function maxTypeForLevel(n){
+ const high=highDecks.has(n),pool=calc(`stage163EnemyPool(${n},${high})`);
+ return pool.sort((a,b)=>enemy[b].damage*calc(`campaignEnemyDamageMultiplier('${b}',${n},false)`)-
+  enemy[a].damage*calc(`campaignEnemyDamageMultiplier('${a}',${n},false)`))[0];
+}
 function robotAt(n){
- const scale=1+(n-1)*.055,type=maxTypeForLevel(n);
- const boss=n%5===0;
- return{level:n,scale,type,
-  hp:enemy[type].hp*scale,normal:enemy[type].damage*scale,
-  elite:enemy[type].damage*scale*1.28,
-  bossRaw:boss?(17+1.2*n)*scale:0,
-  // Worst theoretical single hit in both optional boss phases and heavy bomb.
-  bossSpike:boss?(17+1.2*n)*scale*1.22*1.12*1.5:0,
+ const scale=1+(n-1)*.055,type=maxTypeForLevel(n),boss=n%5===0;
+ const normal=enemy[type].damage*calc(`campaignEnemyDamageMultiplier('${type}',${n},false)`);
+ return{level:n,scale,type,hp:enemy[type].hp*scale,normal,elite:normal*1.28,
+  bossRaw:boss?(17+1.2*n)*calc(`campaignEnemyDamageMultiplier('boss',${n},true)`):0,
+  bossSpike:boss?(17+1.2*n)*calc(`campaignEnemyDamageMultiplier('boss',${n},true)`)*1.22*1.12*1.5:0,
   bossHp:boss?(430+55*n)*scale:0,
   wave:boss?1:Math.min(30,7+Math.floor(n*1.2))};
 }
-function pricePerm(level){return 45*level*(level+1)/2;}
+function pricePerm(id,count){
+ let total=0;for(let lv=0;lv<count;lv++){
+  ctx.save.perms[id]=lv;total+=calc(`permPrice(${id})`);
+ }return total;
+}
 function pathPrice(index,path,count){
  let total=0;for(let lv=0;lv<count;lv++){
   ctx.save.weaponMods[index]={[path]:lv};total+=calc(`gunPrice(${index},'${path}')`);
@@ -73,7 +79,7 @@ function goalAt(n,policy){
 }
 function costOf(goal,policy){
  const suitsPrice=goal.ids.reduce((s,id)=>s+suits[id].price,0);
- const mods=goal.lv.reduce((s,l,i)=>s+pricePerm(l)*(i===2?18/45:1),0);
+ const mods=goal.lv.reduce((s,l,i)=>s+pricePerm(i,l),0);
  const thirdPath=calc(`GUN_PATHS[${policy.gun}][2]`);
  const weapon=pathPrice(policy.gun,'power',goal.gun[0])+pathPrice(policy.gun,'penetration',goal.gun[1])+
   pathPrice(policy.gun,thirdPath,goal.gun[2]);
@@ -135,7 +141,7 @@ for(let n=1;n<=MAX;n++){
 function pad(n){return Math.round(n).toLocaleString('ru-RU').replace(/\u00a0/g,' ');}
 if(process.argv.includes('--markdown')){
  console.log('# NEON RIFT 3D — 100 уровней: анализ опасности и экономики\n');
- console.log('Числа взяты из действующих формул кода. «Макс. робот» — самый сильный по одиночному удару тип, доступный на уровне; элитный удар ×1,28. «Босс пик» — **теоретический совмещённый** усиленный удар ×1,5 ×1,22 ×1,12 (не всякий босс использует все эти усиления). «Кредиты до» — сумма за первое прохождение **предыдущих** уровней 1…N−1, без случайных выпадений, миссий и наград за поражение. «Выдержит» — число одинаковых ударов до смерти по физике энергощита и костюма, без лечения, уклонения, регенерации и временной полной защиты. Это **полный стартовый костюм**, а не гарантированное состояние после 10 миссий подряд; отдельный стресс-тест износа проверяется независимо. Время босса получено покадровой моделью действительного перегрева с конечной прочностью защиты цели и 100% точностью. Покупки каждого стиля учитываются **до входа на уровень**, без займа под будущую награду.\n');
+ console.log('Числа взяты из действующих формул кода. «Макс. робот» — максимальный реальный урон среди типов текущего пула карты (с учётом наземных эндемиков и воздушных только там, где разрешает высота); элитный удар ×1,28. «Босс пик» — **теоретический совмещённый** усиленный удар ×1,5 ×1,22 ×1,12 (не всякий босс использует все эти усиления). «Кредиты до» — сумма за первое прохождение **предыдущих** уровней 1…N−1, без случайных выпадений, миссий и наград за поражение. «Выдержит» — число одинаковых ударов до смерти по физике энергощита и костюма, без лечения, уклонения, регенерации и временной полной защиты. Это **полный стартовый костюм**, а не гарантированное состояние после 10 миссий подряд; отдельный стресс-тест износа проверяется независимо. Время босса получено покадровой моделью действительного перегрева с конечной прочностью защиты цели и 100% точностью. Покупки каждого стиля учитываются **до входа на уровень**, без займа под будущую награду.\n');
  console.log('| № | Врагов | Макс. робот (урон) | Элитный удар | Босс: пиковый удар | Босс HP | Кредиты до уровня | Костюм по сбалансир. плану | Безопасных обычных попаданий* |');
  console.log('|--:|--:|---|--:|--:|--:|--:|---|--:|');
  for(const row of rows){

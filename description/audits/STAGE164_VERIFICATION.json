@@ -1,0 +1,41 @@
+{
+  "build": 164,
+  "date": "2026-11-24",
+  "basis": "Stage163",
+  "findings_fixed": [
+    "duplicate obsolete drone thrusters and generic rig on endemic flyers",
+    "individual wing and nose hit proxies for all 8 endemic airframes",
+    "8 standalone Canvas aircraft silhouettes",
+    "invalid always-true ecology test"
+  ],
+  "confirmed": {
+    "new_ground": 10,
+    "new_air": 8,
+    "blocks": 10,
+    "low_ceiling_maps": 30,
+    "high_ceiling_maps": 70
+  },
+  "passed_tests": {
+    "render_hit_contract": 137,
+    "true_projectiles": 240,
+    "ecology": 2704,
+    "visual_meshes": 35,
+    "flight_altitude": 9024,
+    "stage162_ceiling": 4688,
+    "chromium_scenes": 18,
+    "chromium_garrison": 52,
+    "checkpoint_migration": 148,
+    "pvp": 120,
+    "selected_jetpack_physics": 3815,
+    "python_unittest": 16,
+    "integrity": 10,
+    "js_modules": 44
+  },
+  "not_tested": [
+    "real Android GPU/WebGL",
+    "Android FPS",
+    "full history test suite",
+    "two physical WAN PvP devices",
+    "every new airframe in every lighting state"
+  ]
+}

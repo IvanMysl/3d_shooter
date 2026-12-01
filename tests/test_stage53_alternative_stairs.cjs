@@ -26,7 +26,7 @@ for(const file of ['03-height-and-collision.js','04a-static-world-solids.js',
 const ev=script=>vm.runInContext(script,ctx);
 const expected={2:1,4:3,6:2,9:1};
 const MP=source('21b-multiplayer-lobby.js');
-check(/const MP_VERSION=(7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42)\b/.test(MP),'changed stair geometry must reject V52 peers');
+check(/const MP_VERSION=(7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42|45)\b/.test(MP),'changed stair geometry must reject V52 peers');
 const near=(a,b,limit=.05)=>Math.abs(a-b)<limit;
 function farSpawn(feature,x,z){
  return feature.spawns.reduce((best,p)=>

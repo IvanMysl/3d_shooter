@@ -331,7 +331,7 @@ function missionCounter(g){
  if(m.type==='hunt')return m.done?'КОМАНДИР УСТРАНЁН':'КОМАНДИР НЕ УСТРАНЁН';
  if(m.type==='holdout')return 'ВЫСТОЯТЬ '+Math.ceil(m.surviveRemaining||0)+' с · ВРАГИ '+g.kills+'/'+g.target;
  if(m.type==='relay')return 'РЕТРАНСЛЯТОРЫ '+m.done+'/'+m.required+(Array.isArray(m.routeOrder)&&m.routeOrder.length?' · ЦЕПЬ':'');
- if(m.type==='boss')return 'БОСС · '+(g.boss&&!g.boss.dead?Math.ceil(100*g.boss.hp/g.boss.maxhp)+'%':'НАЧНИ БОЙ');
+ if(m.type==='boss')return 'КОМАНДИР '+(g.boss&&!g.boss.dead?Math.ceil(100*g.boss.hp/g.boss.maxhp)+'%':'УНИЧТОЖЕН')+' · ОСТАЛОСЬ '+(g.enemies.filter(e=>!e.dead).length+(typeof bossEncounterPendingSurvivors==='function'?bossEncounterPendingSurvivors(g):0));
  return 'РОБОТЫ '+g.kills+'/'+g.target;
 }
 // The two new operations retain real checkpoint progress even when their
@@ -344,7 +344,18 @@ function missionRefreshCombinedProgress(m){
   Number(!!m.surgeReady&&!!m.surgeRequired);
 }
 function missionFinished(g){
- if(!g||g.spawned<g.target||g.enemies.some(e=>!e.dead)||g.target<1)return false;
+ // All 20 boss levels: the encounter is over only after its original
+ // commanders are gone, spawning has stopped and EVERY materialised enemy
+ // (including summoned small robots, flying robots and legacy bosses) is dead.
+ if(!g)return false;
+ if(g.deferredEnemyRestores?.some(e=>!e.dead))return false;
+ if(g.sector%5===0){
+  if(g.spawned<g.target||g.target<1||!g.bossEncounter?.initialized)return false;
+  if(typeof bossEncounterCommandersAlive==='function'&&bossEncounterCommandersAlive(g))return false;
+  return !g.enemies.some(e=>!e.dead)&&
+   !(typeof bossEncounterPendingSurvivors==='function'&&bossEncounterPendingSurvivors(g)>0);
+ }
+ if(g.spawned<g.target||g.enemies.some(e=>!e.dead)||g.target<1)return false;
  const m=g.mission;
  return !m||(m.done>=m.required&&
   ((m.type!=='holdout'&&m.type!=='containment')||(m.surviveRemaining||0)<=0));
@@ -388,7 +399,7 @@ function updateMission(dt){
   for(const cache of m.caches)if(!cache.got&&missionItemActive(g,cache,'recovery')){
    if(missionInteractionClear(g.p,cache,'archive')){
     cache.got=true;m.done++;g.score+=140;
-    save.credits+=4;burst(cache.x,.75+floorHeight(cache.x,cache.z),cache.z,[.32,.98,1],16);
+    burst(cache.x,.75+floorHeight(cache.x,cache.z),cache.z,[.32,.98,1],16);
     toast('◈ ДАННЫЕ ПОЛУЧЕНЫ · '+m.done+'/'+m.required,1.55);sound(720,.15,'sine',.12);saveRun();
    }
   }

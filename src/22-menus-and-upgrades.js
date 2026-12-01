@@ -24,7 +24,7 @@ function wireDashDistanceSettings(){
 }
 let pauseResumeGraceUntil=0;
 function unpauseGame(){
- if(!game||game.state!=='paused')return false;
+ if(!game||game.state!=='paused'||!saveBranchCurrent())return false;
  game.state='playing';
  $('overlay').classList.add('hidden');
  $('hud').classList.add('show');
@@ -35,7 +35,7 @@ function unpauseGame(){
 
 function menu(){closeArsenal();game=null;input.fire=false;if(document.pointerLockElement)document.exitPointerLock();const cp=save.checkpoint;panel(`<div class="eyebrow">▣ ROBOT FOUNDRY VI · РАЗРУШАЕМАЯ БРОНЯ</div><div class="logo">NEON <em>RIFT</em><small>ECLIPSE PROTOCOL</small></div>${devMode?'<div class="devFlag">🛠 DEV · ТЕСТОВЫЙ ПРОГРЕСС · ∞ КРЕДИТЫ</div>':''}<div class="scenehint">FOUNDRY VI · БРОНЕПЛАСТИНЫ · ОСКОЛКИ · 100 КАРТ · 7 МИССИЙ</div><div class="lede">Портал разлома разрушает миры. Пройди <b>100 уровней в пяти главах</b>, переживи волны машин, уничтожь владык разлома и усили свой боевой костюм. Каждый пятый сектор — особый босс.</div><div class="quickstats"><div><b>${save.campaign.completedThrough}</b><span>ПРОЙДЕНО УРОВНЕЙ</span></div><div><b>${developerCredits()}</b><span>КРЕДИТЫ</span></div><div><b>${save.kills}</b><span>ВСЕГО ПОБЕД</span></div></div><div class="row"><button id="campaignMap" class="primary">◈ КАРТА УРОВНЕЙ</button>${cp?`<button id="resume" class="secondary">↪ ПРОДОЛЖИТЬ · ${Number.isInteger(Number(cp.sector))?Number(cp.sector):'⚠'}</button>`:''}<button id="newRun" class="secondary">▶ НОВЫЙ ЗАБЕГ · УРОВЕНЬ ${save.campaign.highestUnlocked}</button><button id="hangar" class="secondary">⚙ АНГАР / УСИЛЕНИЯ</button><button id="devToggle" class="secondary">${devMode?'⚙ ВЫЙТИ ИЗ DEV':'⌘ РЕЖИМ РАЗРАБОТЧИКА'}</button>${devMode?'<button id="devSettings" class="secondary">⚿ ПАРОЛЬ / СБРОС DEV</button>':''}</div>
 ${fpsSettingsHTML('menuFpsLimit')}
-<div class="backupActions"><button class="secondary" data-export-save>⬇ ЭКСПОРТ ПРОГРЕССА</button><button class="secondary" data-import-save>⬆ ИМПОРТ ПРОГРЕССА</button></div><div class="smalltext">${storageAvailable?'✓ Автосохранение: каждые 2,6 секунды, при паузе и закрытии страницы.':'⚠ Браузер запрещает запись. Экспортируй копию.'} Для переноса сохранения между файлами HTML и браузерами используй экспорт/импорт.</div><div class="line"></div><div class="smalltext"><b class="accent">ПК:</b> WASD — движение, пробел — прыжок, V/двойной пробел — полёт (если есть лётный костюм), удерживать Space/Shift — набор/снижение высоты; мышь — осмотр, ЛКМ — стрельба, 1–9/0 — оружие. <b>E — фазовый рывок без перезарядки</b>, ↑/↓ — его дальность; <b>F — восстановление по очереди: корпус → бронекостюм → энергобарьер (без ожидания, пока хватает энергии).</b> <b>Q — ЭМИ-импульс без перезарядки</b> (52 энергии); <b>C — временная защитная сфера</b> (50 энергии, перезарядка 5 секунд после окончания действия, но без заряда энергобарьера). Радиус и урон Q улучшаются в ангаре сложными процентами. F5 — камера, G — полный экран, M — масштаб карты, Esc — открыть паузу в бою; на экранах с кнопкой «Меню» — в меню; в арсенале — закрыть. В сетевой паузе Esc возвращает в бой. При полёте [ / ] меняют горизонтальную, , / . — вертикальную скорость; также есть ползунки прямо на игровом экране.<br><b class="accent">Телефон:</b> левый джойстик — движение, касание поля — выстрел, свайп — обзор; значки ➤ (рывок), ✚ (восстановление), ◈ (защитная сфера), ✺ (импульс), ⤒ (прыжок). Для лётных костюмов появляются ✈ / ↑ / ↓. Скорости полёта, дальность рывка и режим камеры настраиваются в паузе. <b>«Арсенал»</b> открывает список оружия; мини-карта меняет масштаб по касанию.</div><div class="note">Десять видов оружия, разные классы роботов, разрушаемые энергоядра, элитные противники и следы на стенах. Третья степень графики наиболее требовательна. В меню и на паузе отрисовка 3D отключается для экономии GPU. Игра работает без Интернета, внешних библиотек, регистрации и оплаты. Автосохранение текущего боя и экспорт резервной копии в JSON. ${glReady?'Аппаратный WebGL-движок активен.':'Работает программный 3D-режим, если WebGL недоступен.'}</div>`);$('campaignMap').onclick=()=>showCampaignMap();$('newRun').onclick=()=>startGame(false,save.campaign.highestUnlocked);if(cp)$('resume').onclick=()=>startGame(true);$('hangar').onclick=hangar;$('devToggle').onclick=()=>devMode?developerLeave():showDeveloperPanel();if(devMode)$('devSettings').onclick=showDeveloperPanel;wireBackupButtons();wireFpsSettings()}
+<div class="backupActions"><button class="secondary" data-export-save>⬇ ЭКСПОРТ ПРОГРЕССА</button><button class="secondary" data-import-save>⬆ ИМПОРТ ПРОГРЕССА</button></div><div class="smalltext">${storageAvailable?'✓ Автосохранение: каждые 2,6 секунды, при паузе и закрытии страницы.':'⚠ Браузер запрещает запись. Экспортируй копию.'} Для переноса сохранения между файлами HTML и браузерами используй экспорт/импорт.</div><div class="line"></div><div class="smalltext"><b class="accent">ПК:</b> WASD — движение, пробел — прыжок, V/двойной пробел — полёт (если есть лётный костюм), удерживать Space/Shift — набор/снижение высоты; мышь — осмотр, ЛКМ — стрельба, 1–9/0 и − для №11 — оружие. <b>E — фазовый рывок без перезарядки</b>, ↑/↓ — его дальность; <b>F — восстановление по очереди: корпус → бронекостюм → энергобарьер (без ожидания, пока хватает энергии).</b> <b>Q — ЭМИ-импульс без перезарядки</b> (52 энергии); <b>C — временная защитная сфера</b> (50 энергии, перезарядка 5 секунд после окончания действия, но без заряда энергобарьера). Радиус и урон Q улучшаются в ангаре сложными процентами. F5 — камера, G — полный экран, M — масштаб мини-карты, двойное M — большая карта, M/Esc — закрыть большую карту, Shift+M — быстрый масштаб мини-карты, Esc — открыть паузу в бою; на экранах с кнопкой «Меню» — в меню; в арсенале — закрыть. В сетевой паузе Esc возвращает в бой. При полёте [ / ] меняют горизонтальную, , / . — вертикальную скорость; также есть ползунки прямо на игровом экране.<br><b class="accent">Телефон:</b> левый джойстик — движение, касание поля — выстрел, свайп — обзор; значки ➤ (рывок), ✚ (восстановление), ◈ (защитная сфера), ✺ (импульс), ⤒ (прыжок). Для лётных костюмов появляются ✈ / ↑ / ↓. Скорости полёта, дальность рывка и режим камеры настраиваются в паузе. <b>«Арсенал»</b> открывает список оружия; мини-карта меняет масштаб по касанию, двойное касание открывает большую карту.</div><div class="note">Одиннадцать видов оружия, разные классы роботов, разрушаемые энергоядра, элитные противники и следы на стенах. Третья степень графики наиболее требовательна. В меню и на паузе отрисовка 3D отключается для экономии GPU. Игра работает без Интернета, внешних библиотек, регистрации и оплаты. Автосохранение текущего боя и экспорт резервной копии в JSON. ${glReady?'Аппаратный WebGL-движок активен.':'Работает программный 3D-режим, если WebGL недоступен.'}</div>`);$('campaignMap').onclick=()=>showCampaignMap();$('newRun').onclick=()=>startGame(false,save.campaign.highestUnlocked);if(cp)$('resume').onclick=()=>startGame(true);$('hangar').onclick=hangar;$('devToggle').onclick=()=>devMode?developerLeave():showDeveloperPanel();if(devMode)$('devSettings').onclick=showDeveloperPanel;wireBackupButtons();wireFpsSettings()}
 // Keep Stage32's complete single-player menu intact; add only the MP entry.
 const originalSinglePlayerMenu=menu;
 menu=function(){
@@ -94,7 +94,8 @@ function permShopHTML(suit){
    return `<div class="shopitem permUpgrade"><div><div class="permUpgradeTitle"><strong>${x.name}</strong><span class="accent">LVL ${lv}/${PERM_MAX_LEVEL}</span></div><small>${x.desc}</small><span class="permNow">Сейчас: ${permCurrentStat(i,suit)}</span></div><button class="secondary" data-up="${i}" ${!developerCanAfford(cost)||lv>=PERM_MAX_LEVEL?'disabled':''}>${lv>=PERM_MAX_LEVEL?'МАКС':cost+' ◈'}</button></div>`;
   }).join('')}</div></details>`).join('');
 }
-function permPrice(i){return (i===2?18:45)*(save.perms[i]+1);}
+const PERM_PRICE_BASE=[42,48,19,35,35,26,32,43,30,29,30,30];
+function permPrice(i){const rank=clamp(Math.floor(Number(save.perms[i])||0),0,PERM_MAX_LEVEL);return stage214Premium(Math.round((PERM_PRICE_BASE[i]||42)*(rank+1)*(1+rank*.012)),rank,12,39,.55);}
 function weaponShopHTML(){
  return weapons.map((base,i)=>{
   const w=combatWeapon(i);
@@ -102,7 +103,9 @@ function weaponShopHTML(){
    const lv=gunPathLevel(i,path),cost=gunPrice(i,path),text=GUN_PATH_LABELS[path];
    return `<div class="shopitem"><div><strong>${text[0]} <span class="accent">${lv}/${WEAPON_MAX_LEVEL}</span></strong><small>${text[1]}</small></div><button class="secondary" data-gun-up="${i}" data-mod="${path}" ${!developerCanAfford(cost)||lv>=WEAPON_MAX_LEVEL?'disabled':''}>${lv>=WEAPON_MAX_LEVEL?'МАКС':cost+' ◈'}</button></div>`;
   }).join('');
-  return `<details class="weaponShop" data-section="gun-${i}"><summary>${base.icon} ${base.short} <span>Урон ${Math.round(w.damage)} · Пробиваемость ${Math.round(w.penetration*100)}%${w.blast?' · Взрыв '+w.blast.toFixed(2)+' м':''}</span></summary><div class="smalltext"><b>${GUN_TACTICS[i]}</b><div>${gunNumericStats(i)}</div></div>${mods}</details>`;
+  const locked=i===PHASE_WEAPON_INDEX&&!save.phaseWeaponOwned;
+  const buy=locked?`<div class="shopitem"><div><strong>Открыть Фазовую сферу</strong><small>Разовая покупка для кампании. Сетевое оружие доступно всем на равных.</small></div><button class="secondary" data-buy-phase ${!developerCanAfford(PHASE_WEAPON_PRICE)?'disabled':''}>${PHASE_WEAPON_PRICE} ◈ КУПИТЬ</button></div>`:'';
+  return `<details class="weaponShop" data-section="gun-${i}"><summary>${base.icon} ${base.short} <span>${w.phase?(locked?'НЕ КУПЛЕНО':'ТЕЛЕПОРТ · БЕЗ УРОНА'):'Урон '+Math.round(w.damage)+' · Пробиваемость '+Math.round(w.penetration*100)+'%'}${w.blast?' · Взрыв '+w.blast.toFixed(2)+' м':''}</span></summary><div class="smalltext"><b>${GUN_TACTICS[i]}</b><div>${gunNumericStats(i)}</div></div>${buy}${locked?'':mods}</details>`;
  }).join('');
 }
 function armorShopHTML(){
@@ -123,24 +126,37 @@ function armorShopHTML(){
   return `<div class="shopitem"><button type="button" class="armorPreviewBtn" data-preview-armor="${i}" aria-label="Посмотреть костюм ${i+1}">◉</button><div class="armorDetails"><strong>${i+1}. ${item.name} <span class="accent">${owned?'LVL '+lv+'/20':'НЕ КУПЛЕН'}</span></strong><small>Прочность ${dura.toFixed(1).replace(/\.?0+$/,'').replace('.',',')} · снижение урона ${reduce}% · ${i>=9?'ПОЛЁТ СРАЗУ':'полёт с LVL 10'}<br>Каждый LVL: +${step} п.п. защиты (до предела) · +8% к предыдущей прочности</small>${flightRows}</div><div class="armorShopButtons">${buttons}</div></div>`;
  }).join('');
 }
+function jetpackShopHTML(){
+ const selected=jetpackEquipped();
+ return JETPACK_CATALOG.map((pack,i)=>{
+  const owned=save.jetpacks.owned[i]===true;
+  const action=owned?`<button class="secondary" data-equip-pack="${i}" ${selected===i?'disabled':''}>${selected===i?'НАДЕТ':'НАДЕТЬ'}</button>`:
+   `<button class="secondary" data-buy-pack="${i}" ${!developerCanAfford(pack.price)?'disabled':''}>${pack.price} ◈ КУПИТЬ</button>`;
+  return `<div class="shopitem"><div class="armorDetails"><strong>🚀 ${pack.name} <span class="accent">${owned?'КУПЛЕН':'НЕ КУПЛЕН'}${selected===i?' · НАДЕТ':''}</span></strong><small>${pack.detail}<br>Энергия: ${pack.drain.toLocaleString('ru-RU',{maximumFractionDigits:4})} ед./с во время работы · броня 0 · без прокачки.</small></div><div class="armorShopButtons">${action}</div></div>`;
+ }).join('');
+}
 function hangar(section='',previousScroll=0,openPermSections=[]){
- const suit=equippedArmorStats();
+ const suit=equippedArmorStats(),packId=jetpackEquipped();
  const next=clamp(save.campaign?.highestUnlocked||1,1,CAMPAIGN_MAX_LEVEL);
  const suggested=recommendedArmorId(next),suggestedSuit=BODY_ARMOR_CATALOG[suggested];
  panel(`<div class="eyebrow">МЕЖСЕКТОРНАЯ БАЗА</div><h1>АНГАР <span class="accent">/ МОДУЛИ</span></h1>
- <p class="lede">Постоянная прокачка. Улучшения каждого из 10 орудий независимы. Купленная физическая броня надевается отдельно от энергетического барьера.</p>
+ <p class="lede">Постоянная прокачка. Улучшения каждого из 11 орудий независимы. Купленная физическая броня надевается отдельно от энергетического барьера.</p>
  <h3>◈ КРЕДИТЫ: ${developerCredits()}${devMode?' · ТЕСТОВЫЙ АНГАР':''}</h3>
- <div class="note"><b class="accent">СОВЕТ ДЛЯ УРОВНЯ ${next}:</b> костюм №${suggested+1} «${suggestedSuit.name}» (${suggestedSuit.price} ◈). Если тяжело — улучшай защиту и любимое оружие. Даже неудачные попытки приносят кредиты.</div>
+ <div class="note"><b class="accent">СОВЕТ ДЛЯ УРОВНЯ ${next}:</b> костюм №${suggested+1} «${suggestedSuit.name}» (${suggestedSuit.price} ◈). Не нужно покупать каждый костюм подряд: копи на следующую ступень. Если тяжело — улучшай защиту и любимое оружие. Неудачная попытка может дать ограниченную доплату за новый лучший прогресс; повтор без улучшения ничего не начисляет.</div>
  <div class="smalltext"><b>F</b> — ремонт: корпус → костюм → барьер. <b>E</b> — рывок. <b>Q</b> — ЭМИ (52 энергии). <b>C</b> — защитная сфера (50 энергии, перезарядка 5 с после окончания). <b>Esc</b> — назад. На телефоне способности работают через кнопки.</div>
  <h3>Общие модернизации</h3><p class="smalltext">Выбери категорию. Все проценты начисляются от предыдущего уровня; «Сейчас» — значение без временных бонусов забега.</p>
  <div class="permCategories">${permShopHTML(suit)}</div>
  <h3>Оружейная мастерская · 20 уровней каждого свойства</h3><p class="smalltext">Пробиваемость — доля урона, проходящая мимо защиты робота. Радиус взрыва применяется к ракетам, ионным зарядам и гранатам; у остальных видов вместо этого свои профильные улучшения.</p>
  <div class="shopitems">${weaponShopHTML()}</div>
+ <h3>Экипировка · один предмет одновременно</h3>
+ <p class="smalltext">Ранец не защищает от урона и использует основную энергию. Надеть ранец и бронекостюм одновременно нельзя, но купленные предметы остаются в коллекции. Базовый прыжок робота выше на 20%. В кампании ранцы управляются Space / кнопкой «ТЯГА» (гравитационный — V / ПОЛЁТ).</p>
+ <details class="gearCategory" data-section="jetpacks"><summary>🚀 РЕАКТИВНЫЕ РАНЦЫ <span>3 модели · ${packId>=0?'надет: '+JETPACK_CATALOG[packId].name:'не надет'}</span></summary><div class="gearContents"><div class="row"><button id="removeJetpack" class="secondary" ${packId<0?'disabled':''}>СНЯТЬ РАНЕЦ</button></div><div class="shopitems">${jetpackShopHTML()}</div></div></details>
+ <details class="gearCategory" data-section="armor"><summary>⬡ БРОНЯ <span>${BODY_ARMOR_CATALOG.length} моделей · ${suit.id<0?'не надета':'надет: '+BODY_ARMOR_CATALOG[suit.id].name}</span></summary>
  <h3>Бронекостюмы · ${BODY_ARMOR_CATALOG.length} моделей</h3>
  <p class="smalltext">Текущий костюм: <b>${suit.id<0?'нет':BODY_ARMOR_CATALOG[suit.id].name}</b>. Бронекостюм сначала нужно купить и надеть. Каждый выдерживает ограниченное количество ударов, до 20 уровней усовершенствования. <b class="accent">Костюмы №10–16 дают полёт сразу после покупки и экипировки; костюмы №1–9 — после улучшения до LVL 10.</b> Прочность костюма растёт на +8% к предыдущему значению за уровень. В четырёх поздних моделях снижение урона достигает 97–99,95%; физический костюм изнашивается. Между секторами автоматически чинится 34% его максимальной прочности (после босса ещё 12%), ремонтные станции восстанавливают 18%, бронепластины — 6%. F восстанавливает корпус, затем костюм, затем энергобарьер. На ПК: дважды Space либо V — полёт; Space — вверх, Shift — вниз. Для полётных костюмов доступны независимые улучшения горизонтальной и вертикальной скоростей (+5% к предыдущей за уровень); их доли регулируются ползунками во время боя. На телефоне кнопки полёта остаются в бою, а настройки скоростей — в паузе.</p>
  <div class="row"><button id="removeArmor" class="secondary" ${suit.id<0?'disabled':''}>СНЯТЬ БРОНЕКОСТЮМ</button></div>
  <div class="operatorPreview"><canvas id="operatorCanvas" width="265" height="340" aria-label="Внешний вид выбранного бронекостюма"></canvas><div><strong id="operatorPreviewName">${suit.id<0?'БАЗОВАЯ ФОРМА':BODY_ARMOR_CATALOG[suit.id].name}</strong><p class="smalltext">Предпросмотр показывает внешний вид бронекостюма. В бою он отображается на 3D-персонаже при режиме третьего или второго лица (F5). Можно посмотреть ещё не купленную модель — это не покупка.</p><small>При смене костюма внешний вид обновляется после экипировки.</small></div></div>
- <div class="shopitems">${armorShopHTML()}</div>
+ <div class="shopitems">${armorShopHTML()}</div></details>
  <button id="back" data-esc-action class="primary">← ГЛАВНОЕ МЕНЮ</button>`);
  const previewCanvas=$('operatorCanvas');
  const showPreview=id=>{renderArmorPreview(previewCanvas,id);const el=$('operatorPreviewName');if(el)el.textContent=id<0?'БАЗОВАЯ ФОРМА':BODY_ARMOR_CATALOG[id].name;};
@@ -151,70 +167,119 @@ function hangar(section='',previousScroll=0,openPermSections=[]){
  $('panel').scrollTop=previousScroll;
  const refresh=id=>hangar(id,$('panel').scrollTop,Array.from(document.querySelectorAll('.permCategory[open]'),el=>el.dataset.section));
  $('back').onclick=menu;
- $('removeArmor').onclick=()=>{save.bodyArmor.equipped=-1;persist();refresh('armor');};
+ $('removeArmor').onclick=()=>{if(!saveBranchCurrent())return;save.bodyArmor.equipped=-1;persist();refresh('armor');};
+ $('removeJetpack').onclick=()=>{if(!saveBranchCurrent())return;save.jetpacks.equipped=-1;persist();refresh('jetpacks');};
+ document.querySelectorAll('[data-buy-pack]').forEach(el=>el.onclick=()=>{
+  const i=Number(el.dataset.buyPack),pack=JETPACK_CATALOG[i];
+  if(!pack||save.jetpacks.owned[i]||!developerCanAfford(pack.price))return;
+  if(!developerBuy(pack.price))return;save.jetpacks.owned[i]=true;equipJetpack(i);persist();refresh('jetpacks');
+ });
+ document.querySelectorAll('[data-equip-pack]').forEach(el=>el.onclick=()=>{
+  const i=Number(el.dataset.equipPack);if(!saveBranchCurrent()||!equipJetpack(i))return;
+  persist();refresh('jetpacks');
+ });
  document.querySelectorAll('[data-up]').forEach(el=>el.onclick=()=>{
   const i=Number(el.dataset.up);if(!Number.isInteger(i)||i<0||i>=PERM_COUNT)return;
   const cost=permPrice(i);
-  if(developerCanAfford(cost)&&save.perms[i]<PERM_MAX_LEVEL){developerBuy(cost);save.perms[i]++;persist();refresh(section);document.querySelector(`[data-up="${i}"]`)?.focus?.({preventScroll:true});}
+  if(developerCanAfford(cost)&&save.perms[i]<PERM_MAX_LEVEL){if(!developerBuy(cost))return;save.perms[i]++;persist();refresh(section);document.querySelector(`[data-up="${i}"]`)?.focus?.({preventScroll:true});}
+ });
+ document.querySelectorAll('[data-buy-phase]').forEach(el=>el.onclick=()=>{
+  if(save.phaseWeaponOwned||!developerCanAfford(PHASE_WEAPON_PRICE))return;
+  if(!developerBuy(PHASE_WEAPON_PRICE))return;save.phaseWeaponOwned=true;persist();refresh('gun-'+PHASE_WEAPON_INDEX);
  });
  document.querySelectorAll('[data-gun-up]').forEach(el=>el.onclick=()=>{
   const i=Number(el.dataset.gunUp),path=el.dataset.mod,cost=gunPrice(i,path);
-  if(!GUN_PATHS[i]?.includes(path)||gunPathLevel(i,path)>=WEAPON_MAX_LEVEL||!developerCanAfford(cost))return;
-  developerBuy(cost);save.weaponMods[i][path]=gunPathLevel(i,path)+1;
+  if(!GUN_PATHS[i]?.includes(path)||(i===PHASE_WEAPON_INDEX&&!save.phaseWeaponOwned)||gunPathLevel(i,path)>=WEAPON_MAX_LEVEL||!developerCanAfford(cost))return;
+  if(!developerBuy(cost))return;save.weaponMods[i][path]=gunPathLevel(i,path)+1;
   persist();refresh('gun-'+i);
  });
  document.querySelectorAll('[data-buy-armor]').forEach(el=>el.onclick=()=>{
   const i=Number(el.dataset.buyArmor),item=BODY_ARMOR_CATALOG[i];
   if(!item||Object.prototype.hasOwnProperty.call(save.bodyArmor.owned,i)||!developerCanAfford(item.price))return;
-  developerBuy(item.price);save.bodyArmor.owned[i]=0;save.bodyArmor.equipped=i;
+  if(!developerBuy(item.price))return;save.bodyArmor.owned[i]=0;save.bodyArmor.equipped=i;save.jetpacks.equipped=-1;
   persist();refresh('armor');
  });
  document.querySelectorAll('[data-equip-armor]').forEach(el=>el.onclick=()=>{
   const i=Number(el.dataset.equipArmor);
-  if(!Object.prototype.hasOwnProperty.call(save.bodyArmor.owned,i))return;
-  save.bodyArmor.equipped=i;persist();refresh('armor');
+  if(!saveBranchCurrent()||!Object.prototype.hasOwnProperty.call(save.bodyArmor.owned,i))return;
+  save.bodyArmor.equipped=i;save.jetpacks.equipped=-1;persist();refresh('armor');
  });
  document.querySelectorAll('[data-armor-up]').forEach(el=>el.onclick=()=>{
   const i=Number(el.dataset.armorUp),lv=Number(save.bodyArmor.owned[i]);
   if(!Number.isInteger(lv)||lv>=20)return;
   const cost=armorUpgradePrice(i);if(!developerCanAfford(cost))return;
-  developerBuy(cost);save.bodyArmor.owned[i]=lv+1;persist();refresh('armor');
+  if(!developerBuy(cost))return;save.bodyArmor.owned[i]=lv+1;persist();refresh('armor');
  });
  document.querySelectorAll('[data-flight-up]').forEach(el=>el.onclick=()=>{
   const i=Number(el.dataset.flightUp),axis=el.dataset.axis;
   if(!Number.isInteger(i)||!['horizontal','vertical'].includes(axis)||!Object.prototype.hasOwnProperty.call(save.bodyArmor.owned,i)||!armorGrantsFlight({id:i,level:save.bodyArmor.owned[i]}))return;
   const rank=flightResearchLevel(i,axis),cost=flightResearchPrice(i,axis);
   if(rank>=FLIGHT_MOD_MAX_LEVEL||!developerCanAfford(cost))return;
-  developerBuy(cost);save.bodyArmor.flightMods[i]??={horizontal:0,vertical:0};save.bodyArmor.flightMods[i][axis]=rank+1;
+  if(!developerBuy(cost))return;save.bodyArmor.flightMods[i]??={horizontal:0,vertical:0};save.bodyArmor.flightMods[i][axis]=rank+1;
   persist();refresh('armor');
  });
 }
 function defeatRecoveryCredits(g){
  if(!g||!(g.target>0))return 0;
- const kills=clamp((Number(g.kills)||0)/Math.max(1,g.target),0,1);
- const boss=g.boss?.maxhp>0?clamp(1-g.boss.hp/g.boss.maxhp,0,1):0;
- const progress=Math.max(kills,boss);
  const level=clamp(Math.floor(Number(g.sector)||1),1,CAMPAIGN_MAX_LEVEL);
+ let progress=0;
+ if(level%5===0){
+  // Stage175: a boss sector's g.target is 1 (or 3 in the finale), but its
+  // flying escorts, ground guards and infinite reinforcements all increment
+  // g.kills. Using kills/target made one tiny escort yield 100% defeat-credit
+  // recovery on every intentional suicide, breaking the entire economy.
+  const s=g.bossEncounter;
+  if(s?.initialized){
+   const total=Math.max(1,(Number(s.initialHeavy)||1)+(Number(s.initialGuards)||0));
+   const active=[...(g.enemies||[]),...(g.deferredEnemyRestores||[])]
+    .filter(e=>!e.dead&&(e.bossCoreGuard||
+     (e.boss&&!e.legacyBoss&&!e.bossWaveUnit)));
+   const remaining=active.length;
+   const damaged=active.reduce((acc,e)=>acc+(e.maxhp>0?
+    clamp(1-e.hp/e.maxhp,0,1):0),0);
+   progress=clamp((Math.max(0,total-remaining)+damaged)/total,0,1);
+  }else if(g.boss?.maxhp>0){
+   // Pre-Stage171 saves lack bossEncounter. Credit actual boss damage only.
+   progress=clamp(1-g.boss.hp/g.boss.maxhp,0,1);
+  }
+ }else progress=clamp((Number(g.kills)||0)/Math.max(1,g.target),0,1);
  return Math.round((40+2.5*level+.10*level*level)*progress*.75);
 }
 function showFinalVictory(){
  closeArsenal();const g=game;if(!g)return;
- g.state='victory';save.checkpoint=null;persist();
+ g.state='victory';save.checkpoint=null;const ok=persist();
  panel(`<div class="eyebrow">✦ ECLIPSE PROTOCOL · ФИНАЛ</div>
  <h1>КАМПАНИЯ <span class="accent">ЗАВЕРШЕНА</span></h1>
  <p class="lede">Все 100 уровней и пять глав пройдены! Финальный противник повержен. Твои постоянные улучшения, бронекостюмы и рекорды сохранены.</p>
  <div class="quickstats"><div><b>100 / 100</b><span>УРОВНЕЙ</span></div><div><b>${g.kills}</b><span>УБИЙСТВ В ФИНАЛЕ</span></div><div><b>${Math.floor(g.score).toLocaleString('ru')}</b><span>ОЧКОВ</span></div></div>
+ ${stage214RewardHTML(g)}
+ <div class="smalltext">${ok?'Прогресс сохранён.':'Сохранение недоступно — экспортируй резервную копию.'}</div><div class="backupActions"><button class="secondary" data-export-save>⬇ ЭКСПОРТ</button></div>
  <div class="row"><button id="finalMap" class="primary">◈ КАРТА КАМПАНИИ</button><button id="finalReplay" class="secondary">↻ ПОВТОРИТЬ ФИНАЛ</button><button id="finalMenu" data-esc-action class="secondary">⌂ МЕНЮ</button></div>`);
  $('finalMap').onclick=()=>showCampaignMap(4);
  $('finalReplay').onclick=()=>startGame(false,CAMPAIGN_MAX_LEVEL);
- $('finalMenu').onclick=menu;
+ $('finalMenu').onclick=menu;wireBackupButtons();
 }
 function showUpgrade(savedIDs=null){closeArsenal();const g=game;
  if(g.sector>=CAMPAIGN_MAX_LEVEL){showFinalVictory();return;}
- const opts=Array.isArray(savedIDs)&&savedIDs.length===3?savedIDs.map(id=>upgrades.find(x=>x.id===id)).filter(Boolean):pickUpgrades();
- g.state='upgrade';g.pendingUpgrade=opts.map(x=>x.id);saveRun();panel(`<div class="eyebrow">✓ УРОВЕНЬ ${g.sector} ПРОЙДЕН · ПРОГРЕСС СОХРАНЁН</div><h1>НАГРАДА <span class="accent">/ УРОВЕНЬ ${g.sector}</span></h1><p class="lede"><b>Выбери одно из трёх улучшений.</b> После выбора сразу начнётся уровень ${g.sector+1}. Если вернёшься на карту, награда останется доступной.</p><div class="missionWinBanner">${MISSION_TYPES[g.mission?.type||'purge'].icon} ${MISSION_TYPES[g.mission?.type||'purge'].name} · ${'★'.repeat(missionStars(g))}${'☆'.repeat(3-missionStars(g))} · БОНУС: ${4+missionStars(g)*4} ◈</div><div class="cards">${opts.map((x,i)=>`<button class="option" data-pick="${i}"><div class="ico">${x.icon}</div><strong>${x.name}</strong><p>${x.desc}</p><div class="tier">АДАПТАЦИЯ ${1+(g.upgrades[x.id]||0)}</div></button>`).join('')}</div><div class="smalltext">Награда за уровень ${g.sector} ещё не выбрана. После её получения начнётся уровень ${g.sector+1}.</div><div class="campaignActions"><button id="winMap" class="secondary">◈ КАРТА УРОВНЕЙ</button><button id="winReplay" class="secondary">↻ ПОВТОРИТЬ ${g.sector}</button><button id="winMenu" data-esc-action class="secondary">⌂ МЕНЮ</button></div>`);$('winMap').onclick=()=>showCampaignMap();$('winMenu').onclick=()=>{saveRun();menu()};$('winReplay').onclick=()=>startGame(false,g.sector);document.querySelectorAll('[data-pick]').forEach(el=>el.onclick=()=>{const x=opts[+el.dataset.pick];x.fn(g);g.upgrades[x.id]=(g.upgrades[x.id]||0)+1;g.pendingUpgrade=null;g.state='playing';enterSector(g.sector+1);saveRun();$('overlay').classList.add('hidden');$('hud').classList.add('show');toast('УЛУЧШЕНИЕ: '+x.name,2);})}
+ g.state='upgrade';g.pendingUpgrade=null;const ok=saveRun();
+ panel(`<div class="eyebrow">✓ УРОВЕНЬ ${g.sector} ПРОЙДЕН</div><h1>НАГРАДА <span class="accent">/ УРОВЕНЬ ${g.sector}</span></h1>${stage214RewardHTML(g)}<div class="smalltext">${ok?'Прогресс сохранён.':'Сохранение недоступно — экспортируй резервную копию.'}</div><div class="campaignActions"><button id="winNext" class="primary">▶ УРОВЕНЬ ${g.sector+1}</button><button id="winHangar" class="secondary">⚙ АНГАР</button><button id="winMap" class="secondary">◈ КАРТА УРОВНЕЙ</button><button id="winReplay" class="secondary">↻ ПОВТОРИТЬ ${g.sector}</button><button id="winMenu" data-esc-action class="secondary">⌂ МЕНЮ</button></div><div class="backupActions"><button class="secondary" data-export-save>⬇ ЭКСПОРТ</button></div>`);
+ $('winNext').onclick=()=>{
+  if(game!==g||g.state!=='upgrade'||!saveBranchCurrent())return;
+  const previous=save.checkpoint;
+  g.state='playing';enterSector(g.sector+1);
+  if(!saveRun()&&saveConflict&&!devMode){
+   // A different tab can still write while map generation is running. Keep
+   // the completed-sector snapshot in the local export branch, not a partial
+   // next sector. Never pretend it is safe to resume over the newer journal.
+   save.checkpoint=previous;menu();return;
+  }
+  $('overlay').classList.add('hidden');$('hud').classList.add('show');updateHud(true);
+ };
+ $('winMap').onclick=()=>showCampaignMap();$('winMenu').onclick=()=>{saveRun();menu()};$('winReplay').onclick=()=>startGame(false,g.sector);
+ $('winHangar').onclick=()=>{saveRun();game=null;hangar();};wireBackupButtons();
+}
 function flightPauseSettingsHTML(){
- if(!touchOnly||!game?.p?.flightUnlocked)return '';
+ if(!touchOnly||!game?.p?.flightUnlocked||game?.p?.jetpackType>=0)return '';
  const controls=[['horizontal','flightHorizontal','↔ ГОРИЗОНТАЛЬНАЯ'],['vertical','flightVertical','↕ ВЕРТИКАЛЬНАЯ']].map(([axis,id,label])=>{
   const value=Math.round(normalizeFlightThrottle(save.settings[id])*100);
   return `<div class="flightPauseControl"><label for="${id}PauseSlider">${label}<output id="${id}PauseValue" for="${id}PauseSlider">${value}%</output></label><input id="${id}PauseSlider" type="range" min="25" max="100" step="5" value="${value}" aria-label="${axis==='horizontal'?'Горизонтальная':'Вертикальная'} скорость полёта, процент от максимума"></div>`;
@@ -227,7 +292,7 @@ function pause(){
  if(typeof mpMatch!=='undefined'&&mpMatch?.active){mpMatchPause();return;}
  closeArsenal();game.state='paused';saveRun();input.fire=false;
  if(document.pointerLockElement)document.exitPointerLock();
- panel(`<div class="eyebrow">ПРИОСТАНОВЛЕНО</div><h1>ПАУЗА <span class="accent">Ⅱ</span></h1><p class="lede">Сектор ${game.sector}. Уничтожено ${game.kills} противников. Очки: ${game.score.toLocaleString('ru')}.</p><div class="row"><button class="primary" id="unpause">▶ ПРОДОЛЖИТЬ</button><button id="toMenu" data-esc-action class="secondary">⌂ В МЕНЮ</button><button id="pauseCampaign" class="secondary">◈ КАРТА УРОВНЕЙ</button></div><div class="backupActions"><button class="secondary" data-export-save>⬇ РЕЗЕРВНАЯ КОПИЯ</button><button class="secondary" data-import-save>⬆ ИМПОРТ</button></div><div class="note">${storageAvailable?'✓ Прогресс сохранён на этом устройстве':'⚠ Хранилище браузера недоступно — экспортируй сохранение!'}. При переходе в другой браузер или открытии HTML по другому пути используй экспорт/импорт.</div>${fpsSettingsHTML('pauseFpsLimit')}${dashDistanceSettingsHTML()}${flightPauseSettingsHTML()}<div class="line"></div><div class="row"><button class="secondary" id="cameraToggle">◫ КАМЕРА: ${cameraModeLabel()} (F5)</button><button class="secondary" id="mute">${save.settings.audio?'🔊 ЗВУК ВКЛ':'🔈 ЗВУК ВЫКЛ'}</button><button class="secondary" id="aim">${save.settings.aim?'⊕ АВТОНАВЕДЕНИЕ ВКЛ':'⊙ АВТОНАВЕДЕНИЕ ВЫКЛ'}</button><button class="secondary" id="quality">${['◈ ГРАФИКА: ЭКОНОМНАЯ','✧ ГРАФИКА: ВЫСОКАЯ','✦ ГРАФИКА: КИНО'][clamp(save.settings.quality|0,0,2)]}</button></div>`);
+ panel(`<div class="eyebrow">ПРИОСТАНОВЛЕНО</div><h1>ПАУЗА <span class="accent">Ⅱ</span></h1><p class="lede">Сектор ${game.sector}. Уничтожено ${game.kills} противников. Очки: ${game.score.toLocaleString('ru')}.</p><div class="row"><button class="primary" id="unpause">▶ ПРОДОЛЖИТЬ</button><button id="toMenu" data-esc-action class="secondary">⌂ В МЕНЮ</button><button id="pauseCampaign" class="secondary">◈ КАРТА УРОВНЕЙ</button></div>${stage214AttemptHTML(game)}<div class="backupActions"><button class="secondary" data-export-save>⬇ РЕЗЕРВНАЯ КОПИЯ</button><button class="secondary" data-import-save>⬆ ИМПОРТ</button></div><div class="note">${storageAvailable?'✓ Прогресс сохранён на этом устройстве':'⚠ Хранилище браузера недоступно — экспортируй сохранение!'}. При переходе в другой браузер или открытии HTML по другому пути используй экспорт/импорт.</div>${fpsSettingsHTML('pauseFpsLimit')}${dashDistanceSettingsHTML()}${flightPauseSettingsHTML()}<div class="line"></div><div class="row"><button class="secondary" id="cameraToggle">◫ КАМЕРА: ${cameraModeLabel()} (F5)</button><button class="secondary" id="mute">${save.settings.audio?'🔊 ЗВУК ВКЛ':'🔈 ЗВУК ВЫКЛ'}</button><button class="secondary" id="aim">${save.settings.aim?'⊕ АВТОНАВЕДЕНИЕ ВКЛ':'⊙ АВТОНАВЕДЕНИЕ ВЫКЛ'}</button><button class="secondary" id="quality">${['◈ ГРАФИКА: ЭКОНОМНАЯ','✧ ГРАФИКА: ВЫСОКАЯ','✦ ГРАФИКА: КИНО'][clamp(save.settings.quality|0,0,2)]}</button></div>`);
  $('unpause').onclick=unpauseGame;
  $('toMenu').onclick=()=>{saveRun();menu()};
  $('pauseCampaign').onclick=()=>showCampaignMap();
@@ -246,5 +311,7 @@ function pauseRefresh(){
  game.state='playing';pause();
  if(pane)pane.scrollTop=scroll;
 }
-function gameOver(){if(!game||game.state==='dead')return;closeArsenal();const g=game;g.state='dead';input.fire=false;save.checkpoint=null;const recovery=defeatRecoveryCredits(g);save.credits+=Math.floor(g.score/350)+recovery;save.best=Math.max(save.best,g.sector);persist();if(document.pointerLockElement)document.exitPointerLock();panel(`<div class="eyebrow">▣ СИГНАЛ ПОТЕРЯН</div><div class="logo">СИСТЕМА <em>ПОВРЕЖДЕНА</em></div><div class="lede">Твоё путешествие завершилось, но добытые технологии остались в ангаре. Следующий забег может стать сильнее.</div><div class="note">Данные противника сохранены: <b class="accent">+${recovery} ◈</b> кредитов за прогресс этой попытки. Если было трудно, попробуй усилить костюм и основное оружие.</div><div class="quickstats"><div><b>${g.sector}</b><span>СЕКТОР</span></div><div><b>${g.kills}</b><span>ПОБЕД</span></div><div><b>${g.score.toLocaleString('ru')}</b><span>ОЧКИ</span></div></div><div class="row"><button class="primary" id="retry">↻ СНОВА В БОЙ</button><button class="secondary" id="backMenu" data-esc-action>⌂ МЕНЮ</button><button class="secondary" id="gameOverMap">◈ КАРТА УРОВНЕЙ</button></div>`);$('retry').onclick=()=>startGame(false,g.sector);$('backMenu').onclick=menu;$('gameOverMap').onclick=()=>showCampaignMap()}
-function switchWeapon(to){if(!game||game.state!=='playing')return;const p=game.p;p.equipAnim=.9;p.weapon=to===undefined?(p.weapon+1)%weapons.length:clamp(to,0,weapons.length-1);p.cooldown=.18;$('gun').dataset.gun=String(p.weapon);$('gun').style.setProperty('--weapon-glow',`rgb(${weapons[p.weapon].color.map(v=>Math.round(v*255)).join(',')})`);toast(weapons[p.weapon].name,.8);sound(360,.06,'square',.05)}
+function gameOver(){if(!stage214Campaign(game)||game.state!=='playing')return;closeArsenal();const g=game;g.state='dead';input.fire=false;save.checkpoint=null;const recovery=stage214Settle(g,'defeat')?.delta||0;save.best=Math.max(save.best,g.sector);const ok=persist();if(document.pointerLockElement)document.exitPointerLock();panel(`<div class="eyebrow">▣ СИГНАЛ ПОТЕРЯН</div><div class="logo">СИСТЕМА <em>ПОВРЕЖДЕНА</em></div><div class="lede">Твоё путешествие завершилось, но добытые технологии остались в ангаре. Следующий забег может стать сильнее.</div><div class="note">Данные противника сохранены: <b class="accent">+${recovery} ◈</b> кредитов за улучшение результата этой попытки (в пределах лимита уровня). Если было трудно, попробуй усилить костюм и основное оружие.</div><div class="smalltext">${ok?'Прогресс сохранён.':'Сохранение недоступно — экспортируй резервную копию.'}</div><div class="backupActions"><button class="secondary" data-export-save>⬇ ЭКСПОРТ</button></div><div class="quickstats"><div><b>${g.sector}</b><span>СЕКТОР</span></div><div><b>${g.kills}</b><span>ПОБЕД</span></div><div><b>${g.score.toLocaleString('ru')}</b><span>ОЧКИ</span></div></div><div class="row"><button class="primary" id="retry">↻ СНОВА В БОЙ</button><button class="secondary" id="backMenu" data-esc-action>⌂ МЕНЮ</button><button class="secondary" id="gameOverMap">◈ КАРТА УРОВНЕЙ</button></div>`);$('retry').onclick=()=>startGame(false,g.sector);$('backMenu').onclick=menu;$('gameOverMap').onclick=()=>showCampaignMap();wireBackupButtons();}
+function switchWeapon(to){if(!game||game.state!=='playing')return;const p=game.p;let next=to===undefined?(p.weapon+1)%weapons.length:clamp(to,0,weapons.length-1);
+ if(next===PHASE_WEAPON_INDEX&&!phaseWeaponAvailable()){if(to!==undefined){toast('ФАЗОВАЯ СФЕРА: КУПИ В АНГАРЕ',1.8);return;}next=0;}
+ p.equipAnim=.9;p.weapon=next;p.cooldown=.18;$('gun').dataset.gun=String(p.weapon);$('gun').style.setProperty('--weapon-glow',`rgb(${weapons[p.weapon].color.map(v=>Math.round(v*255)).join(',')})`);toast(weapons[p.weapon].name,.8);sound(360,.06,'square',.05)}

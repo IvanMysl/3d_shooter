@@ -64,11 +64,173 @@ function makeSteelAtlas(theme,variant){
 }
 function wallTexture(theme,variant){let id=theme*2+variant;if(!steelAtlas.has(id))steelAtlas.set(id,makeSteelAtlas(theme,variant));return steelAtlas.get(id)}
 // Detailed silhouette renderer for the no-WebGL emergency mode; no neon polygons.
+function drawFallbackLeviathan(ctx,e,size,t){
+ const S=Math.max(12,size),pulse=.76+.24*Math.sin(t*4.3);
+ ctx.save();ctx.scale(S,S);
+ const shell=(pts,fill,stroke='#142237')=>{
+  ctx.fillStyle=fill;ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);
+  for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i][0],pts[i][1]);
+  ctx.closePath();ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=.024;ctx.stroke();
+ };
+ // Manta/leviathan, manta wings; absolutely no feet or humanoid arms.
+ for(const side of [-1,1]){
+  const wing=[[side*.27,-.25],[side*.73,-.48],[side*1.46,-.38],
+   [side*1.87,-.48],[side*1.61,-.13],[side*1.93,.04],
+   [side*1.34,.28],[side*.77,.33],[side*.37,.18]];
+  shell(wing,'#293552','#111726');
+  shell([[side*.55,-.28],[side*1.35,-.36],[side*1.62,-.40],
+   [side*1.31,-.12],[side*.62,.02]],'#42516b','#2a3953');
+  ctx.strokeStyle='rgba(61,211,223,.7)';ctx.lineWidth=.020;
+  for(let j=0;j<6;j++){
+   const q=.15+j*.13;
+   ctx.beginPath();ctx.moveTo(side*.41,-.21);
+   ctx.lineTo(side*(.60+q*1.22),-.25+j*.055);
+   ctx.stroke();
+  }
+  ctx.fillStyle='#ad9ba4';
+  for(let j=0;j<4;j++)shell([
+   [side*(1.25+j*.12),.20],[side*(1.32+j*.12),.34+j*.025],
+   [side*(1.35+j*.12),.19]],'#8a8592');
+ }
+ // Three-dimensional central shell and pointed head.
+ shell([[-.50,-.30],[-.28,-.54],[0,-.66],[.28,-.54],[.50,-.30],
+  [.48,.14],[.26,.46],[0,.64],[-.26,.46],[-.48,.14]],'#18253b');
+ shell([[-.35,-.46],[0,-.56],[.35,-.46],[.29,.29],[0,.52],[-.29,.29]],'#45516b');
+ for(let j=0;j<7;j++){
+  ctx.strokeStyle=j%2?'#708197':'#29364d';ctx.lineWidth=.039;
+  ctx.beginPath();ctx.moveTo(-.32+j*.104,-.40);
+  ctx.lineTo(-.26+j*.084,.37);ctx.stroke();
+ }
+ shell([[-.15,-.51],[0,-.80],[.15,-.51]],'#8496a5');
+ shell([[-.19,-.62],[0,-.77],[.19,-.62],[.12,-.35],[-.12,-.35]],'#0d1729');
+ for(const side of [-1,1])for(let j=0;j<3;j++){
+  const x=side*(.10+j*.092),y=-.51+j*.085;
+  ctx.fillStyle='#ffa868';ctx.beginPath();ctx.arc(x,y,.058-j*.009,0,TAU);ctx.fill();
+  ctx.fillStyle='#fff1b6';ctx.beginPath();ctx.arc(x,y,.018,0,TAU);ctx.fill();
+ }
+ for(const side of [-1,1]){
+  ctx.strokeStyle='#8097ae';ctx.lineWidth=.067;
+  ctx.beginPath();ctx.moveTo(side*.27,-.54);ctx.lineTo(side*.49,-.89);
+  ctx.lineTo(side*.68,-.75);ctx.stroke();
+ }
+ ctx.strokeStyle='#4ee5e2';ctx.lineWidth=.035*pulse;
+ ctx.beginPath();ctx.moveTo(0,-.29);ctx.lineTo(0,.38);ctx.stroke();
+ ctx.restore();
+}
+// Stage165: the emergency software renderer shows all 19 boss materials.
+function drawFallbackBossSignature(ctx,e){
+ const id=bossSkinIndex(e,game?.sector),s=BOSS_SKINS[id];if(!s)return;
+ const rgb=a=>`rgb(${a.map(v=>Math.round(Math.min(1,v)*255)).join(',')})`;
+ const base=rgb(s.base),mark=rgb(s.mark);
+ const shell=(points,color)=>{ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(...points[0]);
+  for(let j=1;j<points.length;j++)ctx.lineTo(...points[j]);ctx.closePath();ctx.fill();};
+ // Broad visible alloy identity, different for every boss, including mobile.
+ // Distinct shoulder/spine silhouettes and calf plating, not just hue.
+ for(const side of [-1,1]){
+  const x=side*.31;
+  ctx.fillStyle=base;ctx.fillRect(x-.083,.25,.16,.29);
+  ctx.strokeStyle=mark;ctx.lineWidth=.017;
+  ctx.beginPath();ctx.moveTo(x-.055,.36);ctx.lineTo(x+.055,.36);ctx.stroke();
+  if(id%4===0)shell([[side*.46,-.46],[side*.91,-.77],[side*1.03,-.68],[side*.70,-.25]],base);
+  else if(id%4===1)shell([[side*.39,-.46],[side*.99,-.58],[side*.91,-.20],[side*.61,-.11]],base);
+  else if(id%4===2){
+   ctx.strokeStyle=base;ctx.lineWidth=.10;ctx.beginPath();ctx.moveTo(side*.53,-.25);ctx.lineTo(side*.89,-.83);ctx.stroke();
+   ctx.strokeStyle=mark;ctx.lineWidth=.031;ctx.beginPath();ctx.moveTo(side*.63,-.43);ctx.lineTo(side*.91,-.84);ctx.stroke();
+  }else shell([[side*.51,-.36],[side*.78,-.86],[side*.97,-.69],[side*.73,-.15]],base);
+ }
+ // Shared 3D/Canvas wing and crown geometry: meaningful unique outline
+ // even at low resolution and after the breastplate is destroyed.
+ const screenY=y=>.90-.72*y;
+ for(const side of [-1,1]){
+  const poly=BOSS_WING_PROFILES[id].map(([x,y])=>[side*x,screenY(y)]);
+  shell(poly,base);
+  ctx.strokeStyle=mark;ctx.lineWidth=.023;ctx.lineJoin='round';
+  ctx.beginPath();ctx.moveTo(...poly[0]);
+  for(let n=1;n<poly.length;n++)ctx.lineTo(...poly[n]);
+  ctx.stroke();
+ }
+ ctx.strokeStyle=mark;ctx.lineWidth=.038;ctx.lineJoin='round';
+ const crown=BOSS_CROWN_PROFILES[id];ctx.beginPath();
+ crown.forEach(([x,y],i)=>i?ctx.lineTo(x,screenY(y)):ctx.moveTo(x,screenY(y)));
+ ctx.stroke();
+ const detail=id%5, chestIntact=bossArmorCondition(e)>.46;
+ if(chestIntact){
+  shell([[-.45,-.39],[-.32,-.58],[.32,-.58],[.45,-.39],[.33,.13],[-.33,.13]],base);
+  shell([[-.30,-.48],[-.12,-.56],[.12,-.56],[.30,-.48],[.26,-.10],[-.26,-.10]],'#14202b');
+  shell([[-.26,-.46],[-.12,-.51],[.12,-.51],[.26,-.46],[.22,-.15],[-.22,-.15]],base);
+  // Five shader-related etching families with individual pitch and shift.
+  // In Stage166 every Canvas boss used precisely the same diagonal hatch.
+  ctx.save();ctx.beginPath();ctx.rect(-.22,-.50,.44,.34);ctx.clip();
+  ctx.strokeStyle=mark;ctx.globalAlpha=.30;ctx.lineWidth=.010;
+  const pitch=.055+(id%4)*.009,style=id%5;
+  if(style===0||style===3){
+   for(let j=-12;j<=12;j++){
+    const x=j*pitch+(id%3)*.008;
+    ctx.beginPath();ctx.moveTo(x-.20,-.55);ctx.lineTo(x+.24,-.08);ctx.stroke();
+   }
+  }
+  if(style===1||style===4){
+   for(let j=-8;j<=8;j++){
+    const x=j*pitch+(id%4)*.011;
+    ctx.beginPath();ctx.moveTo(x,-.53);ctx.lineTo(x,-.09);ctx.stroke();
+    if(style===1){ctx.beginPath();ctx.moveTo(-.24,-.33+j*pitch);ctx.lineTo(.24,-.33+j*pitch);ctx.stroke();}
+   }
+  }
+  if(style===2){
+   for(let r=.055;r<.45;r+=pitch){
+    ctx.beginPath();for(let j=0;j<=32;j++){
+     const ang=j*Math.PI/16,x=r*Math.cos(ang),y=-.33+r*Math.sin(ang);
+     if(j)ctx.lineTo(x,y);else ctx.moveTo(x,y);
+    }ctx.stroke();
+   }
+  }
+  if(style===3){for(let j=-5;j<=5;j++){
+   const y=-.33+j*pitch*1.35;
+   ctx.beginPath();ctx.moveTo(-.24,y);ctx.lineTo(.24,y);ctx.stroke();
+  }}
+  if(style===4){for(let j=-12;j<=12;j++){
+   const x=j*pitch;ctx.beginPath();ctx.moveTo(x-.20,-.52);ctx.lineTo(x+.20,-.11);ctx.stroke();
+  }}
+  ctx.restore();
+  // Same iconic geometry and proportions as the WebGL embossed crest.
+  ctx.strokeStyle=mark;ctx.lineWidth=.038;ctx.lineCap='round';ctx.lineJoin='round';
+  for(const path of BOSS_EMBLEMS[id]){
+   ctx.beginPath();
+   for(let k=0;k<path.length;k++){
+    const x=path[k][0]*.175,y=-.328-path[k][1]*.154;
+    if(!k)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+   }
+   ctx.stroke();
+  }
+ }else{
+  // Exposed core/ruptured plate: the emblem must actually disappear.
+  shell([[-.36,-.38],[-.20,-.47],[.20,-.47],[.36,-.38],[.24,.06],[-.24,.06]],'#101a24');
+  ctx.strokeStyle=mark;ctx.lineWidth=.017;ctx.beginPath();
+  ctx.moveTo(-.25,-.35);ctx.lineTo(-.07,-.12);ctx.lineTo(.17,-.41);
+  ctx.moveTo(.25,-.30);ctx.lineTo(.05,.05);ctx.stroke();
+ }
+ for(const side of [-1,1]){
+  // Class-specific crest shapes, different heights, tips and colours.
+  const tall=.22+(id%4)*.057;
+  if(detail===0)shell([[side*.23,-.67],[side*.50,-.76-tall],[side*.40,-.67]],mark);
+  else if(detail===1)shell([[side*.22,-.69],[side*.32,-.79-tall],[side*.51,-.69]],mark);
+  else if(detail===2){ctx.strokeStyle=mark;ctx.lineWidth=.042;ctx.beginPath();ctx.moveTo(side*.27,-.66);ctx.lineTo(side*.34,-.83-tall);ctx.stroke();}
+  else if(detail===3)shell([[side*.20,-.70],[side*.36,-.86-tall],[side*.52,-.81-tall*.40],[side*.40,-.66]],mark);
+  else{ctx.strokeStyle=mark;ctx.lineWidth=.044;ctx.beginPath();ctx.moveTo(side*.25,-.69);ctx.lineTo(side*.48,-.82-tall);ctx.lineTo(side*.60,-.72-tall);ctx.stroke();}
+  shell([[side*.39,-.42],[side*.59,-.49],[side*(.72+(id%3)*.03),-.32],[side*.52,-.21]],base);
+  ctx.strokeStyle=mark;ctx.lineWidth=.019;ctx.beginPath();ctx.moveTo(side*.48,-.40);ctx.lineTo(side*.62,-.34);ctx.stroke();
+ }
+ // Five independent armour registration notches are also lost with the chest.
+ if(chestIntact)for(let bit=0;bit<5;bit++)if((id+1)&(1<<bit)){
+  ctx.fillStyle=mark;ctx.fillRect(-.27+bit*.115,.08,.07,.028);
+ }
+}
 function drawFallbackRobot(ctx,e,size,t){
+ if(e.megaBoss){drawFallbackLeviathan(ctx,e,size,t);return;}
   const S=Math.max(9,size),c=e.flash>0?[1,1,1]:e.color||[.4,.8,.9];
   const accent=`rgb(${Math.round(c[0]*220+35)},${Math.round(c[1]*220+35)},${Math.round(c[2]*220+35)})`;
   const heavy=e.boss||['brute','warden','artillery'].includes(e.type);
-  const insect=e.type==='scout'||e.type==='charger',drone=e.airborne||e.type==='drone';
+  const insect=e.type==='scout'||e.type==='charger',drone=(e.airborne&&!e.megaBoss)||e.type==='drone';
   const walk=Math.sin(Number(e.robotCycle)||0)*.10*clamp(Number(e.robotMotion)||0,0,1);
   ctx.save();ctx.scale(S,S);
   // Damage produces an instantaneous body recoil rather than a permanent shadow.
@@ -92,6 +254,42 @@ function drawFallbackRobot(ctx,e,size,t){
   };
   ctx.shadowBlur=0;
   if(drone){
+    if(ENDEMIC_AIR[e.type]){
+      // Stage164: complete silhouettes on Canvas, not the same legacy
+      // interceptor with an extra coloured polygon pasted on top.
+      const id=Object.keys(ENDEMIC_AIR).indexOf(e.type);
+      const outlines=[
+       [[-1.27,-.19],[-.47,-.40],[0,-.65],[.47,-.40],[1.27,-.19],[.63,.04],[.13,.18],[0,.32],[-.13,.18],[-.63,.04]],
+       [[-1.13,-.40],[-.89,-.49],[-.57,-.34],[-.36,-.41],[.36,-.41],[.57,-.34],[.89,-.49],[1.13,-.40],[.99,.21],[.52,.28],[0,.35],[-.52,.28],[-.99,.21]],
+       [[-1.10,-.18],[-.72,-.61],[-.34,-.51],[0,-.38],[.34,-.51],[.72,-.61],[1.10,-.18],[.88,.23],[.28,.30],[0,.17],[-.28,.30],[-.88,.23]],
+       [[-1.18,-.07],[-.60,-.46],[-.32,-.19],[0,-.69],[.32,-.19],[.60,-.46],[1.18,-.07],[.55,.32],[0,.40],[-.55,.32]],
+       [[-1.28,-.46],[-.93,-.54],[-.65,-.27],[-.25,-.08],[0,-.40],[.25,-.08],[.65,-.27],[.93,-.54],[1.28,-.46],[1.03,.23],[.71,.36],[0,.18],[-.71,.36],[-1.03,.23]],
+       [[-1.48,-.03],[-.98,-.44],[-.40,-.49],[0,-.30],[.40,-.49],[.98,-.44],[1.48,-.03],[1.07,.18],[.69,.36],[0,.48],[-.69,.36],[-1.07,.18]],
+       [[-1.04,-.25],[-.72,-.62],[-.48,-.51],[-.19,-.25],[0,-.74],[.19,-.25],[.48,-.51],[.72,-.62],[1.04,-.25],[.67,.19],[.21,.15],[0,.25],[-.21,.15],[-.67,.19]],
+       [[-1.36,-.38],[-1.05,-.48],[-.88,-.67],[-.57,-.29],[-.22,-.23],[0,-.55],[.22,-.23],[.57,-.29],[.88,-.67],[1.05,-.48],[1.36,-.38],[1.08,.30],[.60,.13],[0,.44],[-.60,.13],[-1.08,.30]]
+      ];
+      fill(outlines[id],'#263744',true);
+      if(id===1||id===5){
+        for(const side of [-1,1]){
+          plate(side*.74,-.06,id===5?.30:.38,.31,'#687d84');
+          plate(side*.74,-.08,.15,.09,accent);
+        }
+      }else if(id===2||id===6){
+        for(const side of [-1,1]){
+          plate(side*.66,-.12,.27,.38,'#647782');
+          plate(side*.66,-.23,.10,.13,accent);
+        }
+      }else{
+        for(const side of [-1,1])fill([
+          [side*.25,-.33],[side*.50,-.30],[side*.78,-.14],[side*.41,-.14]],'#526775',true);
+      }
+      plate(0,-.14,id===2?.48:.30,id===6?.42:.24,'#101b29');
+      plate(0,-.14,.15,.075,accent);
+      // Distinct nose/stabilizer, no generic hanging twin jet turbines.
+      if(id===3||id===6)fill([[-.11,-.31],[0,-.68],[.11,-.31]],accent,true);
+      if(id===4||id===7)for(const side of [-1,1])
+        fill([[side*.65,-.28],[side*.85,-.58],[side*.88,-.22]],accent,true);
+    }else{
     fill([[-.46,-.08],[-.95,-.37],[-.88,.12],[-.34,.28],[0,.31],[.34,.28],[.88,.12],[.95,-.37],[.46,-.08]],'#283847',true);
     if(e.type==='skyhunter'){
       fill([[-.98,-.35],[-.38,-.17],[0,-.42],[.38,-.17],[.98,-.35],[.64,-.04],[0,.29],[-.64,-.04]],'#374e5c',true);
@@ -106,6 +304,7 @@ function drawFallbackRobot(ctx,e,size,t){
     plate(0,.02,.58,.42,'#435965');plate(0,.09,.25,.17,'#0b1522');
     for(const k of [-1,1]){plate(k*.62,-.03,.28,.16,'#23313b');plate(k*.63,-.05,.13,.07,accent);}
     plate(0,.11,.22,.06,accent);
+    }
   }else if(insect){
     for(const side of [-1,1])for(const step of [-1,1]){
       ctx.strokeStyle='#283640';ctx.lineWidth=.085;ctx.beginPath();ctx.moveTo(side*.33,step*.05);ctx.lineTo(side*.65,step*.15+.12+walk*side);ctx.lineTo(side*.75,.37+walk*side);ctx.stroke();
@@ -143,6 +342,19 @@ function drawFallbackRobot(ctx,e,size,t){
       plate(.38,-.58,.12,.18,'#253541');
     }
     if(e.type==='artillery'||e.boss){for(const side of [-1,1]){plate(side*.55,-.53,.29,.25,'#25333d');plate(side*.55,-.53,.12,.09,accent);}}
+  }
+  if(e.boss)drawFallbackBossSignature(ctx,e);
+  // Stage163: distinct cheap 2D LOD silhouettes for every endemic family.
+  // Keep these overlays tiny: lower-tier Android renders the same role colours
+  // and visual hierarchy as WebGL without requiring the 3D vertex buffer.
+  if(ENDEMIC_GROUND[e.type]){
+    const keys=Object.keys(ENDEMIC_GROUND),id=keys.indexOf(e.type),n=id%4;
+    if(n===0){for(const sx of [-1,1])fill([[sx*.31,-.26],[sx*.61,-.56],[sx*.74,-.35],[sx*.44,-.05]],accent,true);}
+    else if(n===1){for(const sx of [-1,1]){plate(sx*.53,-.46,.20,.32,accent);plate(sx*.53,-.26,.12,.16,'#162a32');}}
+    else if(n===2){for(const sx of [-1,1])fill([[sx*.28,-.41],[sx*.42,-.84],[sx*.57,-.74],[sx*.54,-.32]],accent,true);}
+    else {fill([[-.43,-.18],[-.33,-.52],[.34,-.52],[.44,-.18],[.30,.20],[-.30,.20]],accent,true);}
+    const stagger=(id%3)-1;
+    plate(stagger*.15,-.21,.13,.24,'#0a1423');plate(stagger*.15,-.20,.07,.14,accent);
   }
   // A damaged power core is visible in the low-end renderer too. It flickers
   // on the body itself rather than leaving a mark on the floor after death.
@@ -194,8 +406,8 @@ function drawFallbackRobot(ctx,e,size,t){
   if(hpFraction<.47){
     ctx.fillStyle='rgba(255,129,55,'+(.60+.32*Math.sin(t*12+e.id))+')';ctx.beginPath();ctx.moveTo(0,-.13);ctx.lineTo(.13,.10);ctx.lineTo(-.13,.10);ctx.closePath();ctx.fill();
   }
-  if(e.elite||e.boss){
-    ctx.strokeStyle=e.boss?'#ffb89b':'#ffb969';ctx.lineWidth=.025;ctx.strokeRect(-.55,-.83,1.1,1.3);
+  if(e.elite&&!e.boss){
+    ctx.strokeStyle='#ffb969';ctx.lineWidth=.025;ctx.strokeRect(-.55,-.83,1.1,1.3);
     ctx.strokeStyle='#ffc67b';ctx.lineWidth=.036;ctx.beginPath();ctx.moveTo(-.26,-.77);ctx.lineTo(-.36,-1.06);ctx.moveTo(.26,-.77);ctx.lineTo(.36,-1.06);ctx.stroke();
     ctx.fillStyle='#ffdc89';ctx.fillRect(-.42,-1.09,.12,.055);ctx.fillRect(.3,-1.09,.12,.055);
   }
@@ -240,7 +452,7 @@ for(let sy=0;sy<Math.min(h,Math.ceil(horizon)-3);sy+=roofStepY){
   const wz=p.z+Math.cos(p.yaw)*distanceToRoof+Math.sin(p.yaw)*side*distanceToRoof;
   let ix=Math.floor(wx),iz=Math.floor(wz);if(isWall(wx,wz))continue;
   let adj=0;for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]])if(!isWall(ix+dx+.5,iz+dz+.5))adj++;
-  if(adj>2&&(ix+iz+sectorStyle)%4===0)continue;
+  if(g.sector!==100&&adj>2&&(ix+iz+sectorStyle)%4===0)continue;
   const u=wx-ix,v=wz-iz,edge=u<.08||v<.08||u>.92||v>.92;
   const cloud=(ix*19+iz*31)%11;
   let fade=clamp(1-distanceToRoof/34,.03,.88);
@@ -409,6 +621,102 @@ function proj(p3){
  if(sx< -25||sx>w+25||sy< -30||sy>h+30)return null;
  return{x:sx,y:sy,d:f};
 }
+// Stage140: Canvas backup draws the SAME eight high deck guardrails and
+// fragmented 36m halo as the WebGL world. No per-frame 3D mesh, just at
+// most ~50 clipped lines within 32m, so software mode stays lightweight.
+if(g.sector===100){
+ const c=Math.floor(mapSize/2)+.5;
+ const rail=(x0,y0,z0,x1,y1,z1,glow=false)=>{
+   const a=proj({x:x0,y:y0,z:z0}),b=proj({x:x1,y:y1,z:z1});
+   if(!a||!b||a.d>38||b.d>38)return;
+   C.strokeStyle=glow?'rgba(127,237,243,.68)':'rgba(111,138,151,.76)';
+   C.lineWidth=glow?2.1:2.7;C.beginPath();C.moveTo(a.x,a.y);
+   C.lineTo(b.x,b.y);C.stroke();
+ };
+ for(const s of FINAL_SKY_ISLANDS){
+   const x=c+s.dx,z=c+s.dz,a=s.w*.5,b=s.h*.5,y=s.y;
+   // Rail gaps match the existing real AABBs; no painted solid fake wall.
+   rail(x-a,y+.78,z-b,x-1.35,y+.78,z-b);
+   rail(x+1.35,y+.78,z-b,x+a,y+.78,z-b);
+   rail(x-a,y+.72,z+b,x+a,y+.72,z+b);
+   for(const q of [-1,1]){
+     const X=x+q*(a-.42),Z=z-b+.62;
+     rail(X,y+.1,Z,X,y+3.15,Z);
+     rail(X-.17,y+3.18,Z,X+.17,y+3.18,Z,true);
+   }
+ }
+ for(let k=0;k<8;k++){
+   const a=k*Math.PI/4,x=c+Math.cos(a)*34,z=c+Math.sin(a)*34;
+   if(k%2===0)rail(x-4.8,35.86,z,x+4.8,35.86,z,true);
+   else rail(x,35.86,z-4.8,x,35.86,z+4.8,true);
+ }
+}
+// Stage141: actual dense ground and sky AABBs become visible in Canvas,
+// without introducing separate fake barriers or raycasting 400 props/frame.
+// The near-view cap is intentional for Android with low-rate Canvas fallback.
+if(g.sector===100||stage162Converted(g.sector)){
+ const cands=[],maxView=touchOnly||save.settings.quality===0?29:39;
+ for(const sp of (g.sector===100?finalArenaPropBoxes():stage162HighProps(g.sector))){
+  const b=sp.box,mx=(b[0]+b[3])*.5,mz=(b[2]+b[5])*.5;
+  const distance=hypot(mx-p.x,mz-p.z);
+  if(distance>maxView ||(sp.kind==='edge'&&distance>21))continue;
+  const facing=(mx-p.x)*Math.sin(p.yaw)+(mz-p.z)*Math.cos(p.yaw);
+  if(facing<-.5)continue;
+  cands.push({sp,distance});
+ }
+ cands.sort((a,b)=>a.distance-b.distance);
+ const capped=cands.slice(0,touchOnly||save.settings.quality===0?58:95);
+ capped.sort((a,b)=>b.distance-a.distance);
+ for(const {sp,distance} of capped){
+  const b=sp.box;
+  const col=sp.kind==='edge'?'rgba(99,214,225,.72)':
+   sp.kind==='reactor'?'rgba(65,162,182,.92)':
+   sp.kind==='cargo'?'rgba(51,77,96,.97)':
+   sp.kind==='girder'?'rgba(69,93,117,.94)':
+   sp.kind==='bulkhead'?'rgba(60,79,99,.96)':'rgba(76,100,119,.94)';
+  const shade=sp.kind==='edge'?'rgba(95,229,237,.7)':'rgba(45,68,89,.97)';
+  const stroke=sp.kind==='edge'?'rgba(176,250,250,.84)':'rgba(141,190,202,.64)';
+  const projectFace=p3=>{
+   // Off-screen face corners must NOT make an on-screen obstacle invisible.
+   // Clip the resulting polygon in Canvas instead of discarding the face.
+   const dx=p3.x-p.x,dz=p3.z-p.z,
+     forward=dx*Math.sin(p.yaw)+dz*Math.cos(p.yaw),
+     sideways=-dx*Math.cos(p.yaw)+dz*Math.sin(p.yaw);
+   if(forward<=.10)return null;
+   return {x:clamp(w/2+sideways/forward*focal,-w*3,w*4),
+     y:clamp(horizon-(p3.y-eyeHeight)*focal/forward,-h*3,h*4)};
+  };
+  const paint=(corners,color)=>{
+   const q=corners.map(p3=>projectFace(p3));if(q.some(x=>!x))return;
+   // Screen-space shade is only the render side of the actual six-faced AABB.
+   // No forbidden extra collision volumes or false occlusion proxies.
+   C.fillStyle=color;C.beginPath();C.moveTo(q[0].x,q[0].y);
+   for(let i=1;i<q.length;i++)C.lineTo(q[i].x,q[i].y);
+   C.closePath();C.fill();
+   if(distance<30){C.strokeStyle=stroke;C.lineWidth=1;
+     C.stroke();}
+  };
+  const faceX=p.x<b[0]?b[0]:b[3];
+  const faceZ=p.z<b[2]?b[2]:b[5];
+  paint([{x:faceX,y:b[1],z:b[2]},{x:faceX,y:b[1],z:b[5]},
+         {x:faceX,y:b[4],z:b[5]},{x:faceX,y:b[4],z:b[2]}],shade);
+  paint([{x:b[0],y:b[1],z:faceZ},{x:b[3],y:b[1],z:faceZ},
+         {x:b[3],y:b[4],z:faceZ},{x:b[0],y:b[4],z:faceZ}],col);
+  if((p.feetY||0)+1.5>b[4]){
+   paint([{x:b[0],y:b[4],z:b[2]},{x:b[3],y:b[4],z:b[2]},
+          {x:b[3],y:b[4],z:b[5]},{x:b[0],y:b[4],z:b[5]}],
+         (sp.kind==='cargo'||sp.kind==='deck'||sp.kind==='skyway')?'rgba(102,131,141,.97)':'rgba(118,161,170,.84)');
+  }
+  if(sp.kind==='cargo'&&distance<16){
+   // Restrained industrial marking, not a glowing magical billboard.
+   const a=proj({x:b[0]+.16,y:b[4]-.31,z:faceZ-.008}),
+      d=proj({x:b[3]-.16,y:b[4]-.31,z:faceZ-.008});
+   if(a&&d){C.strokeStyle='rgba(177,202,198,.62)';C.lineWidth=1.6;
+    C.beginPath();C.moveTo(a.x,a.y);C.lineTo(d.x,d.y);C.stroke();}
+  }
+ }
+
+}
 // Low-cost perspective representation of the suspended catwalk in the
 // software renderer. Ground passage remains visible underneath it.
 // Stage105: draw ALL actual suspended deck plates in software Canvas,
@@ -419,11 +727,11 @@ function proj(p3){
 // cells; no per-frame mesh generation or external image assets.
 if(deckCells?.length){
  const c=Math.floor(mapSize/2),half=sectorStyle===15?7:5,polys=[];
- const px=Math.floor(p.x),pz=Math.floor(p.z),range=22;
+ const px=Math.floor(p.x),pz=Math.floor(p.z),range=g.sector===100?27:22;
  for(let zz=Math.max(1,pz-range);zz<Math.min(mapSize-1,pz+range+1);zz++)
  for(let xx=Math.max(1,px-range);xx<Math.min(mapSize-1,px+range+1);xx++){
   const deckY=deckAtCell(xx,zz);if(!(deckY>0))continue;
-  const dist=hypot(xx+.5-p.x,zz+.5-p.z);if(dist>22)continue;
+  const dist=hypot(xx+.5-p.x,zz+.5-p.z);if(dist>(g.sector===100?27:22))continue;
   const above=(p.feetY||0)>deckY-.28;
   const altitude=deckY+(above?.01:-.17);
   const pts=[proj({x:xx,y:altitude,z:zz}),proj({x:xx+1,y:altitude,z:zz}),
@@ -494,7 +802,7 @@ for(const b of (g.projectiles||[])){
   if(tip){q.x=q.x*(1-fade)+tip.x*fade;q.y=q.y*(1-fade)+tip.y*fade;}
  }
  let rr=clamp(b.rad*focal/q.d,2,22);C.save();C.shadowBlur=22;C.shadowColor=`rgb(${b.w.color.map(c=>Math.round(c*255)).join(',')})`;
- C.fillStyle='#f4ffff';C.beginPath();C.arc(q.x,q.y,rr,0,TAU);C.fill();C.restore();
+ C.fillStyle=b.w.phase?'#72ff91':'#f4ffff';C.beginPath();C.arc(q.x,q.y,rr,0,TAU);C.fill();C.restore();
 }
 for(const f of (g.impactFx||[])){
  const q=proj(f);if(!q)continue;
@@ -503,12 +811,13 @@ for(const f of (g.impactFx||[])){
  C.beginPath();C.arc(q.x,q.y,r,0,TAU);C.stroke();C.restore();
 }
 for(const e of g.enemies)if(!e.dead&&e.telegraph>0&&e.lockTarget){
- const a=proj({x:e.x,y:1.1,z:e.z}),b=proj({x:e.lockTarget.x,y:.13,z:e.lockTarget.z});
+ const fromY=enemyVisualFloor(e),targetY=Number.isFinite(e.lockTarget.feetY)?e.lockTarget.feetY:floorHeight(e.lockTarget.x,e.lockTarget.z);
+ const a=proj({x:e.x,y:fromY+1.1,z:e.z}),b=proj({x:e.lockTarget.x,y:targetY+.13,z:e.lockTarget.z});
  if(a&&b){C.save();C.strokeStyle='#ff477b';C.shadowBlur=18;C.shadowColor='#ff235d';C.globalAlpha=.62+.28*Math.sin(g.t*21);C.lineWidth=2.1;C.beginPath();C.moveTo(a.x,a.y);C.lineTo(b.x,b.y);C.stroke();C.beginPath();C.arc(b.x,b.y,Math.min(24,10*focal/b.d),0,TAU);C.stroke();C.restore();}
  }
 // Third boss phase: explicit ground-wave warning in the software renderer.
-for(const e of g.enemies)if(!e.dead&&e.boss&&e.ultWarn>0){
- const q=proj({x:e.x,y:.065+(e.feetY||0),z:e.z});
+for(const e of g.enemies)if(!e.dead&&e.boss&&!e.megaBoss&&!e.airborne&&e.ultWarn>0){
+ const q=proj({x:e.x,y:.065+enemyVisualFloor(e),z:e.z});
  if(!q)continue;
  const r=clamp(5.15*focal/q.d,8,Math.min(w,h)*1.7);
  const alpha=.44+.32*Math.sin(g.t*14);
@@ -521,7 +830,7 @@ const items=[];for(const sh of (g.robotDebris||[]))if(sh.life>.1)items.push({typ
  // The software silhouette of a huge boss must be visibly as tall as its
  // actual body collider. A 4.6m boss drawn as a 2.6m icon looked as if it
  // should fit under beams that correctly blocked its full 3D counterpart.
- const standing=!e.airborne&&e.type!=='scout'&&e.type!=='charger',
+ const standing=(e.megaBoss||!e.airborne)&&e.type!=='scout'&&e.type!=='charger',
   height=standing?enemyBodyHeight(e):0,
   feet=Number.isFinite(e.feetY)?e.feetY:floorHeight(e.x,e.z);
  items.push({type:'enemy',obj:e,x:e.x,z:e.z,
@@ -561,5 +870,12 @@ C.save();C.translate(x,y);let shadow='rgba(30,244,255,.7)',core='#88ffff';if(ite
  C.beginPath();C.moveTo(0,-sz*.5);C.lineTo(sz*.5,sz*.32);C.lineTo(-sz*.42,sz*.36);C.closePath();C.fill();C.stroke();
 }else if(item.type==='enemy'){drawFallbackRobot(C,ob,sz,g.t);}
  else if(item.type==='operator'){drawFallbackOperator(C,ob,sz);}
-else if(item.type==='portal'){C.shadowColor='#63eeff';C.shadowBlur=30;C.strokeStyle='#74eeff';C.lineWidth=Math.max(3,sz*.042);C.rotate(g.t*.75);C.strokeRect(-sz*.3,-sz*.43,sz*.6,sz*.86);C.rotate(-g.t*1.5);C.beginPath();C.ellipse(0,0,sz*.43,sz*.48,.2,0,TAU);C.stroke();C.fillStyle='#45dfff55';C.fillRect(-sz*.13,-sz*.26,sz*.26,sz*.52)}else if(item.type==='bullet'||item.type==='particle'){let rgb=(ob.col||[.6,1,1]).map(c=>Math.round(c*255));C.shadowColor=`rgb(${rgb.join(',')})`;C.shadowBlur=Math.max(10,sz);C.fillStyle=C.shadowColor;C.beginPath();C.arc(0,0,Math.max(2,sz*.45),0,TAU);C.fill()}else{C.shadowColor='#6feaff';C.shadowBlur=15;C.rotate(g.t*2);C.fillStyle=ob.type==='heal'?'#ff638c':ob.type==='energy'?'#67edff':'#ffc976';C.beginPath();C.moveTo(0,-sz*.5);C.lineTo(sz*.32,0);C.lineTo(0,sz*.5);C.lineTo(-sz*.32,0);C.closePath();C.fill()}C.restore()}
+else if(item.type==='portal'){C.shadowColor='#63eeff';C.shadowBlur=30;C.strokeStyle='#74eeff';C.lineWidth=Math.max(3,sz*.042);C.rotate(g.t*.75);C.strokeRect(-sz*.3,-sz*.43,sz*.6,sz*.86);C.rotate(-g.t*1.5);C.beginPath();C.ellipse(0,0,sz*.43,sz*.48,.2,0,TAU);C.stroke();C.fillStyle='#45dfff55';C.fillRect(-sz*.13,-sz*.26,sz*.26,sz*.52)}else if(item.type==='bullet'||item.type==='particle'){
+ let rgb=(ob.col||[.6,1,1]).map(c=>Math.round(c*255));C.shadowColor=`rgb(${rgb.join(',')})`;
+ if(ob.fxDust){const life=clamp(ob.life/Math.max(.01,ob.maxLife||.5),0,1);
+  C.shadowBlur=0;C.globalAlpha=life*.80;C.fillStyle=C.shadowColor;
+  const side=clamp((ob.fxSize||.052)*focal/Math.max(.2,forward)*.7,1.5,11);
+  C.fillRect(-side*.5,-side*.5,side,side);
+ }else{C.shadowBlur=Math.max(10,sz);C.fillStyle=C.shadowColor;C.beginPath();C.arc(0,0,Math.max(2,sz*.45),0,TAU);C.fill();}}
+else{C.shadowColor='#6feaff';C.shadowBlur=15;C.rotate(g.t*2);C.fillStyle=ob.type==='heal'?'#ff638c':ob.type==='energy'?'#67edff':'#ffc976';C.beginPath();C.moveTo(0,-sz*.5);C.lineTo(sz*.32,0);C.lineTo(0,sz*.5);C.lineTo(-sz*.32,0);C.closePath();C.fill()}C.restore()}
 }

@@ -1,0 +1,38 @@
+[
+  {
+    "script": "test_stage150_hab_rooms_cover.cjs",
+    "status": "FAIL",
+    "seconds": 0.34,
+    "tail": "node:internal/assert/utils:281\n    throw err;\n    ^\n\nAssertionError [ERR_ASSERTION]: bounded authored props\n    at ok (/mnt/data/neon_stage169_independent/tests/test_stage150_hab_rooms_cover.cjs:20:40)\n    at Object.<anonymous> (/mnt/data/neon_stage169_independent/tests/test_stage150_hab_rooms_cover.cjs:26:1)\n    at Module._compile (node:internal/modules/cjs/loader:1730:14)\n    at Object..js (node:internal/modules/cjs/loader:1895:10)\n    at Module.load (node:internal/modules/cjs/loader:1465:32)\n    at Function._load (node:internal/modules/cjs/loader:1282:12)\n    at TracingChannel.traceSync (node:diagnostics_channel:322:14)\n    at wrapModuleLoad (node:internal/modules/cjs/loader:235:24)\n    at Function.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5)\n    at node:internal/main/run_main_module:36:49 {\n  generatedMessage: false,\n  code: 'ERR_ASSERTION',\n  actual: false,\n  expected: true,\n  operator: '=='\n}\n\nNode.js v22.16.0\n"
+  },
+  {
+    "script": "test_stage151_visibility.cjs",
+    "status": "PASS",
+    "seconds": 1.99,
+    "tail": "{\"test\":\"Stage151 actual geometry conservative visibility\",\"checks\":380963,\"chunks\":230,\"totalTriangles\":96340,\"totalMeshVertices\":287430,\"baselineVertices\":205814880,\"cullVertices\":112751976,\"renderedPercent\":54.8,\"culledCandidates\":85176,\"visibleCandidates\":153120,\"forwardCulled\":47884,\"mobileProfiles\":[{\"width\":820,\"height\":360,\"renderedPercent\":60.8,\"checked\":64214},{\"width\":360,\"height\":820,\"renderedPercent\":41.5,\"checked\":144105}]}\nStage151 non-finale real map visibility: levels 1, 35, 99 PASS\n"
+  },
+  {
+    "script": "test_stage148_spiral_city.cjs",
+    "status": "FAIL",
+    "seconds": 0.32,
+    "tail": "node:internal/assert/utils:281\n    throw err;\n    ^\n\nAssertionError [ERR_ASSERTION]: bounded authored props\n    at ok (/mnt/data/neon_stage169_independent/tests/test_stage148_spiral_city.cjs:20:40)\n    at Object.<anonymous> (/mnt/data/neon_stage169_independent/tests/test_stage148_spiral_city.cjs:26:1)\n    at Module._compile (node:internal/modules/cjs/loader:1730:14)\n    at Object..js (node:internal/modules/cjs/loader:1895:10)\n    at Module.load (node:internal/modules/cjs/loader:1465:32)\n    at Function._load (node:internal/modules/cjs/loader:1282:12)\n    at TracingChannel.traceSync (node:diagnostics_channel:322:14)\n    at wrapModuleLoad (node:internal/modules/cjs/loader:235:24)\n    at Function.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5)\n    at node:internal/main/run_main_module:36:49 {\n  generatedMessage: false,\n  code: 'ERR_ASSERTION',\n  actual: false,\n  expected: true,\n  operator: '=='\n}\n\nNode.js v22.16.0\n"
+  },
+  {
+    "script": "test_stage139_jetpack_thrust.cjs",
+    "status": "PASS",
+    "seconds": 1.19,
+    "tail": "Stage139 thrust and energy real world: 44 PASS\n"
+  },
+  {
+    "script": "test_stage139_ceiling_audit.cjs",
+    "status": "FAIL",
+    "seconds": 7.33,
+    "tail": "node:internal/assert/utils:281\n    throw err;\n    ^\n\nAssertionError [ERR_ASSERTION]: Unknown ceiling 15.4 on map 24\n    at Object.<anonymous> (/mnt/data/neon_stage169_independent/tests/test_stage139_ceiling_audit.cjs:31:9)\n    at Module._compile (node:internal/modules/cjs/loader:1730:14)\n    at Object..js (node:internal/modules/cjs/loader:1895:10)\n    at Module.load (node:internal/modules/cjs/loader:1465:32)\n    at Function._load (node:internal/modules/cjs/loader:1282:12)\n    at TracingChannel.traceSync (node:diagnostics_channel:322:14)\n    at wrapModuleLoad (node:internal/modules/cjs/loader:235:24)\n    at Function.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5)\n    at node:internal/main/run_main_module:36:49 {\n  generatedMessage: false,\n  code: 'ERR_ASSERTION',\n  actual: false,\n  expected: true,\n  operator: '=='\n}\n\nNode.js v22.16.0\n"
+  },
+  {
+    "script": "test_stage134_ceiling_teleports.cjs",
+    "status": "FAIL",
+    "seconds": 5.55,
+    "tail": "node:internal/assert/utils:281\n    throw err;\n    ^\n\nAssertionError [ERR_ASSERTION]: Canvas fallback real roof hit\n    at ok (/mnt/data/neon_stage169_independent/tests/test_stage134_ceiling_teleports.cjs:19:29)\n    at Object.<anonymous> (/mnt/data/neon_stage169_independent/tests/test_stage134_ceiling_teleports.cjs:109:1)\n    at Module._compile (node:internal/modules/cjs/loader:1730:14)\n    at Object..js (node:internal/modules/cjs/loader:1895:10)\n    at Module.load (node:internal/modules/cjs/loader:1465:32)\n    at Function._load (node:internal/modules/cjs/loader:1282:12)\n    at TracingChannel.traceSync (node:diagnostics_channel:322:14)\n    at wrapModuleLoad (node:internal/modules/cjs/loader:235:24)\n    at Function.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5)\n    at node:internal/main/run_main_module:36:49 {\n  generatedMessage: false,\n  code: 'ERR_ASSERTION',\n  actual: null,\n  expected: true,\n  operator: '=='\n}\n\nNode.js v22.16.0\n"
+  }
+]

@@ -13,6 +13,12 @@ function shouldRenderFpsFrame(elapsedMs,limit){
  return true;
 }
 function frame(now){
+ if(sectorMapView.owner&&!sectorMapActive())closeSectorMap(false);
+ // Returning to any menu/PvP without starting another campaign sector.
+ if(cityNavRevision&&(!game||game!==cityNavRevision[0]||game.sector!==100))cityNavigationLeave();
+ if(typeof tacticalNavigationPrune==='function')tacticalNavigationPrune();
+ if(typeof groundChassisPrune==='function')groundChassisPrune();
+ if(typeof campaignSceneGeometryPrune==='function')campaignSceneGeometryPrune();
  // While in menus/pause, do not wake the compositor at the monitor refresh
  // rate merely to discover that there is nothing to render. A short timer
  // checks for a return to combat; gameplay itself retains full-rate RAF.
@@ -33,20 +39,20 @@ function frame(now){
  }
  // Update movement, collisions, enemy AI, and gun cooldowns every browser tick.
  // Rendering is capped independently, so lowering FPS does not slow gameplay.
- if(state==='playing'){
+ if(state==='playing'&&!sectorMapPauses()){
   if(game?.preview)mpPreviewUpdate(dt);
   else if(typeof mpMatch!=='undefined'&&mpMatch?.active)mpMatchUpdate(dt);
   else update(dt);
  }
  // No WebGL draw calls outside actual combat. Menus, pause, victory and the
  // campaign map keep the last frozen frame; the GPU is never fed a new one.
- const willDraw=state==='playing'&&shouldRenderFpsFrame(elapsedMs,cap);
+ const willDraw=state==='playing'&&!sectorMapPauses()&&shouldRenderFpsFrame(elapsedMs,cap);
  if(game&&state==='playing'&&willDraw){
   render();
   if(typeof mpNameTagsUpdate==='function')mpNameTagsUpdate();
   if(state==='playing'&&game?.state==='playing'){fpsSamples++;framesRenderedTotal++;}
  }
- if(state==='playing'){
+ if(state==='playing'&&!sectorMapPauses()){
   uiTick+=dt;
   if(uiTick>.08){uiTick=0;if(game?.preview)mpPreviewHud();else updateHud();}
   const sampleTime=Math.min(.25,elapsedMs/1000);
@@ -71,7 +77,7 @@ function frame(now){
  }
 }
 // Developer-only telemetry, useful for checking live FPS limits without touching save data.
-window.__fpsDiagnostics={get:()=>({limit:save.settings.fpsLimit,actualFps:lastMeasuredFps,rendered:framesRenderedTotal,state:game?.state||'menu'}),
+window.__fpsDiagnostics={get:()=>({limit:save.settings.fpsLimit,actualFps:lastMeasuredFps,rendered:framesRenderedTotal,state:game?.state||'menu',visibility:worldVisibilityStats}),
  setLimit:v=>{save.settings.fpsLimit=normalizeFpsLimit(v);persist();resetFpsPacing();},
  simulate:(limit,refresh=60,seconds=10)=>{
   const n=Math.round(refresh*seconds),step=1000/refresh,interval=limit?1000/limit:0;let budget=0,draws=0;

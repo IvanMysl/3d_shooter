@@ -27,7 +27,7 @@ for(const f of ['03-height-and-collision.js','04a-static-world-solids.js',
 const ev=s=>vm.runInContext(s,ctx);
 const styles=[2,4,6,9];
 const lobbySource=fs.readFileSync(path.resolve(__dirname,'../src/21b-multiplayer-lobby.js'),'utf8');
-check(/const MP_VERSION=(4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42)\b/.test(lobbySource),
+check(/const MP_VERSION=(4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42|45)\b/.test(lobbySource),
  'changed map geometry must reject pre-Stage50 multiplayer clients');
 
 // All 100 campaign sectors, not just the four screenshots or first seed.

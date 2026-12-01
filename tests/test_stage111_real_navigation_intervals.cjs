@@ -5,7 +5,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const src=n=>fs.readFileSync(path.resolve(__dirname,'../src',n),'utf8');
 const levels=process.env.LEVELS?process.env.LEVELS.split(',').map(Number):Array.from({length:100},(_,i)=>i+1);
-let checks=0,worlds=0,meshes=0,admitted=0,blocked=0,motions=0,low=0;
+let checks=0,worlds=0,meshes=0,admitted=0,blocked=0,motions=0,low=0,playerContacts=0;
 const check=(v,m)=>{assert.ok(v,m);checks++};
 const c={Math,console,Number,Set,Map,Array,Float32Array,Int8Array,Int16Array,Int32Array,Uint8Array,
  TAU:Math.PI*2,hypot:Math.hypot,clamp:(v,a,b)=>Math.max(a,Math.min(b,v)),
@@ -29,6 +29,21 @@ for(const level of levels){
  c.game=null;c.glReady=webgl.has(level);c.save.settings.quality=level%3;c.buildMap(level);
  if(c.glReady)meshes++;
  c.game={p:{x:c.spawnX,z:c.spawnZ,feetY:c.floorHeight(c.spawnX,c.spawnZ)},nodes:[],devices:[],nodesDestroyed:0,mission:{type:'purge'},enemies:[],t:0};
+ // The static graph deliberately ignores moving actors, including the player.
+ // Test live player blocking separately, then remove the player from the static
+ // movement fixture (retain all map/equipment collision geometry).
+ if(level===2&&c.glReady){
+  const a={id:7,type:'scout',radius:.48,boss:false,maxhp:100,airborne:false,x:26.5,z:27.5,feetY:0};
+  const profile=c.upperDeckProfile(a),edge=c.groundChassisEdge(26,27,27,27,profile,new Int8Array(c.mapSize*c.mapSize*4));
+  const player=c.game.p;c.game.p={x:27.5,z:27.5,feetY:0};
+  check(edge,'L2 static edge should remain admissible');
+  for(let k=0;k<20;k++)c.tryMoveEntity(a,.05,0,profile.radius);
+  const min=c.enemyCrowdRadius(a,profile.radius)+.23;
+  check(Math.hypot(a.x-c.game.p.x,a.z-c.game.p.z)>=min-1e-6,'L2 actor must not penetrate the player');
+  check(a.x>26.5&&a.x<27.5,'L2 actor reaches contact but not occupied destination');
+  c.game.p=player;playerContacts++;
+ }
+ c.game.p=null;
  const n=c.mapSize,all=[];
  for(let z=1;z<n-1;z++)for(let x=1;x<n-1;x++)if(!c.mapCells[z][x])for(const [dx,dz] of dirs){
   const X=x+dx,Z=z+dz;if(X>=n-1||Z>=n-1||c.mapCells[Z][X])continue;
@@ -67,4 +82,4 @@ for(const level of levels){
  }
  worlds++;
 }
-console.log(JSON.stringify({stage:111,status:'PASS',checks,worlds,meshes,admitted,blocked,motions,low}));
+console.log(JSON.stringify({stage:111,status:'PASS',checks,worlds,meshes,admitted,blocked,motions,low,playerContacts}));

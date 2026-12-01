@@ -42,10 +42,10 @@ for(let gun=0;gun<weapons.length;gun++){
  const view=[];
  ctx.draw=(...args)=>view.push(args);
  ctx.renderHeldWeapon(ctx.game,p,[p.x,1.47,p.z],[0,0,1]);
- check(view.filter(args=>args[9]>1.3).length===1,
-  `gun ${gun}: FPS viewmodel also has one low-detail flash`);
+ check(view.filter(args=>args[9]>1.3).length===(gun===10?2:1),
+  `gun ${gun}: FPS viewmodel has a single muzzle flash and optional glowing phase core`);
 }
-check(weapons.length===10,'all ten weapon types checked');
+check(weapons.length===11,'all eleven weapon types checked');
 for(const gun of [0,1,2,3,4,5,6,7,8,9]){
  const p={...base,weapon:gun};
  const signatures=[];

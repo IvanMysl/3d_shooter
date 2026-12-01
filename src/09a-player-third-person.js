@@ -331,6 +331,22 @@ function renderOperator(g,p){
  }
  // Reinforced back frame and layered exhaust vents on advanced suits.
  block(0,1.18,-.225,.45,.43,.16,c.shadow);
+ // Distinct jetpack hardware behind the unarmored robot, mirrored in Canvas.
+ const jet=p.jetpackType??-1;
+ if(jet>=0&&jet<JETPACK_CATALOG.length){
+  const core=jet===0?[.28,.43,.50]:jet===1?[.29,.58,.62]:[.38,.34,.70];
+  const glow=jet===0?[1,.61,.24]:jet===1?[.18,1,.82]:[.72,.49,1];
+  block(0,1.18,-.38,jet===2?.40:.36,.56,.19,core,.15);
+  for(const side of [-1,1]){
+   block(side*.19,1.18,-.52,jet===2?.18:.135,.43,.21,c.black);
+   block(side*.19,.94,-.54,.15,.13,.14,glow,.4);
+   block(side*.19,1.40,-.52,.09,.10,.08,glow,.3);
+  }
+  if(jet===1){block(0,1.54,-.47,.16,.14,.12,glow,.3);block(0,.86,-.43,.32,.09,.16,core,.1);}
+  if(jet===2){block(0,1.18,-.60,.24,.25,.10,glow,.45);block(0,1.55,-.43,.33,.08,.13,glow,.4);}
+  const active=jet===2&&p.flying||jet<2&&(p.jetpackHover||input.flyUp||input.keys?.Space)&&p.energy>0;
+  if(active)for(const side of [-1,1]){block(side*.19,.77,-.56,.09,.17,.09,glow,.9);block(side*.19,.65,-.57,.045,.16,.045,glow,.6);}
+ }
  for(const side of [-1,1]){
   block(side*.17,1.12,-.334,.12,.33,.12,c.black);
   if(degree>=4)block(side*.17,1.12,-.405,.085,.23,.07,c.light);
@@ -468,6 +484,11 @@ function drawFallbackOperator(ctx,p,size){
  }
  plate(0,-.01,.68,.24,rgb(c.black));plate(0,-.28,.81,.78,rgb(c.primary));
  plate(0,-.28,.69,.59,rgb(c.light));plate(0,-.31,.08,.45,rgb(c.shadow));
+ if((p.jetpackType??-1)>=0){
+  const jet=p.jetpackType,col=jet===0?'#496875':jet===1?'#45a8a1':'#7b62c3',fire=jet===0?'#ff9d57':jet===1?'#70fbd1':'#c7a1ff';
+  for(const side of [-1,1]){plate(side*.45,-.28,.18,.56,col);plate(side*.45,.08,.13,.13,fire);}
+  if(jet===2)plate(0,-.36,.22,.32,fire);
+ }
  // A single neck-pivot rotation keeps the fallback visor/chin attached to
  // the looking head, as in the fully three-dimensional operator.
  plate(0,-.73,.24,.24,rgb(c.joint));
@@ -492,6 +513,7 @@ function drawFallbackOperator(ctx,p,size){
  if(gunId===7){for(const y of [-.09,.09])plate(.20,y,.27,.055,signal);}
  if(gunId===8){plate(.11,.11,.26,.24,metal);plate(.11,.11,.19,.19,low);}
  if(gunId===9){for(const y of [-.105,.105])plate(.10,y,.23,.065,signal);}
+ if(gunId===10){for(const y of [-.12,.12])plate(.20,y,.40,.06,signal);plate(.48,0,.12,.12,signal);}
  ctx.restore();
  if(c.grade>0)for(const s of [-1,1])plate(s*.49,-.46,.19,.17,rgb(c.accent));
  // Match WebGL's hit flash when WebGL is unavailable (Android Canvas path).

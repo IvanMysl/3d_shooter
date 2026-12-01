@@ -1,0 +1,40 @@
+{
+  "stage": 158,
+  "date": "2026-11-24",
+  "game_build": "158",
+  "mp_version": 45,
+  "garrisons": {
+    "buildings": 16,
+    "interior_initial_guards": 16,
+    "upper_level_guards": 14,
+    "single_initial_wave": true,
+    "respawn_in_buildings": false,
+    "ground_reinforcement_interval_seconds": 10.5,
+    "regular_enemy_live_cap": 18,
+    "ground_only": true,
+    "stops_when_main_boss_dead": true,
+    "three_boss_victory": true,
+    "checkpoint": "v33"
+  },
+  "tests": {
+    "stage158_browser_pass": 208,
+    "stage158_ai_stress_pass": 24,
+    "simulated_ai_steps": 1520,
+    "stage157_city_geometry_pass": 63979,
+    "jetpack_physics_all_100_maps_pass": 54460,
+    "jetpack_energy_pass": 104374,
+    "phase_orb_pass": 233,
+    "pvp_browser_pass": 120,
+    "landing_dust_pass": 321,
+    "shared_fx_pass": 64760,
+    "python_unit_pass": 16,
+    "integrity_pass": 10,
+    "js_modules": 44
+  },
+  "limitations": [
+    "No real Android hardware benchmark",
+    "No real GPU WebGL benchmark",
+    "No full historical test suite",
+    "No two-device real PvP session"
+  ]
+}

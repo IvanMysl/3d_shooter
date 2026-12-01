@@ -1,0 +1,84 @@
+{
+  "stage": 160,
+  "date": "2026-11-24",
+  "basis": 159,
+  "status": "targeted-tests-passed",
+  "game_build": "160",
+  "mp_version": 45,
+  "sector100_schema": "v34",
+  "design": {
+    "buildings": 16,
+    "room_zones": 64,
+    "bridge_sections": 15,
+    "pairs": 79,
+    "reserved_guard_slots": 158,
+    "legacy_initial_patrols": 16,
+    "max_live_ordinary_guards_and_patrols": 24,
+    "max_simultaneous_ground_reinforcements": 2,
+    "max_simultaneous_ordinary_NPCs": 26,
+    "max_bosses": 3,
+    "activation": "near-player persistent posts, dormant remote NPCs are serialized with health",
+    "no_post_respawn": true,
+    "reinforcement_outdoors_only": true,
+    "reinforcement_stops_when_leviathan_dies": true
+  },
+  "tests": {
+    "browser_stage160_tactical_posts": {
+      "passed": 52,
+      "profiles": 4,
+      "all_79_pairs_exercised": true
+    },
+    "browser_stage160_boss_spawn_recovery": {
+      "passed": 484,
+      "profiles": 4
+    },
+    "browser_stage160_dormant_sentries": {
+      "passed": 28,
+      "profiles": 4
+    },
+    "browser_stage158_combat_stress": {
+      "passed": 24,
+      "profiles": 4
+    },
+    "browser_stage137_pvp_jetpack_isolation": {
+      "passed": 120,
+      "profiles": 4
+    },
+    "test_stage157_through_lanes": {
+      "passed": 63979
+    },
+    "test_stage136_real_jetpacks_100_maps": {
+      "passed": 54460,
+      "map_groups": [
+        "1-25",
+        "26-50",
+        "51-75",
+        "76-100"
+      ]
+    },
+    "test_stage138_jetpack_energy": {
+      "passed": 104374
+    },
+    "python_unittest": {
+      "passed": 16
+    },
+    "modular_integrity": {
+      "passed": 10
+    },
+    "tools_build_check": {
+      "js_modules": 44,
+      "passed": true
+    }
+  },
+  "not_tested": [
+    "Android real-device FPS",
+    "hardware Android WebGL rendering",
+    "two physical WAN PvP clients",
+    "full historical --full-history test suite"
+  ],
+  "notes": [
+    "Do not equate 158 reserved posts with 158 active NPCs",
+    "NPCs are instantiated within near-player zones and may visibly pop into view",
+    "full historical regression suite intentionally not claimed"
+  ]
+}

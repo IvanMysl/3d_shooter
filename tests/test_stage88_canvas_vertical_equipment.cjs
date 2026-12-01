@@ -20,7 +20,7 @@ for(const file of ['03-height-and-collision.js','04a-static-world-solids.js'])
  vm.runInContext(source(file),c,{filename:file});
 const evaluate=s=>vm.runInContext(s,c);
 check(/GAME_BUILD='(?:88|89|90|91|92|93|94|95|96|97|98|99|100|101|102|103|104|105|106|107|108|109|110|111|112|113|114|115)'/.test(source('00-core-save.js')),'Stage88 build');
-check(/MP_VERSION=(?:41|42)\b/.test(source('21b-multiplayer-lobby.js')),'Stage88 isolated multiplayer compatibility');
+check(/MP_VERSION=(?:41|42|45)\b/.test(source('21b-multiplayer-lobby.js')),'Stage88 isolated multiplayer compatibility');
 check(!/if\(p\.vy[<>]0\s*&&\s*glReady\)/.test(source('03-height-and-collision.js')),
  'gravity never uses renderer readiness as its collision condition');
 check(!/after<before&&glReady/.test(source('03-height-and-collision.js')),

@@ -38,7 +38,7 @@ def run(browser,filename,width,touch):
             equipment='owned' if sector==1 else 'equal'
             page.locator('#mpEquipment').select_option(equipment)
             map_id=next(x['preview'] for x in data if int(x['label'].split(' · ')[0])==sector)
-            group=page.locator(f'.mpMapFamily[data-family="{(sector-1)%18+1}"]')
+            group=page.locator(f'.mpMapFamily[data-family="{19 if sector==100 else (sector-1)%18+1}"]')
             if not group.evaluate('e=>e.open'):click(group.locator('summary'))
             button=group.locator(f'button[data-preview-map="{map_id}"]');button.scroll_into_view_if_needed()
             box=button.bounding_box();check(box['height']>=43 and box['width']>=43,'touch target')
@@ -96,7 +96,7 @@ def run(browser,filename,width,touch):
             if sector==1:
                 if touch:click(page.locator('#mobileSwitch'))
                 else:page.keyboard.press('r')
-                check(page.locator('#weaponDrawer [data-wpn]').count()==10,'all ten weapons in arsenal')
+                check(page.locator('#weaponDrawer [data-wpn]').count()==11,'all eleven weapons in arsenal')
                 click(page.locator('#weaponDrawer [data-wpn="0"]'))
                 check(page.evaluate('window.__neonTest.getState().weapon===0'),'arsenal select')
                 if touch:click(page.locator('#dashTouch'))

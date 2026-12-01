@@ -22,7 +22,7 @@ for(const name of ['04a-static-world-solids.js','13a-enemy-world-navigation.js']
 const ev=s=>vm.runInContext(s,c);
 ev('resetWorldSolids()');
 check(/GAME_BUILD='(?:89|90|91|92|93|94|95|96|97|98|99|100|101|102|103|104|105|106|107|108|109|110|111|112|113|114|115)'/.test(source('00-core-save.js')),'Stage89 release tag');
-check(/MP_VERSION=(?:41|42)\b/.test(source('21b-multiplayer-lobby.js')),
+check(/MP_VERSION=(?:41|42|45)\b/.test(source('21b-multiplayer-lobby.js')),
  'NPC-only patch preserves multiplayer wire protocol');
 const start={x:5.5,z:8.5},target={x:11.5,z:8.5};
 const across=(kind,gl,mesh)=>{

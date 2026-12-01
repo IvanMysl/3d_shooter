@@ -121,7 +121,7 @@ function mpCombatPlayerHitFx(code,source){
  if(id===m.self&&!blocked)m.hurtPulse=Math.max(m.hurtPulse||0,.14);
 }
 function mpCombatReceiveEffect(data){
- if(!mpMatch?.active||data.token!==mpMatch.token||!['shot','blast','down','spawn','dash','pulse','shield','heal'].includes(data.type)||
+ if(!mpMatch?.active||data.token!==mpMatch.token||!['shot','blast','down','spawn','dash','pulse','shield','heal','phase'].includes(data.type)||
   !Number.isInteger(data.gun)||data.gun<0||data.gun>=weapons.length||
   !Array.isArray(data.a)||data.a.length!==3||!Array.isArray(data.b)||data.b.length!==3||
   (data.h!==undefined&&(!['shot','blast'].includes(data.type)||!Array.isArray(data.h)||
@@ -181,6 +181,9 @@ function mpCombatReceiveEffect(data){
   // not a visible extra laser. Campaign also renders only the actual orb.
   if(w.mode!=='projectile')emitShotTracer(a,b,w,w.shots>1?.48:1,localView);
  }
+ else if(data.type==='phase'){
+  emitPhaseFx(a.x,a.y,a.z,1);emitPhaseFx(b.x,b.y,b.z,1);
+ }
  else if(data.type==='dash'){
   // The network dash path is intentionally visible to other participants.
   game.tracers.push({a,b,localView:false,life:.24,maxLife:.24,r:.10,col:[.3,1,.97]});
@@ -224,7 +227,7 @@ function mpCombatReceiveEffect(data){
 // Keep host-authoritative collision and each client's displayed projectile
 // at the SAME physical radius as the single-player ordnance (Stage78).
 // Covers close grazing hits on brackets, railings, shutters and gunport edges.
-function mpProjectileRadius(w){return w?.name?.includes('ГРОМ')?.20:.13;}
+function mpProjectileRadius(w){return w?.phase?.165:w?.name?.includes('ГРОМ')?.20:.13;}
 function mpCombatOrdnance(){
  return mpMatch.projectiles.slice(0,72).map(s=>({x:+s.pos.x.toFixed(2),y:+s.pos.y.toFixed(2),
   z:+s.pos.z.toFixed(2),vx:+s.v.x.toFixed(1),vy:+s.v.y.toFixed(1),vz:+s.v.z.toFixed(1),
@@ -269,6 +272,10 @@ function mpCombatShot(shooter,w){
  const muzzle=operatorMuzzlePoint(shooter.p,gun);
  if(w.mode==='projectile'){
   const m=mpMatch;
+  if(w.phase){
+   if(m.projectiles.length<72)m.projectiles.push({shooter:shooter.id,w,rad:mpProjectileRadius(w),pos:muzzle,v:{x:d.x*w.speed,y:d.y*w.speed,z:d.z*w.speed},life:6.8});
+   mpCombatEmit('shot',muzzle,mpCombatPoint(muzzle,d,1.5),gun,shooter.id);return;
+  }
   const wall=rayWall(o,d,w.range),limit=wall?Math.min(w.range,wall.t):w.range;
   const target=mpCombatTarget(shooter,o,d,limit);
   const direction=directionFromMuzzle(o,d,muzzle,target?.t??limit);
@@ -303,6 +310,11 @@ function mpCombatProjectileStep(dt){
  for(const s of m.projectiles){
   const shooter=m.actors.get(s.shooter);
   if(!shooter){s.life=0;continue;}
+  if(s.w.phase){const hit=phaseAdvanceProjectile(s,dt,true,(o,d,limit)=>mpCombatTarget(shooter,o,d,limit));
+   if(hit){s.life=0;const origin=mpCombatOrigin(shooter.p);
+    const others=[...m.actors.values()].filter(a=>a!==shooter&&a.p.hp>0&&a.respawnAt<=m.tick).map(a=>({x:a.p.x,z:a.p.z,feet:a.p.feetY,height:PLAYER_SOLID_HEIGHT,radius:.67}));
+    if(phaseTeleportActor(shooter.p,hit,others,false)){mpCombatEmit('phase',origin,mpCombatOrigin(shooter.p),weapons.indexOf(s.w),shooter.id);}
+   }continue;}
   const old=s.pos,travel=Math.hypot(s.v.x,s.v.y,s.v.z)*dt;
   if(travel<=.00001){s.life=0;continue;}
   const dir={x:s.v.x*dt/travel,y:s.v.y*dt/travel,z:s.v.z*dt/travel};

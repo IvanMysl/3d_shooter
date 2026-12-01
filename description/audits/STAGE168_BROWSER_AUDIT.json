@@ -1,0 +1,44 @@
+[
+  {
+    "name": "19 full and broken Canvas bosses",
+    "script": "browser_stage167_boss_gallery.py",
+    "status": "PASS",
+    "seconds": 2.225,
+    "tail": "{'gallery': '38 real rendered bosses', 'differentPixels': [1708, 1560, 1705, 1606, 1759, 1536, 1698, 1636, 1554, 1723, 1570, 1706, 1662, 1547, 1621, 1556, 1610, 1551, 1721], 'uniqueHealthy': 19, 'uniqueBroken': 19, 'uniqueCrests': 19, 'pageErrors': []}\n\n"
+  },
+  {
+    "name": "19 monochrome mobile silhouettes",
+    "script": "browser_stage167_small_screen_bosses.py",
+    "status": "PASS",
+    "seconds": 2.205,
+    "tail": "{'24': {'distinctSilhouetteMasks': 19, 'minHamming': 72, 'maxHamming': 279, 'identicalPairs': 0}, '36': {'distinctSilhouetteMasks': 19, 'minHamming': 169, 'maxHamming': 623, 'identicalPairs': 0}, '56': {'distinctSilhouetteMasks': 19, 'minHamming': 422, 'maxHamming': 1483, 'identicalPairs': 0}}\nStage167 mobile silhouette diversity: PASS\n\n"
+  },
+  {
+    "name": "18 profiles of sector maps (desktop/mobile)",
+    "script": "browser_stage164_endemic_smoke.py",
+    "status": "PASS",
+    "seconds": 6.9,
+    "tail": "BROWSER Stage164 desktop 9 maps PASS\nBROWSER Stage164 mobile 9 maps PASS\n\n"
+  },
+  {
+    "name": "Stage160 three-boss finale & save restore",
+    "script": "browser_stage160_boss_spawn_recovery.py",
+    "status": "PASS",
+    "seconds": 13.569,
+    "tail": "index.html touch=False: 121 PASS, all forced failures recover\nindex.html touch=True: 121 PASS, all forced failures recover\ndev.html touch=False: 121 PASS, all forced failures recover\ndev.html touch=True: 121 PASS, all forced failures recover\nSTAGE159 FORCED-FAILURE 484 PASS\n\n"
+  },
+  {
+    "name": "Stage162 old save migrations",
+    "script": "browser_stage162_save_upgrade.py",
+    "status": "PASS",
+    "seconds": 10.001,
+    "tail": "index.html mobile False 37 PASS\nindex.html mobile True 37 PASS\ndev.html mobile False 37 PASS\ndev.html mobile True 37 PASS\nTOTAL 148 PASS\n\n"
+  },
+  {
+    "name": "Stage137 PvP jetpacks isolated from solo",
+    "script": "browser_stage137_pvp_jetpack_isolation.py",
+    "status": "PASS",
+    "seconds": 3.119,
+    "tail": "index.html desktop 30 PASS\nindex.html mobile 30 PASS\ndev.html desktop 30 PASS\ndev.html mobile 30 PASS\nStage137 PvP jetpack isolation: 120 PASS\n\n"
+  }
+]

@@ -464,14 +464,39 @@ function supportHeight(a,x,z){
  const feet=Number.isFinite(a?.feetY)?a.feetY:ground;
  return feet>=deck-.28?deck:ground;
 }
+// STAGE162: 30 deterministic low-ceiling sectors, preserving the entire
+// first-20 progression and the old boss schedule.  All later conversions
+// were formerly 4.25m worlds.  The eight sky-city languages below are
+// geometrically distinct flight destinations, not just taller wall skins.
+const STAGE162_LOW_DECKS=Object.freeze([1, 2, 4, 6, 8, 9, 11, 12, 13, 14, 19, 22, 26, 29, 32, 37, 38, 42, 47, 49, 56, 58, 62, 67, 68, 73, 78, 83, 91, 98]);
+const STAGE162_CONVERTED=Object.freeze([24, 27, 31, 44, 48, 63, 66, 74, 76, 81, 84, 86, 92, 94, 96, 99]);
+const STAGE162_SKY_LANGUAGES=Object.freeze([
+ 'РАЗОРВАННАЯ ОРБИТАЛЬНАЯ РАМА','ДВОЙНЫЕ НЕБЕСНЫЕ ВЕРФИ',
+ 'КОЛЬЦЕВЫЕ ОБСЕРВАТОРИИ','КАСКАДЫ РЕАКТОРНЫХ ДОКОВ',
+ 'КРЕСТОВЫЕ СТОРОЖЕВЫЕ МОСТЫ','ПОДВЕСНЫЕ ЭНЕРГОЯЧЕЙКИ',
+ 'АСИММЕТРИЧНАЯ СТАЛЬНАЯ ОСЬ','ВЫСОТНЫЙ ТРАНЗИТНЫЙ УЗЕЛ']);
+let stage162Level=1;
+function stage162IsLowDeck(level){return STAGE162_LOW_DECKS.includes(level);}
+function stage162Converted(level){return STAGE162_CONVERTED.includes(level);}
+function stage162SkyPlan(level){
+ const index=STAGE162_CONVERTED.indexOf(level);
+ if(index<0)return null;
+ return {index,kind:index%8,version:Math.floor(index/8),
+  name:STAGE162_SKY_LANGUAGES[index%8],
+  roof:15.4+(index%4)*1.05+(Math.floor(index/8)*.40)};
+}
 // The four sky-shipyard world families have a genuinely tall atrium.
 function ceilingHeight(){
- // Boss arenas have an actual taller skyline AND taller solid world walls.
- // Normal stages stay comparatively intimate, even with climbable landmarks.
- return worldMapBoss?(sectorStyle>=14?20.5:isBalconySector()?18.5:17.5):
-  sectorStyle>=14?12.0:isBalconySector()?7.4:4.25;
+ if(worldMapBoss&&mapSize===109)return 42;
+ if(worldMapBoss)return sectorStyle>=14?20.5:isBalconySector()?18.5:17.5;
+ const atrium=stage162SkyPlan(stage162Level);
+ if(atrium)return atrium.roof;
+ if(stage162IsLowDeck(stage162Level))return 4.25;
+ return sectorStyle>=14?12.0:isBalconySector()?7.4:12.0;
 }
-const STAIR_RISE=.215, JUMP_VELOCITY=4.8, JUMP_GRAVITY=13.6;
+// The robot's JUMP HEIGHT rises by 20%: height = v^2/(2g), so
+// launch velocity changes by sqrt(1.20), NOT by 1.20.
+const STAIR_RISE=.215, JUMP_VELOCITY=4.8*Math.sqrt(1.20), JUMP_GRAVITY=13.6;
 const FLIGHT_SPEED=4.4;
 // The solid player body (helmet plus torso). Very thin suit antennas are visual.
 const PLAYER_SOLID_HEIGHT=1.95;
@@ -512,8 +537,7 @@ function worldActorGround(x,z,r,feet){
 // Walkers without gravity reject cliffs; humans retain height and fall.
 function worldActorMovePlan(x,z,r,feet,grounded,strictDrop=false){
  if(collide(x,z,r))return null;
- const terrain=worldTerrainFootprint(x,z,r);
- if(!grounded)return terrain>feet+.004?null:{feet,grounded:false};
+ if(!grounded)return worldTerrainFootprint(x,z,r)>feet+.004?null:{feet,grounded:false};
  let ground=worldActorGround(x,z,r,feet);
  // Stage111: a grounded walker may descend a real short step onto a lower
  // suspended deck or steel surface. The resting-contact tolerance (.045m)
@@ -581,7 +605,7 @@ function worldMotionProbes(x,z,X,Z,r){
   if(mapCells[j]?.[i]===1)add([i,0,j,i+1,0,j+1],1e-9);
   if(floorHeightAtCell(i,j)>0||deckAtCell(i,j)>0)add([i,0,j,i+1,0,j+1],1e-7);
   if(typeof worldEquipmentCell!=='function')continue; // isolated legacy test fixtures
-  for(const list of [glReady?worldSolidGrid[j*mapSize+i]:null,worldEquipmentCell(i,j)]){
+  for(const list of [worldSolidCount?worldSolidGrid[j*mapSize+i]:null,worldEquipmentCell(i,j)]){
    if(!list)continue;
    for(const solid of list){if(seen.has(solid)||!worldEquipmentActive(solid))continue;seen.add(solid);add(solid.box,1e-7);}
   }
@@ -662,7 +686,52 @@ function worldActorVerticalFloor(x,z,feet,floor,blockers=[]){
  }
  return floor;
 }
-function worldActorSweepPlan(x,z,X,Z,r,feet,grounded,strictDrop=false,height=1.95,blockers=[]){
+// Stage189: a stationary cylindrical blocker outside the entire swept
+// horizontal bounding rectangle cannot intersect ANY of its microsegments.
+// Do not filter on height: the sweep may encounter stairs or change support.
+// Preserve the original exact pair test, ordering, and unusual inputs.
+function worldSweepNearbyBlockers(x,z,X,Z,blockers){
+ if(blockers.length<4||!Number.isFinite(x)||!Number.isFinite(z)||!Number.isFinite(X)||!Number.isFinite(Z))return blockers;
+ const lx=Math.min(x,X),hx=Math.max(x,X),lz=Math.min(z,Z),hz=Math.max(z,Z);
+ return blockers.filter(o=>{
+  if(!o||!Number.isFinite(o.x)||!Number.isFinite(o.z)||!Number.isFinite(o.radius)||!Number.isFinite(o.feet)||!Number.isFinite(o.height)||o.radius<0)return true;
+  // Positive margin protects tangencies and rounding at contact boundaries.
+  const r=o.radius+1e-7;
+  return !(o.x+r<lx||o.x-r>hx||o.z+r<lz||o.z-r>hz);
+ });
+}
+// Optional planning-local trace memo. Its owner must discard it before any
+// world/equipment change. Dynamic actor checks are deliberately not cached.
+// Traces are filled lazily, preserving early exits on a blocked segment.
+function worldActorCachedSweep(x,z,X,Z,r,feet,grounded,strictDrop,height,blockers,memo){
+ const key=[x,z,X,Z,r,feet,grounded?1:0,strictDrop?1:0,height].join(',');
+ let trace=memo.get(key);
+ if(!trace){
+  const probes=worldMotionProbes(x,z,X,Z,r);
+  trace={probes,poses:[]};
+  // Bound storage, even if a caller encounters an unusually intricate route.
+  if(probes.length<=128){if(memo.size>=256)memo.delete(memo.keys().next().value);memo.set(key,trace);}
+ }
+ let pose={feet,grounded},lastX=x,lastZ=z;
+ const dx=X-x,dz=Z-z;
+ for(let i=0;i<trace.probes.length;i++){
+  const t=trace.probes[i],px=x+dx*t,pz=z+dz*t,old=pose;
+  if(i<trace.poses.length)pose=trace.poses[i];
+  else{
+   pose=worldActorMovePlan(px,pz,r,old.feet,old.grounded,strictDrop);
+   if(!pose||(height>0&&worldSolidBodyCollision(px,pz,r,pose.feet,height)))pose=null;
+   trace.poses.push(pose);
+  }
+  if(!pose)return null;
+  for(const o of blockers)if(!worldActorPairClear(lastX,lastZ,px,pz,old.feet,pose.feet,height,o,o.radius))return null;
+  lastX=px;lastZ=pz;
+ }
+ // Never expose the stored pose to a caller that might mutate it.
+ return {...pose};
+}
+function worldActorSweepPlan(x,z,X,Z,r,feet,grounded,strictDrop=false,height=1.95,blockers=[],staticTraceMemo=null){
+ blockers=worldSweepNearbyBlockers(x,z,X,Z,blockers);
+ if(staticTraceMemo)return worldActorCachedSweep(x,z,X,Z,r,feet,grounded,strictDrop,height,blockers,staticTraceMemo);
  let pose={feet,grounded},lastX=x,lastZ=z;
  const dx=X-x,dz=Z-z;
  for(const t of worldMotionProbes(x,z,X,Z,r)){
@@ -679,6 +748,10 @@ function worldActorSweepPlan(x,z,X,Z,r,feet,grounded,strictDrop=false,height=1.9
 function worldActorAdvance(x,z,X,Z,r,feet,grounded,strictDrop,height,blockers=[]){
  const plan=t=>worldActorSweepPlan(x,z,x+(X-x)*t,z+(Z-z)*t,r,feet,grounded,strictDrop,height,blockers);
  const whole=plan(1);if(whole)return {...whole,x:X,z:Z,complete:true};
+ // Only blocked moves need prefix search. Every prefix lies inside the
+ // complete attempted segment: discard distant cylinders once here,
+ // then retain the exact per-prefix filter. Unblocked moves are unchanged.
+ blockers=worldSweepNearbyBlockers(x,z,X,Z,blockers);
  const first=plan(1/4096);if(!first)return null;
  let lo=1/4096,hi=1,best=first;
  // 12 bisections on a <=.5m simulation microstep give submillimetre resolution.
@@ -686,7 +759,7 @@ function worldActorAdvance(x,z,X,Z,r,feet,grounded,strictDrop,height,blockers=[]
  return best&&lo>1e-5?{...best,x:x+(X-x)*lo,z:z+(Z-z)*lo,complete:false}:null;
 }
 function makeStairHeights(level){
- heightCells=new Float32Array(mapSize*mapSize);deckCells=new Float32Array(mapSize*mapSize);stairStages=[];bridgeSpecs=[];skyDeckSpecs=[];balconySpecs=[];gallerySpecs=[];skyFeatureSpecs=[];midlevelSpecs=[];landmarkSpecs=[];tacticalRiseSpecs=[];
+ heightCells=new Float32Array(mapSize*mapSize);deckCells=new Float32Array(mapSize*mapSize);stairStages=[];bridgeSpecs=[];skyDeckSpecs=[];stage162SkySpecs=[];balconySpecs=[];gallerySpecs=[];skyFeatureSpecs=[];midlevelSpecs=[];landmarkSpecs=[];tacticalRiseSpecs=[];
  const centre=Math.floor(mapSize/2), boss=level%5===0;
  // Every sector has one raised central deck; certain layouts add side decks.
  function stage(cx,cz,radius,maxSteps=4){
@@ -917,54 +990,217 @@ function makeStairHeights(level){
    stairStages.push({x:tacticalRisePlan.cx+.5,z:tacticalRisePlan.cz+.5,
     radius:14,top:1.32,kind:'tacticalLookout'});
   }
+ } // The platforms have no artificial stairs on the ground: flights are
+ // deliberately used in these new atriums. They can be landed on from above.
+ const skyPlan=stage162SkyPlan(level);
+ if(skyPlan){
+  for(const tile of stage162SkyCells(skyPlan)){
+   if(deckAtCell(tile.x,tile.z)>0)continue;
+   // These levels were old low-deck styles, so only low walking roofs exist.
+   // A 6.6m+ flight deck leaves full 2m headroom beneath it.
+   deckCells[tile.z*mapSize+tile.x]=tile.y;
+   stage162SkySpecs.push(tile);
+  }
  }
+}
+// Stage162: physically walkable hanging decks for the 16 converted sectors.
+// Existing deckCells already power the same graphics, player/robot support,
+// projectiles and Canvas fallback. No duplicate plane or fake geometry.
+let stage162SkySpecs=[];
+function stage162SkyCells(plan){
+ if(!plan)return [];
+ const c=Math.floor(mapSize/2),cells=new Map(),roof=plan.roof;
+ const y0=6.6+(plan.version*.35),y1=9.1+(plan.kind%3)*.18;
+ // A block adds a compact landing with a usable centre; isolated one-cell
+ // bridges and giant unwalkable walls are intentionally disallowed.
+ const block=(ox,oz,w,d,y)=>{
+  for(let dz=0;dz<d;dz++)for(let dx=0;dx<w;dx++){
+   const x=c+ox+dx,z=c+oz+dz;
+   if(x<3||z<3||x>=mapSize-3||z>=mapSize-3||mapCells[z]?.[x]!==0)continue;
+   if((y+2.75)>roof)continue;
+   cells.set(z*mapSize+x,{x,z,y});
+  }
+ };
+ const shift=plan.version?1:0;
+ switch(plan.kind){
+  case 0: // Four dispersed arms surrounding a generous central sky void.
+   block(-5,-5,3,3,y0);block(3,-5,3,3,y0);
+   block(-5,3,3,3,y1);block(3,3,3,3,y1);break;
+  case 1: // Split naval berths, with different-height opposing gangways.
+   block(-6,-2,4,3,y0);block(3,-2,4,3,y0);
+   block(-2,4,4,2,y1);break;
+  case 2: // Broken open observation ring, no solid disc in the middle.
+   block(-5,-4,2,4,y0);block(3,0,2,4,y0);
+   block(-1,-6,3,2,y1);block(-1,4,3,2,y1);break;
+  case 3: // Three terraced drop-piers at intentionally different altitudes.
+   block(-6,2,4,3,y0);block(2,2,4,3,y0);
+   block(-2,-5,4,3,y1);break;
+  case 4: // Inward-oriented crossfire crow's nests, four entrances.
+   block(-2,-6,4,2,y0);block(-2,4,4,2,y0);
+   block(-6,-1,3,3,y1);block(3,-1,3,3,y1);break;
+  case 5: // Diagonal hanging power cells with a distinct raised command pad.
+   block(-6,-4,4,3,y0);block(3,2,4,3,y0);
+   block(1,-5,3,2,y1);break;
+  case 6: // Narrow, asymmetric double axes and separated defence alcoves.
+   block(-6,-2,5,2,y0);block(2,2,5,2,y1);
+   block(-1,-5,3,2,y0);break;
+  default: // Two terminal fingers connected by an intentionally open void.
+   block(-5,-5,3,5,y0);block(3,1,3,5,y0);
+   block(-2,-5,3,2,y1);block(0,4,3,2,y1);break;
+ }
+ // Reposition only the isolated high command platform on variant 2;
+ // every playable tile remains deterministic from stage number.
+ if(shift&&plan.kind===1)block(-1,3,3,2,y1);
+ return [...cells.values()];
+}
+// Stage162 lightweight overhead architecture. Every drawn element is a
+// registered physical AABB in WebGL AND Canvas. The actual flight platforms
+// use the shared deckCells surface and must never be duplicated here.
+function stage162HighProps(level){
+ const plan=stage162SkyPlan(level);if(!plan)return [];
+ const c=Math.floor(mapSize/2),roof=plan.roof,parts=[],K=plan.kind;
+ const add=(kind,x0,y0,z0,x1,y1,z1)=>{
+  if(x1<=x0||y1<=y0||z1<=z0)return;
+  parts.push({kind,box:[x0,y0,z0,x1,y1,z1]});
+ };
+ const metal=(x,z,y0,y1,r=.20)=>add('pylon',x-r,y0,z-r,x+r,y1,z+r);
+ const girderX=(z,width,at)=>add('girder',c-width/2,at,z-.21,c+width/2,at+.28,z+.21);
+ const girderZ=(x,width,at)=>add('girder',x-.21,at,c-width/2,x+.21,at+.28,c+width/2);
+ const upper=roof-1.38;
+ // Eight skyline layouts, from symmetric gantries to asymmetrical clusters.
+ if(K===0){
+  for(const dx of [-6,6])for(const dz of [-6,6])metal(c+dx,c+dz,roof-3.5,roof-.45,.28);
+  girderX(c-6,13,upper);girderX(c+6,13,upper);
+ }else if(K===1){
+  for(const z of [c-3,c+3]){girderX(z,17,upper);for(const x of [c-8,c+8])metal(x,z,roof-3.0,upper,.22);}
+ }else if(K===2){
+  for(const [x,z] of [[-6,0],[6,0],[0,-6],[0,6]]){
+   metal(c+x,c+z,roof-3.15,roof-.62,.34);
+   add('signal',c+x-.34,roof-1.0,c+z-.38,c+x+.34,roof-.83,c+z+.38);
+  }
+ }else if(K===3){
+  for(const z of [c-5,c,c+5]){girderX(z,13,upper);}
+  for(const x of [c-6,c+6])metal(x,c,roof-3.35,roof-.5,.29);
+ }else if(K===4){
+  girderX(c,17,upper);girderZ(c,17,upper-.35);
+  for(const d of [-6,6]){metal(c+d,c,roof-3.4,roof-.4);metal(c,c+d,roof-3.4,roof-.4);}
+ }else if(K===5){
+  for(const [x,z] of [[-6,-5],[5,5],[5,-4]]){
+   metal(c+x,c+z,roof-3.75,roof-.50,.38);
+   add('signal',c+x-.49,upper,c+z-.49,c+x+.49,upper+.21,c+z+.49);
+  }
+  girderX(c-4,12,upper+.28);
+ }else if(K===6){
+  girderX(c-3,16,upper);girderX(c+3,10,upper-.2);
+  for(const [x,z] of [[-7,-3],[5,3],[1,-3]])metal(c+x,c+z,roof-3.2,roof-.50,.25);
+ }else{
+  for(const x of [c-6,c+6]){girderZ(x,14,upper);for(const z of [c-6,c+6])metal(x,z,roof-3.7,roof-.5,.28);}
+  add('signal',c-1.4,roof-.81,c-.38,c+1.4,roof-.61,c+.38);
+ }
+ // Variation in the repeated language: the second city's transverse frame
+ // is intentionally shifted without blocking any ground or roof access.
+ if(plan.version)for(const shift of [-1,1]){
+  add('signal',c+shift*4-.48,roof-.48,c+3.8,c+shift*4+.48,roof-.31,c+4.3);
+ }
+ return parts;
 }
 // Keep ordinary movement unchanged while preventing a long low-FPS frame or
 // a dash step from jumping over a thin handrail or an entire wall tile.
 // Each short microstep preserves the original X-then-Z slide behavior.
-function tryMoveEntity(a,dx,dz,r=.23){
+function tryMoveEntity(a,dx,dz,r=.23,measure=false){
  if(!Number.isFinite(dx)||!Number.isFinite(dz))return;
  const player=!!game&&a===game.p;
  const enemy=!player&&!!a.maxhp&&(!!a.type||a.boss);
  const length=Math.hypot(dx,dz),steps=Math.max(1,Math.ceil(length/Math.max(.13,r*.72)));
  const sx=dx/steps,sz=dz/steps;
- for(let i=0;i<steps;i++)for(const [ax,az] of [[sx,0],[0,sz]]){
+ // A synchronous move changes only a itself. Snapshot the other hulls once,
+ // lazily on the first nonzero axis; no snapshot survives this invocation.
+ // The exact sweep still filters against each individual segment.
+ let blockers=null,travelled=0;
+ for(let i=0;i<steps;i++){
+  const startX=a.x,startZ=a.z;
+  for(const [ax,az] of [[sx,0],[0,sz]]){
   if(ax===0&&az===0)continue;
   const x=a.x+ax,z=a.z+az;
   const feet=Number.isFinite(a.feetY)?a.feetY:worldTerrainFootprint(a.x,a.z,r);
   const walking=player?!!a.grounded&&!a.flying:enemy?!a.airborne:true;
-  const blockers=player||enemy?worldActorBlockers(a,r,player,enemy):[];
+  blockers??=player||enemy?worldActorBlockers(a,r,player,enemy):[];
   const pose=worldActorAdvance(a.x,a.z,x,z,r,feet,walking,enemy&&!a.airborne,
    player?PLAYER_SOLID_HEIGHT:enemy?enemyBodyHeight(a):0,blockers);
   if(!pose)continue;
   a.x=pose.x;a.z=pose.z;a.feetY=pose.feet;
   if(player&&walking&&!pose.grounded){a.grounded=false;a.vy=0;}
+  }
+  // Each microstep represents simultaneous X/Z input, not two time steps.
+  if(measure)travelled+=Math.hypot(a.x-startX,a.z-startZ);
  }
+ if(measure)return travelled;
 }
 function queueJump(){if(game?.state==='playing'&&!arsenalOpened)input.jumpQueued=true;}
 function toggleFlight(){
  if(typeof mpMatch!=='undefined'&&mpMatch?.active)return false;
  if(!game||game.state!=='playing'||arsenalOpened)return false;
  const p=game.p;
- if(!p.flightUnlocked){toast('ПОЛЁТ: КОСТЮМ №10–16 ИЛИ УЛУЧШЕНИЕ LVL 10',1.4);return false;}
+ if(!p.flightUnlocked){toast('ПОЛЁТ: ЛЁТНЫЙ КОСТЮМ ИЛИ РАНЕЦ',1.4);return false;}
+ if(p.jetpackType===0||p.jetpackType===1)return false;
+ if(p.finalArenaFlight&&p.finalFlightLocked){toast('ГРАВИПОЛЕ: ВОССТАНОВИ ЭНЕРГИЮ',1);return false;}
+ if(p.jetpackType===2&&jetpackFuelBlocked(p)){toast('РАНЕЦ: НУЖНО ВОССТАНОВИТЬ ЭНЕРГИЮ',1.4);return false;}
  p.flying=!p.flying;
  p.vy=0;if(p.flying){p.grounded=false;input.jumpQueued=false;}
  if(typeof refreshFlightButtons==='function')refreshFlightButtons();
  toast(p.flying?(game.preview&&touchOnly?'ПОЛЁТ ВКЛ · КНОПКИ ↑ / ↓':'ПОЛЁТ ВКЛ · SPACE ↑ · SHIFT ↓'):'ПОЛЁТ ВЫКЛ',1.5);
  return p.flying;
 }
+// Drain the main energy tank; reverse this frame's passive regeneration while
+// an engine works. An upgraded energy core must not create perpetual flight.
+function jetpackFuelBlocked(p){
+ if(p.jetpackType<0)return false;
+ if(p.energy<=.001)p.jetpackLocked=true;
+ if(p.jetpackLocked&&p.energy>=JETPACK_RESTART_FUEL)p.jetpackLocked=false;
+ return !!p.jetpackLocked;
+}
+function jetpackConsume(p,dt){
+ const pack=JETPACK_CATALOG[p.jetpackType];if(!pack||jetpackFuelBlocked(p))return false;
+ const spent=pack.drain*dt+Math.max(0,p.jetpackRegenApplied||0);
+ p.energy=Math.max(0,p.energy-spent);p.jetpackRegenApplied=0;
+ if(p.energy<=.001){p.jetpackLocked=true;p.flying=false;}
+ return true; // The current physics step may finish its already-paid thrust.
+}
+function setJetpackHover(on){
+ const p=game?.p;if(!p||game?.state!=='playing'||p.jetpackType!==1||mpMatch?.active)return false;
+ p.jetpackHover=!!on;if(typeof refreshFlightButtons==='function')refreshFlightButtons();
+ toast(p.jetpackHover?'ПАРЕНИЕ ВКЛ':'ПАРЕНИЕ ВЫКЛ',1.1);return true;
+}
 function updateVertical(p,dt){
  const blockers=worldActorBlockers(p,.23,true,false);
  const floor=worldActorVerticalFloor(p.x,p.z,p.feetY,worldActorGround(p.x,p.z,.23,p.feetY),blockers);
  if(!Number.isFinite(p.feetY)){p.feetY=floor;p.grounded=true;p.vy=0;}
  if(p.flying&&!p.flightUnlocked)p.flying=false;
+ // The finale grants unarmoured, energy-limited arena flight to operators
+ // without purchased flight. This is NOT a jetpack or an armour upgrade.
+ if(p.finalArenaFlight&&p.jetpackType<0){
+  if(p.energy<=.001)p.finalFlightLocked=true;
+  if(p.finalFlightLocked&&p.energy>=18)p.finalFlightLocked=false;
+  if(p.flying){
+   if(p.finalFlightLocked)p.flying=false;
+   else{
+    p.energy=Math.max(0,p.energy-4.8*dt-Math.max(0,p.jetpackRegenApplied||0));
+    p.jetpackRegenApplied=0;
+    if(p.energy<=.001){p.finalFlightLocked=true;p.flying=false;}
+   }
+  }
+ }
+ // A gravity pack uses the existing collision-constrained creative flight,
+ // but falls back to real gravity as soon as the engine exhausts its fuel.
+ if(p.flying&&p.jetpackType===2&&!jetpackConsume(p,dt))p.flying=false;
  if(p.flying){
   const ascend=!!(input.flyUp||input.keys?.Space);
   const descend=!!(input.flyDown||input.keys?.ShiftLeft||input.keys?.ShiftRight||input.keys?.ControlLeft||input.keys?.ControlRight);
   const direction=Number(ascend)-Number(descend);
   const before=p.feetY,maxFeet=Math.max(floor,ceilingHeight()-PLAYER_SOLID_HEIGHT-.2);
-  const flightVerticalSpeed=FLIGHT_SPEED*flightSpeedMultiplier('vertical')*normalizeFlightThrottle(save.settings.flightVertical);
-  let after=clamp(before+direction*flightVerticalSpeed*dt,floor,maxFeet);
+  const flightVerticalSpeed=FLIGHT_SPEED*(p.jetpackType===2?1:flightSpeedMultiplier('vertical')*normalizeFlightThrottle(save.settings.flightVertical));
+  let after=clamp(before+(direction*flightVerticalSpeed+(p.blastLift||0))*dt,floor,maxFeet);
+  p.blastLift=(p.blastLift||0)*Math.exp(-4*dt);
   // Stage88: equipment remains physically solid in Canvas fallback too.
   // worldSolid*Barrier already skips unavailable WebGL mesh solids, but still
   // queries the SAME metal equipment AABBs visible in the Canvas renderer.
@@ -991,7 +1227,23 @@ function updateVertical(p,dt){
  }
  // Keyboard-held Space queues a new jump on every landing; touch remains a
  // one-shot tap until a later input-mode revision explicitly changes it.
- if(input.jumpHeld&&p.grounded&&game?.state==='playing'&&!arsenalOpened)input.jumpQueued=true;
+ if(input.jumpHeld&&p.grounded&&game?.state==='playing'&&!arsenalOpened&&(p.jetpackType==null||p.jetpackType<0))input.jumpQueued=true;
+ // Industrial-style jetpacks: the pilot does not enter a speed-locked
+ // flight mode. Thrust changes vy gradually, then the ordinary gravity,
+ // solid head/feet barriers and actor contacts apply in the same step.
+ const thrust=(p.jetpackType===0||p.jetpackType===1)&&!!(input.flyUp||input.keys?.Space);
+ const hovering=p.jetpackType===1&&!!p.jetpackHover&&!thrust&&!p.grounded;
+ if((thrust||hovering)&&jetpackConsume(p,dt)){
+  if(thrust){
+   const pack=JETPACK_CATALOG[p.jetpackType];
+   if(p.grounded){p.grounded=false;p.vy=Math.max(0,p.vy);}
+   p.vy=Math.min(pack.maxRise,p.vy+pack.acceleration*dt);
+  }else{
+   // Controlled deceleration: a fast fall cannot instantly become hovering.
+   const target=-.42,change=27*dt;
+   p.vy+=clamp(target-p.vy,-change,change);
+  }
+ }
  if(input.jumpQueued){
   input.jumpQueued=false;
   if(p.grounded){p.grounded=false;p.vy=JUMP_VELOCITY;
@@ -1002,6 +1254,8 @@ function updateVertical(p,dt){
   p.vy-=JUMP_GRAVITY*dt;
   const prevY=p.feetY;
   p.feetY+=p.vy*dt;
+  const landingSpeed=Math.max(0,-p.vy);
+  let staticLanding=false;
   // Stage107: sweep the entire circular helmet and boots against bridge
   // plates and any additional WebGL/equipment AABBs, regardless of renderer.
   if(p.vy>0){
@@ -1013,15 +1267,15 @@ function updateVertical(p,dt){
   if(p.vy<0){
    const landing=worldHighestContact(worldDeckFeetBarrier(p.x,p.z,.23,prevY,p.feetY),
     worldSolidFeetBarrier(p.x,p.z,.23,prevY,p.feetY));
-   if(landing!==null){p.feetY=Math.max(p.feetY,landing+.004);p.vy=0;p.grounded=true;}
+   if(landing!==null){p.feetY=Math.max(p.feetY,landing+.004);p.vy=0;p.grounded=true;staticLanding=true;}
   }
   const limited=worldActorVerticalLimit(p.x,p.z,prevY,p.feetY,PLAYER_SOLID_HEIGHT,blockers);
   if(limited!==p.feetY){p.grounded=p.feetY<prevY;p.feetY=limited;p.vy=0;}
   if(p.feetY<=floor){
-   const impact=Math.max(0,-p.vy);
    p.feetY=floor;p.vy=0;p.grounded=true;
-   if(impact>3.1)burst(p.x,floor+.06,p.z,[.46,.73,.76],4);
+   staticLanding=staticLanding||landingDustStaticFloor(p.x,p.z,floor,.23);
   }
+  if(staticLanding&&p.grounded)emitLandingDust(p,landingSpeed);
  }
  const maximum=Math.max(floor,ceilingHeight()-PLAYER_SOLID_HEIGHT-.2);
  if(p.feetY>maximum){p.feetY=maximum;p.vy=Math.min(0,p.vy);}
@@ -1048,5 +1302,5 @@ function collide(x,z,r=.22){
  }
  return false;
 }
-function moveEntity(a,dx,dz,r=.23){tryMoveEntity(a,dx,dz,r)}
+function moveEntity(a,dx,dz,r=.23,measure=false){return tryMoveEntity(a,dx,dz,r,measure)}
 function lineClear(x,z,X,Z){let dx=X-x,dz=Z-z,n=Math.ceil(hypot(dx,dz)*5);for(let i=1;i<n;i++){let t=i/n;if(isWall(x+dx*t,z+dz*t))return false}return true}

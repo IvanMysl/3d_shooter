@@ -1,5 +1,5 @@
 {
-  "title": "NEON RIFT 3D Stage122 ROOM CHAT modular source",
+  "title": "NEON RIFT 3D Stage192 FAIR TRAFFIC PRIORITY modular source",
   "baseline": "NEON_RIFT_3D_FPS_CONTROL.html",
   "baselineHtmlSha256": "ef4305cf7e06e83a3e498a4f97290fd263db7d4d1a6fe075895bc36d440ede05",
   "baselineJsSha256": "976c970bce3eec47bd4b0f483002334b41767c3e2aa12b169f421e471b1fb79e",
@@ -19,7 +19,7 @@
         308,
         374
       ],
-      "bytes": 5771
+      "bytes": 14922
     },
     {
       "file": "01-webgl-shaders.js",
@@ -199,6 +199,10 @@
       "bytes": 5475
     },
     {
+      "file": "12b-campaign-rewards.js",
+      "description": "Stage214: fixed reward/balance profiles, settlement and damage scoring"
+    },
+    {
       "file": "13-enemy-navigation-spawn.js",
       "description": "Навигация, появление врагов, урон и смерть",
       "statements": [
@@ -209,11 +213,12 @@
         3666,
         3784
       ],
-      "bytes": 9789
+      "bytes": 73069
     },
     {
       "file": "13a-enemy-world-navigation.js",
-      "description": "3D-осведомлённая навигация роботов: проверка проходимости, локальные уклонения и кэш потока"
+      "description": "3D-осведомлённая навигация роботов: проверка проходимости, локальные уклонения и кэш потока",
+      "bytes": 17816
     },
     {
       "file": "14-combat-raycast.js",
@@ -268,6 +273,38 @@
       "bytes": 7182
     },
     {
+      "file": "17a-phase-teleport.js",
+      "description": "Фазовая сфера: баллистика, посадка в свободной физической точке, телепортация и эффект",
+      "statements": [],
+      "originalLines": [],
+      "bytes": 0
+    },
+    {
+      "file": "17b-tactical-intelligence.js",
+      "description": "Stage177: зрение и слух роботов, память, радиосвязь, тактика отрядов, безопасное фланговое движение",
+      "bytes": 9155
+    },
+    {
+      "file": "17c-tactical-cover.js",
+      "description": "Stage178: физически безопасные укрытия, выход для стрельбы, распределение тактических ролей"
+    },
+    {
+      "file": "17d-tactical-command.js",
+      "description": "Stage179: локально согласованные физические фланги и наблюдаемая тактика обычных наземных боссов"
+    },
+    {
+      "file": "17e-tactical-boss-phases.js",
+      "description": "Stage180: достоверное наблюдение и три тактические стадии наземных боссов"
+    },
+    {
+      "file": "17f-tactical-specialists.js",
+      "description": "Stage181: 31 distinct species profiles, bounded physical tactical positioning and air separation"
+    },
+    {
+      "file": "17g-tactical-damage-response.js",
+      "description": "Stage209: свидетельства попаданий, поиск защиты и ограниченные манёвры самосохранения"
+    },
+    {
       "file": "18-ai-and-abilities.js",
       "description": "Способности, атаки врагов, ИИ и снаряды",
       "statements": [
@@ -278,7 +315,7 @@
         4298,
         4409
       ],
-      "bytes": 11443
+      "bytes": 33001
     },
     {
       "file": "19-gameplay-update.js",

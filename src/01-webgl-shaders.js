@@ -15,7 +15,8 @@ precision mediump float;
 #endif
 varying vec3 vCol,vPos,vNormal,vLocal;varying float vEmit,vLight;
 uniform vec3 uEye,uFog,uAccent,uCamDir,uLampPos[3];
-uniform float uTime,uQuality,uShotFlash,uMatOverride,uRobotDamage;
+uniform float uTime,uQuality,uShotFlash,uMatOverride,uRobotDamage,uBossStyle;
+uniform vec3 uBossAccent;
 uniform sampler2D uMatAlbedo,uMatNormal;
 float sat(float v){return clamp(v,0.,1.);}
 float rnd(vec2 v){return fract(sin(dot(v,vec2(127.1,311.7)))*43758.5453);}
@@ -28,14 +29,15 @@ vec3 efficientLight(vec3 albedo,float metal,float rough,vec3 N,vec3 V,vec3 L,vec
 }
 vec3 brdf(vec3 albedo,float metal,float rough,vec3 N,vec3 V,vec3 L,vec3 radiance){
  float ndl=max(dot(N,L),0.),ndv=max(dot(N,V),.001);
- vec3 H=normalize(V+L);float ndh=max(dot(N,H),0.),vdh=max(dot(V,H),0.);
+ vec3 H=normalize(V+L);float ndh=clamp(dot(N,H),0.,1.),vdh=clamp(dot(V,H),0.,1.);
  float a=max(.075,rough*rough),a2=a*a;
  float denom=(ndh*ndh*(a2-1.)+1.);
  float D=a2/(3.14159*denom*denom+.00001);
  float k=(rough+1.)*(rough+1.)/8.;
  float G=ndl/(ndl*(1.-k)+k)*ndv/(ndv*(1.-k)+k);
  vec3 F0=mix(vec3(.04),albedo,metal);
- vec3 F=F0+(1.-F0)*pow(1.-vdh,5.);
+ // Schlick pow() must never receive a negative base: rounding can push dot(V,H) just above 1.
+ vec3 F=F0+(1.-F0)*pow(max(0.,1.-vdh),5.);
  vec3 spec=(D*G*F)/(4.*max(.001,ndl*ndv)+.001);
  return (albedo*(1.-metal)*(1.-F)/3.14159+spec)*radiance*ndl;
 }
@@ -85,6 +87,32 @@ void main(){
   albedo=mix(albedo,albedo*.39+vec3(.014),wear*.76);
   rough=mix(rough,.82,wear*.53);
   ao*=.91;
+  if(uBossStyle>=0. && vEmit<.26){
+   // Stage165: individual, non-scrolling procedural paint/etching for every
+   // commander. Deterministic mesh-local coordinates: no images, network or
+   // extra per-pixel work for the other robots or the final Leviathan.
+   float k=floor(uBossStyle+.5);
+   vec2 q=vec2(vLocal.x+.23*vLocal.z,vLocal.y+.11*vLocal.z);
+   float density=6.5+mod(k,4.)*1.65;
+   float diagonal=q.x*(.67+mod(k,3.)*.19)+q.y*(.53+mod(k,7.)*.13);
+   float diag=abs(fract(diagonal*density+k*.17)-.5);
+   float cross1=abs(fract(q.x*density+k*.11)-.5);
+   float cross2=abs(fract(q.y*density*.73-k*.09)-.5);
+   float rings=abs(fract(length(q-vec2(.19,.98))*density*.66+k*.21)-.5);
+   float motif=mod(k,5.),mark=0.;
+   if(motif<.5)mark=1.-smoothstep(.045,.075,diag);
+   else if(motif<1.5)mark=1.-smoothstep(.047,.084,min(cross1,cross2));
+   else if(motif<2.5)mark=1.-smoothstep(.038,.075,rings);
+   else if(motif<3.5)mark=(1.-smoothstep(.045,.082,diag))*(1.-smoothstep(.13,.29,cross2));
+   else mark=1.-smoothstep(.045,.084,max(cross1*.75,cross2));
+   // Pigmented line and per-style chipped ceramic cells form a real armor
+   // surface texture, not a flat coloured overlay or a screenshot sprite.
+   float flake=rnd(floor(q*23.0)+k*19.0);
+   vec3 pigment=mix(albedo*.37,uBossAccent*.79, .72);
+   albedo=mix(albedo,pigment,mark*.86);
+   albedo=mix(albedo,albedo*.57,step(.965,flake)*.17);
+   rough=mix(rough,.47,mark*.32);
+  }
  }
  if(floorMat){
   // Local oily stains are *not* all-over cyan reflections.
@@ -115,7 +143,7 @@ void main(){
  C+=efficientLight(albedo,metal,rough,N,V,normalize(-eyeTo+vec3(.0001)),vec3(4.5,2.15,.64))*flashDist;
  if(robotMat){
   // Tight cool rim light separates a moving armored silhouette from the environment.
-  float rim=pow(1.-max(0.,dot(N,V)),3.5);
+  float rim=pow(max(0.,1.-clamp(dot(N,V),0.,1.)),3.5);
   C+=mix(vec3(.23,.47,.60),uAccent*.47,.25)*rim*(uQuality<.5?.075:.24);
   float scar=smoothstep(.94,.995,rnd(floor(vLocal.xy*17.)+floor(vLocal.z*8.)*7.0));
   C+=vec3(.75,.09,.025)*scar*uRobotDamage*.07;
@@ -252,7 +280,7 @@ function makeMaterialAtlases(){
  gl.useProgram(program);gl.uniform1i(u.uMatAlbedo,0);gl.uniform1i(u.uMatNormal,1);
  gl.activeTexture(gl.TEXTURE0);
 }
-let program, u={},bufferWorld,geom={};function shader(t,s){let h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(h));return h}function initGL(){program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,VS));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,FS));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);for(const k of ['uProj','uView','uModel','uTint','uGlow','uEye','uFog','uTime','uAccent','uCamDir','uLampPos[0]','uQuality','uShotFlash','uMatOverride','uRobotDamage','uMatAlbedo','uMatNormal'])u[k]=gl.getUniformLocation(program,k);for(const k of ['aPos','aNorm','aCol','aEmit'])u[k]=gl.getAttribLocation(program,k);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.CULL_FACE);bufferWorld=gl.createBuffer();geom.cube=makeCube();geom.bevel=makeChamferedBox();geom.rounded=makeRoundedBox();geom.octa=makeOcta();geom.orb=makeOrb(10,6);geom.spark=makeSparkOrb(8,5);geom.tracer=makeEnergyBeam(10);geom.ring=makeRing(24);geom.pylon=makePylon();geom.cylinder=makeCylinder(12);initRobotFoundry();makeMaterialAtlases();initScreenFx();}
+let program, u={},bufferWorld,geom={};function shader(t,s){let h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(h));return h}function initGL(){program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,VS));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,FS));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);for(const k of ['uProj','uView','uModel','uTint','uGlow','uEye','uFog','uTime','uAccent','uCamDir','uLampPos[0]','uQuality','uShotFlash','uMatOverride','uRobotDamage','uBossStyle','uBossAccent','uMatAlbedo','uMatNormal'])u[k]=gl.getUniformLocation(program,k);for(const k of ['aPos','aNorm','aCol','aEmit'])u[k]=gl.getAttribLocation(program,k);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.CULL_FACE);bufferWorld=gl.createBuffer();geom.cube=makeCube();geom.bevel=makeChamferedBox();geom.rounded=makeRoundedBox();geom.octa=makeOcta();geom.orb=makeOrb(10,6);geom.spark=makeSparkOrb(8,5);geom.tracer=makeEnergyBeam(10);geom.ring=makeRing(24);geom.pylon=makePylon();geom.cylinder=makeCylinder(12);initRobotFoundry();makeMaterialAtlases();gl.uniform1f(u.uBossStyle,-1);initScreenFx();}
 // Horizon gradient and sparse stars are generated on the GPU, with no assets.
 const SCREEN_VS=`attribute vec2 aXY;varying vec2 vUV;void main(){vUV=aXY*.5+.5;gl_Position=vec4(aXY,0.,1.);}`;
 const SKY_FS=`precision mediump float;varying vec2 vUV;uniform vec3 uTop,uHorizon,uGlowTint;uniform vec2 uLook;uniform float uClock,uAspect;float hs(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}void main(){float y=vUV.y-.5+uLook.y*.58;float h=smoothstep(-.30,.72,y);vec3 c=mix(uHorizon,uTop,h);float cloud=sin(vUV.x*13.+sin(vUV.y*12.)*1.7+uClock*.016)*sin(vUV.x*29.-vUV.y*20.);c+=uGlowTint*max(0.,cloud)*.014*(1.-h);vec2 cell=floor(vec2(vUV.x*uAspect,vUV.y)*vec2(480.,270.));float star=step(.99835,hs(cell));star*=smoothstep(.05,.9,y)*(.65+.35*sin(uClock*.9+cell.x));c+=vec3(.35,.52,.65)*star;float haze=exp(-pow(y*6.,2.))*.23;c+=uGlowTint*haze;gl_FragColor=vec4(c,1.);}`;

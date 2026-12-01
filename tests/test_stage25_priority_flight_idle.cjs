@@ -123,6 +123,9 @@ const motion={Math,Number,clamp,navClock:50,arsenalOpened:false,touchOnly:false,
  input:{mx:0,mz:0,fire:false},save:{settings:{flightHorizontal:.5}},
  flightSpeedMultiplier:()=>1.05**2,normalizeFlightThrottle:throttle.normalizeFlightThrottle,
  key:key=>key==='KeyW',updateDashDistanceWhileHeld(){},rebuildNavigation(){},
+ // Navigation is intentionally isolated here; its real revision logic is
+ // exercised in test_stage205_flow_reuse.cjs.
+ navFieldCurrent:()=>true,
  sprintMotionState:()=>false,updateVertical(){},shoot(){},spawnWave(){},
  updateEnemies(){},updateRobotDebris(){},updatePlayerOrdnance(){},
  updateBullets(){},updateDevices(){},updateMission(){},
@@ -148,7 +151,7 @@ near(motion.game.p.z,3.05*.1,'flight slider must not slow walking');
 // itself has no self-sustaining RAF loop.
 const frameSrc=src('27-main-loop-diagnostics.js');
 let idleTimers=0;
-const frameCtx={Math,Number,console,requestAnimationFrame(){},setTimeout(){idleTimers++;},lastFrame:0,
+const frameCtx={Math,Number,console,cityNavRevision:null,requestAnimationFrame(){},setTimeout(){idleTimers++;},lastFrame:0,
  save:{settings:{fpsLimit:60,quality:1}},game:null,uiTick:0,performanceSlow:0,
  performanceFast:0,adaptiveScale:1,touchOnly:false,glReady:false,
  renderedCalls:0,updatedCalls:0,render(){frameCtx.renderedCalls++},update(){frameCtx.updatedCalls++},updateHud(){},
@@ -197,8 +200,9 @@ check(formButtons.devChange.clicks===count,'disabled action was activated');
 
 const renderer=src('09-robot-foundry-artifacts.js');
 check(renderer.includes('const completeAirframe=e.airborne?airRobotVariants[e.type]:null;')&&
- renderer.includes('if(completeAirframe&&full)draw(completeAirframe')&&
- renderer.includes('if(full&&!completeAirframe)'),
+ renderer.includes('if(completeAirframe&&(full||airRobotVariantsLite[e.type]))')&&
+ renderer.includes('draw(full?completeAirframe:airRobotVariantsLite[e.type]')&&
+ renderer.includes('if(full&&!completeAirframe)')&&renderer.includes('if(!completeAirframe)'),
  'special flying robot still overlays a whole drone torso on its airframe');
 const mobileCss=fs.readFileSync(path.join(ROOT,'styles/70-directors-cut.css'),'utf8');
 check(mobileCss.includes('#flightControls{top:92px;right:10px}')&&

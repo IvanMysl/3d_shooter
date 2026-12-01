@@ -1,0 +1,154 @@
+{
+  "project": "NEON RIFT 3D",
+  "build": 168,
+  "date": "2026-11-25",
+  "base": "Stage167 FINAL QA",
+  "changed_game_sources": [
+    "src/00-core-save.js",
+    "src/01-webgl-shaders.js"
+  ],
+  "checked_game_js_css": 53,
+  "old_autonomous_html_sha256": "8b9d262400b6e262fe5e8ec46bcfadb206e230d7011849c196b5840e3606cd07",
+  "current_autonomous_html_sha256": "d76265ec8a50dc170b953ef5d2896cd5132e4ff1b97df866111ea6e22e2525ea",
+  "gpu_mesa": {
+    "renderer": "OpenGL ES 3.2 Mesa 25.0.7-2",
+    "compiled": true,
+    "linked": true,
+    "glsl_es_major": 2,
+    "quality": 2,
+    "color_identical": true,
+    "rendered_styles": 19,
+    "unique_textures": 19,
+    "zero_rgb_pixels_per_style_in_center_roi": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "different_color_channels_vs_no_style": [
+      5109,
+      9039,
+      4990,
+      3322,
+      1901,
+      5061,
+      8688,
+      5005,
+      3638,
+      1737,
+      5032,
+      9053,
+      4852,
+      3263,
+      2044,
+      4934,
+      9109,
+      4802,
+      3309
+    ],
+    "png": "STAGE168_GPU_BOSS_MATERIAL_SAMPLES.png"
+  },
+  "browser_suites": [
+    {
+      "name": "19 full and broken Canvas bosses",
+      "script": "browser_stage167_boss_gallery.py",
+      "status": "PASS",
+      "seconds": 2.225,
+      "tail": "{'gallery': '38 real rendered bosses', 'differentPixels': [1708, 1560, 1705, 1606, 1759, 1536, 1698, 1636, 1554, 1723, 1570, 1706, 1662, 1547, 1621, 1556, 1610, 1551, 1721], 'uniqueHealthy': 19, 'uniqueBroken': 19, 'uniqueCrests': 19, 'pageErrors': []}\n\n"
+    },
+    {
+      "name": "19 monochrome mobile silhouettes",
+      "script": "browser_stage167_small_screen_bosses.py",
+      "status": "PASS",
+      "seconds": 2.205,
+      "tail": "{'24': {'distinctSilhouetteMasks': 19, 'minHamming': 72, 'maxHamming': 279, 'identicalPairs': 0}, '36': {'distinctSilhouetteMasks': 19, 'minHamming': 169, 'maxHamming': 623, 'identicalPairs': 0}, '56': {'distinctSilhouetteMasks': 19, 'minHamming': 422, 'maxHamming': 1483, 'identicalPairs': 0}}\nStage167 mobile silhouette diversity: PASS\n\n"
+    },
+    {
+      "name": "18 profiles of sector maps (desktop/mobile)",
+      "script": "browser_stage164_endemic_smoke.py",
+      "status": "PASS",
+      "seconds": 6.9,
+      "tail": "BROWSER Stage164 desktop 9 maps PASS\nBROWSER Stage164 mobile 9 maps PASS\n\n"
+    },
+    {
+      "name": "Stage160 three-boss finale & save restore",
+      "script": "browser_stage160_boss_spawn_recovery.py",
+      "status": "PASS",
+      "seconds": 13.569,
+      "tail": "index.html touch=False: 121 PASS, all forced failures recover\nindex.html touch=True: 121 PASS, all forced failures recover\ndev.html touch=False: 121 PASS, all forced failures recover\ndev.html touch=True: 121 PASS, all forced failures recover\nSTAGE159 FORCED-FAILURE 484 PASS\n\n"
+    },
+    {
+      "name": "Stage162 old save migrations",
+      "script": "browser_stage162_save_upgrade.py",
+      "status": "PASS",
+      "seconds": 10.001,
+      "tail": "index.html mobile False 37 PASS\nindex.html mobile True 37 PASS\ndev.html mobile False 37 PASS\ndev.html mobile True 37 PASS\nTOTAL 148 PASS\n\n"
+    },
+    {
+      "name": "Stage137 PvP jetpacks isolated from solo",
+      "script": "browser_stage137_pvp_jetpack_isolation.py",
+      "status": "PASS",
+      "seconds": 3.119,
+      "tail": "index.html desktop 30 PASS\nindex.html mobile 30 PASS\ndev.html desktop 30 PASS\ndev.html mobile 30 PASS\nStage137 PvP jetpack isolation: 120 PASS\n\n"
+    }
+  ],
+  "standard_package": "PASS, 44 JS modules, 16/16 Python unit tests, 10/10 integrity, all scheduled Node and 100-map jetpack tests",
+  "additional_old_snapshot_suites": [
+    {
+      "script": "test_stage150_hab_rooms_cover.cjs",
+      "status": "FAIL",
+      "seconds": 0.34,
+      "tail": "node:internal/assert/utils:281\n    throw err;\n    ^\n\nAssertionError [ERR_ASSERTION]: bounded authored props\n    at ok (/mnt/data/neon_stage169_independent/tests/test_stage150_hab_rooms_cover.cjs:20:40)\n    at Object.<anonymous> (/mnt/data/neon_stage169_independent/tests/test_stage150_hab_rooms_cover.cjs:26:1)\n    at Module._compile (node:internal/modules/cjs/loader:1730:14)\n    at Object..js (node:internal/modules/cjs/loader:1895:10)\n    at Module.load (node:internal/modules/cjs/loader:1465:32)\n    at Function._load (node:internal/modules/cjs/loader:1282:12)\n    at TracingChannel.traceSync (node:diagnostics_channel:322:14)\n    at wrapModuleLoad (node:internal/modules/cjs/loader:235:24)\n    at Function.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5)\n    at node:internal/main/run_main_module:36:49 {\n  generatedMessage: false,\n  code: 'ERR_ASSERTION',\n  actual: false,\n  expected: true,\n  operator: '=='\n}\n\nNode.js v22.16.0\n"
+    },
+    {
+      "script": "test_stage151_visibility.cjs",
+      "status": "PASS",
+      "seconds": 1.99,
+      "tail": "{\"test\":\"Stage151 actual geometry conservative visibility\",\"checks\":380963,\"chunks\":230,\"totalTriangles\":96340,\"totalMeshVertices\":287430,\"baselineVertices\":205814880,\"cullVertices\":112751976,\"renderedPercent\":54.8,\"culledCandidates\":85176,\"visibleCandidates\":153120,\"forwardCulled\":47884,\"mobileProfiles\":[{\"width\":820,\"height\":360,\"renderedPercent\":60.8,\"checked\":64214},{\"width\":360,\"height\":820,\"renderedPercent\":41.5,\"checked\":144105}]}\nStage151 non-finale real map visibility: levels 1, 35, 99 PASS\n"
+    },
+    {
+      "script": "test_stage148_spiral_city.cjs",
+      "status": "FAIL",
+      "seconds": 0.32,
+      "tail": "node:internal/assert/utils:281\n    throw err;\n    ^\n\nAssertionError [ERR_ASSERTION]: bounded authored props\n    at ok (/mnt/data/neon_stage169_independent/tests/test_stage148_spiral_city.cjs:20:40)\n    at Object.<anonymous> (/mnt/data/neon_stage169_independent/tests/test_stage148_spiral_city.cjs:26:1)\n    at Module._compile (node:internal/modules/cjs/loader:1730:14)\n    at Object..js (node:internal/modules/cjs/loader:1895:10)\n    at Module.load (node:internal/modules/cjs/loader:1465:32)\n    at Function._load (node:internal/modules/cjs/loader:1282:12)\n    at TracingChannel.traceSync (node:diagnostics_channel:322:14)\n    at wrapModuleLoad (node:internal/modules/cjs/loader:235:24)\n    at Function.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5)\n    at node:internal/main/run_main_module:36:49 {\n  generatedMessage: false,\n  code: 'ERR_ASSERTION',\n  actual: false,\n  expected: true,\n  operator: '=='\n}\n\nNode.js v22.16.0\n"
+    },
+    {
+      "script": "test_stage139_jetpack_thrust.cjs",
+      "status": "PASS",
+      "seconds": 1.19,
+      "tail": "Stage139 thrust and energy real world: 44 PASS\n"
+    },
+    {
+      "script": "test_stage139_ceiling_audit.cjs",
+      "status": "FAIL",
+      "seconds": 7.33,
+      "tail": "node:internal/assert/utils:281\n    throw err;\n    ^\n\nAssertionError [ERR_ASSERTION]: Unknown ceiling 15.4 on map 24\n    at Object.<anonymous> (/mnt/data/neon_stage169_independent/tests/test_stage139_ceiling_audit.cjs:31:9)\n    at Module._compile (node:internal/modules/cjs/loader:1730:14)\n    at Object..js (node:internal/modules/cjs/loader:1895:10)\n    at Module.load (node:internal/modules/cjs/loader:1465:32)\n    at Function._load (node:internal/modules/cjs/loader:1282:12)\n    at TracingChannel.traceSync (node:diagnostics_channel:322:14)\n    at wrapModuleLoad (node:internal/modules/cjs/loader:235:24)\n    at Function.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5)\n    at node:internal/main/run_main_module:36:49 {\n  generatedMessage: false,\n  code: 'ERR_ASSERTION',\n  actual: false,\n  expected: true,\n  operator: '=='\n}\n\nNode.js v22.16.0\n"
+    },
+    {
+      "script": "test_stage134_ceiling_teleports.cjs",
+      "status": "FAIL",
+      "seconds": 5.55,
+      "tail": "node:internal/assert/utils:281\n    throw err;\n    ^\n\nAssertionError [ERR_ASSERTION]: Canvas fallback real roof hit\n    at ok (/mnt/data/neon_stage169_independent/tests/test_stage134_ceiling_teleports.cjs:19:29)\n    at Object.<anonymous> (/mnt/data/neon_stage169_independent/tests/test_stage134_ceiling_teleports.cjs:109:1)\n    at Module._compile (node:internal/modules/cjs/loader:1730:14)\n    at Object..js (node:internal/modules/cjs/loader:1895:10)\n    at Module.load (node:internal/modules/cjs/loader:1465:32)\n    at Function._load (node:internal/modules/cjs/loader:1282:12)\n    at TracingChannel.traceSync (node:diagnostics_channel:322:14)\n    at wrapModuleLoad (node:internal/modules/cjs/loader:235:24)\n    at Function.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5)\n    at node:internal/main/run_main_module:36:49 {\n  generatedMessage: false,\n  code: 'ERR_ASSERTION',\n  actual: null,\n  expected: true,\n  operator: '=='\n}\n\nNode.js v22.16.0\n"
+    }
+  ],
+  "old_full_history_complete": false,
+  "hardware_webgl_browser_tested": false,
+  "android_device_fps_tested": false,
+  "two_physical_devices_wan_pvp_tested": false
+}

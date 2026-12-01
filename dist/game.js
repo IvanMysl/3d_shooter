@@ -7,7 +7,7 @@ const $=x=>document.getElementById(x), TAU=Math.PI*2, clamp=(n,a,b)=>Math.max(a,
 // replace an existing protected journal.
 const SAVE_KEY='neonrift3d-save-protected-v1',SAVE_BACKUP_KEY='neonrift3d-save-protected-backup-v1',SAVE_SESSION_KEY='neonrift3d-save-protected-session-v1';
 const LEGACY_SAVE_KEY='neonrift3d-save',LEGACY_BACKUP_KEY='neonrift3d-save-backup',LEGACY_SESSION_KEY='neonrift3d-save-session';
-const GAME_BUILD='131',GAME_RELEASE='2026-11-22 / OCCLUDED PLAYER NAMES';
+const GAME_BUILD='215',GAME_RELEASE='2026-11-29 / JETPACK PRICES';
 // Developer play is an isolated rehearsal save. It can never overwrite the
 // player's regular autosaves, backup journal or session save.
 const DEV_SAVE_KEY='neonrift3d-developer-sandbox-v1',DEV_PASSWORD_KEY='neonrift3d-developer-password-v1';
@@ -62,7 +62,7 @@ function checkpointShapeOK(ck){
  for(const k of ['player','upgrades','live'])if(ck[k]!=null&&!record(ck[k]))return false;
  if(ck.pendingUpgrade!=null&&(!Array.isArray(ck.pendingUpgrade)||ck.pendingUpgrade.some(x=>typeof x!=='string')))return false;
  if(ck.player?.abilityCooldowns!=null&&!record(ck.player.abilityCooldowns))return false;
- for(const k of ['enemies','bullets','tracers','projectiles','burstQueue','loot','nodes','decals','scorch','devices','robotDebris']){
+ for(const k of ['enemies','bullets','tracers','projectiles','burstQueue','loot','nodes','decals','scorch','devices','robotDebris','deferredEnemyRestores']){
   if(ck.live&&Object.prototype.hasOwnProperty.call(ck.live,k)&&(!Array.isArray(ck.live[k])||ck.live[k].some(x=>!record(x))))return false;
  }
  if(ck.live?.mission!=null&&!record(ck.live.mission))return false;
@@ -98,6 +98,17 @@ function showSaveConflict(){
  banner.querySelector('[data-conflict-reload]').onclick=()=>window.location.reload();
  // Do not let an unsavable run continue silently in the background.
  if(game?.state==='playing'&&typeof pause==='function')pause();
+}
+// Check the primary journal immediately before irreversible UI actions. A
+// cross-tab storage event may still be queued while a click is being handled.
+// Read errors are NOT conflicts; the existing offline/export recovery remains.
+function saveBranchCurrent(){
+ if(devMode)return true;
+ if(!saveConflict){
+  try{if((Number(getSaved(SAVE_KEY,localStorage)?._savedAt)||0)>lastSavedAt)saveConflict=true;}catch(_){}
+ }
+ if(saveConflict){showSaveConflict();return false;}
+ return true;
 }
 function persist(force=false){
  if(game?.preview)return false;
@@ -165,7 +176,7 @@ restoreInput.addEventListener('change',async()=>{
    const before=save;
    // An imported old backup does not specify dashDistance. Do not inherit
    // an unrelated current-session choice: old saves use their full range.
-   save={...save,...backup,checkpoint:backup.checkpoint??null,perms:normalizePerms(backup.perms),settings:{...save.settings,dashDistance:null,...(backup.settings||{})},weaponMods:backup.weaponMods||{},bodyArmor:backup.bodyArmor||{owned:{},equipped:-1}};
+   save={...save,...backup,checkpoint:backup.checkpoint??null,perms:normalizePerms(backup.perms),settings:{...save.settings,dashDistance:null,...(backup.settings||{})},phaseWeaponOwned:backup.phaseWeaponOwned===true,weaponMods:backup.weaponMods||{},bodyArmor:backup.bodyArmor||{owned:{},equipped:-1},jetpacks:backup.jetpacks||{owned:[],equipped:-1}};
    save.settings.quality=clamp(save.settings.quality|0,0,2);
    save.settings.fpsLimit=normalizeFpsLimit(save.settings.fpsLimit);
    save.settings.cameraMode=normalizeCameraMode(save.settings.cameraMode);
@@ -203,7 +214,8 @@ precision mediump float;
 #endif
 varying vec3 vCol,vPos,vNormal,vLocal;varying float vEmit,vLight;
 uniform vec3 uEye,uFog,uAccent,uCamDir,uLampPos[3];
-uniform float uTime,uQuality,uShotFlash,uMatOverride,uRobotDamage;
+uniform float uTime,uQuality,uShotFlash,uMatOverride,uRobotDamage,uBossStyle;
+uniform vec3 uBossAccent;
 uniform sampler2D uMatAlbedo,uMatNormal;
 float sat(float v){return clamp(v,0.,1.);}
 float rnd(vec2 v){return fract(sin(dot(v,vec2(127.1,311.7)))*43758.5453);}
@@ -216,14 +228,15 @@ vec3 efficientLight(vec3 albedo,float metal,float rough,vec3 N,vec3 V,vec3 L,vec
 }
 vec3 brdf(vec3 albedo,float metal,float rough,vec3 N,vec3 V,vec3 L,vec3 radiance){
  float ndl=max(dot(N,L),0.),ndv=max(dot(N,V),.001);
- vec3 H=normalize(V+L);float ndh=max(dot(N,H),0.),vdh=max(dot(V,H),0.);
+ vec3 H=normalize(V+L);float ndh=clamp(dot(N,H),0.,1.),vdh=clamp(dot(V,H),0.,1.);
  float a=max(.075,rough*rough),a2=a*a;
  float denom=(ndh*ndh*(a2-1.)+1.);
  float D=a2/(3.14159*denom*denom+.00001);
  float k=(rough+1.)*(rough+1.)/8.;
  float G=ndl/(ndl*(1.-k)+k)*ndv/(ndv*(1.-k)+k);
  vec3 F0=mix(vec3(.04),albedo,metal);
- vec3 F=F0+(1.-F0)*pow(1.-vdh,5.);
+ // Schlick pow() must never receive a negative base: rounding can push dot(V,H) just above 1.
+ vec3 F=F0+(1.-F0)*pow(max(0.,1.-vdh),5.);
  vec3 spec=(D*G*F)/(4.*max(.001,ndl*ndv)+.001);
  return (albedo*(1.-metal)*(1.-F)/3.14159+spec)*radiance*ndl;
 }
@@ -273,6 +286,32 @@ void main(){
   albedo=mix(albedo,albedo*.39+vec3(.014),wear*.76);
   rough=mix(rough,.82,wear*.53);
   ao*=.91;
+  if(uBossStyle>=0. && vEmit<.26){
+   // Stage165: individual, non-scrolling procedural paint/etching for every
+   // commander. Deterministic mesh-local coordinates: no images, network or
+   // extra per-pixel work for the other robots or the final Leviathan.
+   float k=floor(uBossStyle+.5);
+   vec2 q=vec2(vLocal.x+.23*vLocal.z,vLocal.y+.11*vLocal.z);
+   float density=6.5+mod(k,4.)*1.65;
+   float diagonal=q.x*(.67+mod(k,3.)*.19)+q.y*(.53+mod(k,7.)*.13);
+   float diag=abs(fract(diagonal*density+k*.17)-.5);
+   float cross1=abs(fract(q.x*density+k*.11)-.5);
+   float cross2=abs(fract(q.y*density*.73-k*.09)-.5);
+   float rings=abs(fract(length(q-vec2(.19,.98))*density*.66+k*.21)-.5);
+   float motif=mod(k,5.),mark=0.;
+   if(motif<.5)mark=1.-smoothstep(.045,.075,diag);
+   else if(motif<1.5)mark=1.-smoothstep(.047,.084,min(cross1,cross2));
+   else if(motif<2.5)mark=1.-smoothstep(.038,.075,rings);
+   else if(motif<3.5)mark=(1.-smoothstep(.045,.082,diag))*(1.-smoothstep(.13,.29,cross2));
+   else mark=1.-smoothstep(.045,.084,max(cross1*.75,cross2));
+   // Pigmented line and per-style chipped ceramic cells form a real armor
+   // surface texture, not a flat coloured overlay or a screenshot sprite.
+   float flake=rnd(floor(q*23.0)+k*19.0);
+   vec3 pigment=mix(albedo*.37,uBossAccent*.79, .72);
+   albedo=mix(albedo,pigment,mark*.86);
+   albedo=mix(albedo,albedo*.57,step(.965,flake)*.17);
+   rough=mix(rough,.47,mark*.32);
+  }
  }
  if(floorMat){
   // Local oily stains are *not* all-over cyan reflections.
@@ -303,7 +342,7 @@ void main(){
  C+=efficientLight(albedo,metal,rough,N,V,normalize(-eyeTo+vec3(.0001)),vec3(4.5,2.15,.64))*flashDist;
  if(robotMat){
   // Tight cool rim light separates a moving armored silhouette from the environment.
-  float rim=pow(1.-max(0.,dot(N,V)),3.5);
+  float rim=pow(max(0.,1.-clamp(dot(N,V),0.,1.)),3.5);
   C+=mix(vec3(.23,.47,.60),uAccent*.47,.25)*rim*(uQuality<.5?.075:.24);
   float scar=smoothstep(.94,.995,rnd(floor(vLocal.xy*17.)+floor(vLocal.z*8.)*7.0));
   C+=vec3(.75,.09,.025)*scar*uRobotDamage*.07;
@@ -440,7 +479,7 @@ function makeMaterialAtlases(){
  gl.useProgram(program);gl.uniform1i(u.uMatAlbedo,0);gl.uniform1i(u.uMatNormal,1);
  gl.activeTexture(gl.TEXTURE0);
 }
-let program, u={},bufferWorld,geom={};function shader(t,s){let h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(h));return h}function initGL(){program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,VS));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,FS));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);for(const k of ['uProj','uView','uModel','uTint','uGlow','uEye','uFog','uTime','uAccent','uCamDir','uLampPos[0]','uQuality','uShotFlash','uMatOverride','uRobotDamage','uMatAlbedo','uMatNormal'])u[k]=gl.getUniformLocation(program,k);for(const k of ['aPos','aNorm','aCol','aEmit'])u[k]=gl.getAttribLocation(program,k);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.CULL_FACE);bufferWorld=gl.createBuffer();geom.cube=makeCube();geom.bevel=makeChamferedBox();geom.rounded=makeRoundedBox();geom.octa=makeOcta();geom.orb=makeOrb(10,6);geom.spark=makeSparkOrb(8,5);geom.tracer=makeEnergyBeam(10);geom.ring=makeRing(24);geom.pylon=makePylon();geom.cylinder=makeCylinder(12);initRobotFoundry();makeMaterialAtlases();initScreenFx();}
+let program, u={},bufferWorld,geom={};function shader(t,s){let h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(h));return h}function initGL(){program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,VS));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,FS));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);for(const k of ['uProj','uView','uModel','uTint','uGlow','uEye','uFog','uTime','uAccent','uCamDir','uLampPos[0]','uQuality','uShotFlash','uMatOverride','uRobotDamage','uBossStyle','uBossAccent','uMatAlbedo','uMatNormal'])u[k]=gl.getUniformLocation(program,k);for(const k of ['aPos','aNorm','aCol','aEmit'])u[k]=gl.getAttribLocation(program,k);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.CULL_FACE);bufferWorld=gl.createBuffer();geom.cube=makeCube();geom.bevel=makeChamferedBox();geom.rounded=makeRoundedBox();geom.octa=makeOcta();geom.orb=makeOrb(10,6);geom.spark=makeSparkOrb(8,5);geom.tracer=makeEnergyBeam(10);geom.ring=makeRing(24);geom.pylon=makePylon();geom.cylinder=makeCylinder(12);initRobotFoundry();makeMaterialAtlases();gl.uniform1f(u.uBossStyle,-1);initScreenFx();}
 // Horizon gradient and sparse stars are generated on the GPU, with no assets.
 const SCREEN_VS=`attribute vec2 aXY;varying vec2 vUV;void main(){vUV=aXY*.5+.5;gl_Position=vec4(aXY,0.,1.);}`;
 const SKY_FS=`precision mediump float;varying vec2 vUV;uniform vec3 uTop,uHorizon,uGlowTint;uniform vec2 uLook;uniform float uClock,uAspect;float hs(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}void main(){float y=vUV.y-.5+uLook.y*.58;float h=smoothstep(-.30,.72,y);vec3 c=mix(uHorizon,uTop,h);float cloud=sin(vUV.x*13.+sin(vUV.y*12.)*1.7+uClock*.016)*sin(vUV.x*29.-vUV.y*20.);c+=uGlowTint*max(0.,cloud)*.014*(1.-h);vec2 cell=floor(vec2(vUV.x*uAspect,vUV.y)*vec2(480.,270.));float star=step(.99835,hs(cell));star*=smoothstep(.05,.9,y)*(.65+.35*sin(uClock*.9+cell.x));c+=vec3(.35,.52,.65)*star;float haze=exp(-pow(y*6.,2.))*.23;c+=uGlowTint*haze;gl_FragColor=vec4(c,1.);}`;
@@ -557,12 +596,71 @@ function makeCylinder(segments=12){
 function makePylon(){let d=[];box(d,-.23,-.5,-.23,.23,.5,.23,[1,1,1]);return toMesh(d)}
 const ID=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);let matModel=new Float32Array(16),matView=new Float32Array(16),matProj=new Float32Array(16);function model(x,y,z,sx=1,sy=1,sz=1,rot=0,tilt=0){const c=Math.cos(rot),s=Math.sin(rot),v=Math.cos(tilt),w=Math.sin(tilt);return new Float32Array([sx*c,0,-sx*s,0,sy*s*w,sy*v,sy*c*w,0,sz*s*v,-sz*w,sz*c*v,0,x,y,z,1])}function perspective(fov,aspect,near,far){let f=1/Math.tan(fov/2);return new Float32Array([f/aspect,0,0,0,0,f,0,0,0,0,(far+near)/(near-far),-1,0,0,2*far*near/(near-far),0])}
 function lookAt(ex,ey,ez,tx,ty,tz){let z=[ex-tx,ey-ty,ez-tz],zl=hypot(...z)||1;z=z.map(v=>v/zl);let x=[z[2],0,-z[0]],xl=hypot(...x)||1;x=x.map(v=>v/xl);let y=[z[1]*x[2]-z[2]*x[1],z[2]*x[0]-z[0]*x[2],z[0]*x[1]-z[1]*x[0]];return new Float32Array([x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-(x[0]*ex+x[1]*ey+x[2]*ez),-(y[0]*ex+y[1]*ey+y[2]*ez),-(z[0]*ex+z[1]*ey+z[2]*ez),1])}
-function draw(mesh,x,y,z,sx,sy,sz,rot,tint,glow=0,tilt=0){if(!mesh)return;gl.bindBuffer(gl.ARRAY_BUFFER,mesh.b);let stride=40;gl.vertexAttribPointer(u.aPos,3,gl.FLOAT,false,stride,0);gl.vertexAttribPointer(u.aNorm,3,gl.FLOAT,false,stride,12);gl.vertexAttribPointer(u.aCol,3,gl.FLOAT,false,stride,24);gl.vertexAttribPointer(u.aEmit,1,gl.FLOAT,false,stride,36);for(const k of ['aPos','aNorm','aCol','aEmit'])gl.enableVertexAttribArray(u[k]);gl.uniformMatrix4fv(u.uModel,false,model(x,y,z,sx,sy,sz,rot,tilt));gl.uniform3fv(u.uTint,tint);gl.uniform1f(u.uGlow,glow);gl.drawArrays(gl.TRIANGLES,0,mesh.n)}function drawWorld(){
-if(worldMesh)draw(worldMesh,0,0,0,1,1,1,0,[1,1,1],0);
-if(!game)return;
-const p=game.p,viewDist=save.settings.quality===0?30:39;
-for(const chunk of worldChunks){if(hypot(chunk.x-p.x,chunk.z-p.z)>viewDist+8)continue;
-draw(chunk.mesh,0,0,0,1,1,1,0,[1,1,1],0)}
+function draw(mesh,x,y,z,sx,sy,sz,rot,tint,glow=0,tilt=0){if(!mesh)return;gl.bindBuffer(gl.ARRAY_BUFFER,mesh.b);let stride=40;gl.vertexAttribPointer(u.aPos,3,gl.FLOAT,false,stride,0);gl.vertexAttribPointer(u.aNorm,3,gl.FLOAT,false,stride,12);gl.vertexAttribPointer(u.aCol,3,gl.FLOAT,false,stride,24);gl.vertexAttribPointer(u.aEmit,1,gl.FLOAT,false,stride,36);for(const k of ['aPos','aNorm','aCol','aEmit'])gl.enableVertexAttribArray(u[k]);gl.uniformMatrix4fv(u.uModel,false,model(x,y,z,sx,sy,sz,rot,tilt));gl.uniform3fv(u.uTint,tint);gl.uniform1f(u.uGlow,glow);gl.drawArrays(gl.TRIANGLES,0,mesh.n)}
+// Stage151: bound static batches ONCE while creating them, not per frame.
+// Every GPU chunk has a true 3D enclosing sphere. A conservative sphere-to-
+// frustum test can then reject a whole building behind the player without
+// dropping its collision volumes or any part of its visible mesh.
+function worldChunkBounds(x0,y0,z0,x1,y1,z1){
+ const x=(x0+x1)*.5,y=(y0+y1)*.5,z=(z0+z1)*.5;
+ const halfX=(x1-x0)*.5,halfY=(y1-y0)*.5,halfZ=(z1-z0)*.5;
+ return {x,y,z,halfX,halfY,halfZ,
+  radius:Math.hypot(halfX,halfZ),sphereRadius:Math.hypot(halfX,halfY,halfZ)};
+}
+function worldChunkVertexBounds(vertices){
+ if(!vertices.length)return null;
+ let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
+ // Static vertices are tightly packed as x,y,z,nx,ny,nz,r,g,b,em.
+ for(let i=0;i<vertices.length;i+=10){
+  const x=vertices[i],y=vertices[i+1],z=vertices[i+2];
+  if(x<x0)x0=x;if(x>x1)x1=x;
+  if(y<y0)y0=y;if(y>y1)y1=y;
+  if(z<z0)z0=z;if(z>z1)z1=z;
+ }
+ return worldChunkBounds(x0,y0,z0,x1,y1,z1);
+}
+// Encloses the *diagonal* FOV of the rectangular camera frustum. Using the
+// full enclosing sphere and a 1m safety tolerance deliberately trades some
+// extra drawing for zero visible pop-in at stair landings, roofs and doorways.
+function worldChunkInCameraCone(chunk,eye,dir,tanDiagonal){
+ if(!Number.isFinite(chunk.sphereRadius))return true; // pre-151 fallback
+ const dx=chunk.x-eye[0],dy=chunk.y-eye[1],dz=chunk.z-eye[2];
+ const r=chunk.sphereRadius+.75,depth=dx*dir[0]+dy*dir[1]+dz*dir[2];
+ if(depth < -r)return false;
+ const dist2=dx*dx+dy*dy+dz*dz;
+ if(dist2<=r*r)return true;
+ const perp=Math.sqrt(Math.max(0,dist2-depth*depth));
+ return perp <= Math.max(0,depth)*tanDiagonal + r*Math.sqrt(1+tanDiagonal*tanDiagonal) + .5;
+}
+let worldVisibilityStats={total:0,drawn:0,distanceCulled:0,coneCulled:0,verticesDrawn:0};
+function drawWorld(eye=null,dir=null){
+ if(worldMesh)draw(worldMesh,0,0,0,1,1,1,0,[1,1,1],0);
+ if(!game)return;
+ const p=game.p,viewDist=save.settings.quality===0?30:39;
+ const isFinale=game.sector===100&&eye&&dir;
+ const halfVertical=(touchOnly&&innerHeight>innerWidth?79:73)*Math.PI/360;
+ const aspect=innerWidth/Math.max(1,innerHeight);
+ const tanDiagonal=isFinale?Math.tan(halfVertical)*Math.hypot(aspect,1):0;
+ let drawn=0,distanceCulled=0,coneCulled=0,verticesDrawn=worldMesh?.n||0;
+ for(const chunk of worldChunks){
+  // Keep pre-151 distance rules byte-for-byte equivalent for old floor tiles.
+  const oldX=chunk.distanceX===undefined?chunk.x:chunk.distanceX,
+   oldZ=chunk.distanceZ===undefined?chunk.z:chunk.distanceZ,
+   oldR=chunk.distanceRadius===undefined?(chunk.radius||0):chunk.distanceRadius;
+  if(hypot(oldX-p.x,oldZ-p.z)>viewDist+8+oldR){
+   distanceCulled++;continue;
+  }
+  if(isFinale&&!worldChunkInCameraCone(chunk,eye,dir,tanDiagonal)){
+   coneCulled++;continue;
+  }
+  draw(chunk.mesh,0,0,0,1,1,1,0,[1,1,1],0);
+  drawn++;verticesDrawn+=chunk.mesh.n;
+ }
+ worldVisibilityStats.total=worldChunks.length;
+ worldVisibilityStats.drawn=drawn;
+ worldVisibilityStats.distanceCulled=distanceCulled;
+ worldVisibilityStats.coneCulled=coneCulled;
+ worldVisibilityStats.verticesDrawn=verticesDrawn;
 }
 
 // VERTICAL FRONTIER — genuine stair-height terrain, reproducibly generated per sector.
@@ -1030,14 +1128,39 @@ function supportHeight(a,x,z){
  const feet=Number.isFinite(a?.feetY)?a.feetY:ground;
  return feet>=deck-.28?deck:ground;
 }
+// STAGE162: 30 deterministic low-ceiling sectors, preserving the entire
+// first-20 progression and the old boss schedule.  All later conversions
+// were formerly 4.25m worlds.  The eight sky-city languages below are
+// geometrically distinct flight destinations, not just taller wall skins.
+const STAGE162_LOW_DECKS=Object.freeze([1, 2, 4, 6, 8, 9, 11, 12, 13, 14, 19, 22, 26, 29, 32, 37, 38, 42, 47, 49, 56, 58, 62, 67, 68, 73, 78, 83, 91, 98]);
+const STAGE162_CONVERTED=Object.freeze([24, 27, 31, 44, 48, 63, 66, 74, 76, 81, 84, 86, 92, 94, 96, 99]);
+const STAGE162_SKY_LANGUAGES=Object.freeze([
+ 'РАЗОРВАННАЯ ОРБИТАЛЬНАЯ РАМА','ДВОЙНЫЕ НЕБЕСНЫЕ ВЕРФИ',
+ 'КОЛЬЦЕВЫЕ ОБСЕРВАТОРИИ','КАСКАДЫ РЕАКТОРНЫХ ДОКОВ',
+ 'КРЕСТОВЫЕ СТОРОЖЕВЫЕ МОСТЫ','ПОДВЕСНЫЕ ЭНЕРГОЯЧЕЙКИ',
+ 'АСИММЕТРИЧНАЯ СТАЛЬНАЯ ОСЬ','ВЫСОТНЫЙ ТРАНЗИТНЫЙ УЗЕЛ']);
+let stage162Level=1;
+function stage162IsLowDeck(level){return STAGE162_LOW_DECKS.includes(level);}
+function stage162Converted(level){return STAGE162_CONVERTED.includes(level);}
+function stage162SkyPlan(level){
+ const index=STAGE162_CONVERTED.indexOf(level);
+ if(index<0)return null;
+ return {index,kind:index%8,version:Math.floor(index/8),
+  name:STAGE162_SKY_LANGUAGES[index%8],
+  roof:15.4+(index%4)*1.05+(Math.floor(index/8)*.40)};
+}
 // The four sky-shipyard world families have a genuinely tall atrium.
 function ceilingHeight(){
- // Boss arenas have an actual taller skyline AND taller solid world walls.
- // Normal stages stay comparatively intimate, even with climbable landmarks.
- return worldMapBoss?(sectorStyle>=14?20.5:isBalconySector()?18.5:17.5):
-  sectorStyle>=14?12.0:isBalconySector()?7.4:4.25;
+ if(worldMapBoss&&mapSize===109)return 42;
+ if(worldMapBoss)return sectorStyle>=14?20.5:isBalconySector()?18.5:17.5;
+ const atrium=stage162SkyPlan(stage162Level);
+ if(atrium)return atrium.roof;
+ if(stage162IsLowDeck(stage162Level))return 4.25;
+ return sectorStyle>=14?12.0:isBalconySector()?7.4:12.0;
 }
-const STAIR_RISE=.215, JUMP_VELOCITY=4.8, JUMP_GRAVITY=13.6;
+// The robot's JUMP HEIGHT rises by 20%: height = v^2/(2g), so
+// launch velocity changes by sqrt(1.20), NOT by 1.20.
+const STAIR_RISE=.215, JUMP_VELOCITY=4.8*Math.sqrt(1.20), JUMP_GRAVITY=13.6;
 const FLIGHT_SPEED=4.4;
 // The solid player body (helmet plus torso). Very thin suit antennas are visual.
 const PLAYER_SOLID_HEIGHT=1.95;
@@ -1078,8 +1201,7 @@ function worldActorGround(x,z,r,feet){
 // Walkers without gravity reject cliffs; humans retain height and fall.
 function worldActorMovePlan(x,z,r,feet,grounded,strictDrop=false){
  if(collide(x,z,r))return null;
- const terrain=worldTerrainFootprint(x,z,r);
- if(!grounded)return terrain>feet+.004?null:{feet,grounded:false};
+ if(!grounded)return worldTerrainFootprint(x,z,r)>feet+.004?null:{feet,grounded:false};
  let ground=worldActorGround(x,z,r,feet);
  // Stage111: a grounded walker may descend a real short step onto a lower
  // suspended deck or steel surface. The resting-contact tolerance (.045m)
@@ -1147,7 +1269,7 @@ function worldMotionProbes(x,z,X,Z,r){
   if(mapCells[j]?.[i]===1)add([i,0,j,i+1,0,j+1],1e-9);
   if(floorHeightAtCell(i,j)>0||deckAtCell(i,j)>0)add([i,0,j,i+1,0,j+1],1e-7);
   if(typeof worldEquipmentCell!=='function')continue; // isolated legacy test fixtures
-  for(const list of [glReady?worldSolidGrid[j*mapSize+i]:null,worldEquipmentCell(i,j)]){
+  for(const list of [worldSolidCount?worldSolidGrid[j*mapSize+i]:null,worldEquipmentCell(i,j)]){
    if(!list)continue;
    for(const solid of list){if(seen.has(solid)||!worldEquipmentActive(solid))continue;seen.add(solid);add(solid.box,1e-7);}
   }
@@ -1228,7 +1350,52 @@ function worldActorVerticalFloor(x,z,feet,floor,blockers=[]){
  }
  return floor;
 }
-function worldActorSweepPlan(x,z,X,Z,r,feet,grounded,strictDrop=false,height=1.95,blockers=[]){
+// Stage189: a stationary cylindrical blocker outside the entire swept
+// horizontal bounding rectangle cannot intersect ANY of its microsegments.
+// Do not filter on height: the sweep may encounter stairs or change support.
+// Preserve the original exact pair test, ordering, and unusual inputs.
+function worldSweepNearbyBlockers(x,z,X,Z,blockers){
+ if(blockers.length<4||!Number.isFinite(x)||!Number.isFinite(z)||!Number.isFinite(X)||!Number.isFinite(Z))return blockers;
+ const lx=Math.min(x,X),hx=Math.max(x,X),lz=Math.min(z,Z),hz=Math.max(z,Z);
+ return blockers.filter(o=>{
+  if(!o||!Number.isFinite(o.x)||!Number.isFinite(o.z)||!Number.isFinite(o.radius)||!Number.isFinite(o.feet)||!Number.isFinite(o.height)||o.radius<0)return true;
+  // Positive margin protects tangencies and rounding at contact boundaries.
+  const r=o.radius+1e-7;
+  return !(o.x+r<lx||o.x-r>hx||o.z+r<lz||o.z-r>hz);
+ });
+}
+// Optional planning-local trace memo. Its owner must discard it before any
+// world/equipment change. Dynamic actor checks are deliberately not cached.
+// Traces are filled lazily, preserving early exits on a blocked segment.
+function worldActorCachedSweep(x,z,X,Z,r,feet,grounded,strictDrop,height,blockers,memo){
+ const key=[x,z,X,Z,r,feet,grounded?1:0,strictDrop?1:0,height].join(',');
+ let trace=memo.get(key);
+ if(!trace){
+  const probes=worldMotionProbes(x,z,X,Z,r);
+  trace={probes,poses:[]};
+  // Bound storage, even if a caller encounters an unusually intricate route.
+  if(probes.length<=128){if(memo.size>=256)memo.delete(memo.keys().next().value);memo.set(key,trace);}
+ }
+ let pose={feet,grounded},lastX=x,lastZ=z;
+ const dx=X-x,dz=Z-z;
+ for(let i=0;i<trace.probes.length;i++){
+  const t=trace.probes[i],px=x+dx*t,pz=z+dz*t,old=pose;
+  if(i<trace.poses.length)pose=trace.poses[i];
+  else{
+   pose=worldActorMovePlan(px,pz,r,old.feet,old.grounded,strictDrop);
+   if(!pose||(height>0&&worldSolidBodyCollision(px,pz,r,pose.feet,height)))pose=null;
+   trace.poses.push(pose);
+  }
+  if(!pose)return null;
+  for(const o of blockers)if(!worldActorPairClear(lastX,lastZ,px,pz,old.feet,pose.feet,height,o,o.radius))return null;
+  lastX=px;lastZ=pz;
+ }
+ // Never expose the stored pose to a caller that might mutate it.
+ return {...pose};
+}
+function worldActorSweepPlan(x,z,X,Z,r,feet,grounded,strictDrop=false,height=1.95,blockers=[],staticTraceMemo=null){
+ blockers=worldSweepNearbyBlockers(x,z,X,Z,blockers);
+ if(staticTraceMemo)return worldActorCachedSweep(x,z,X,Z,r,feet,grounded,strictDrop,height,blockers,staticTraceMemo);
  let pose={feet,grounded},lastX=x,lastZ=z;
  const dx=X-x,dz=Z-z;
  for(const t of worldMotionProbes(x,z,X,Z,r)){
@@ -1245,6 +1412,10 @@ function worldActorSweepPlan(x,z,X,Z,r,feet,grounded,strictDrop=false,height=1.9
 function worldActorAdvance(x,z,X,Z,r,feet,grounded,strictDrop,height,blockers=[]){
  const plan=t=>worldActorSweepPlan(x,z,x+(X-x)*t,z+(Z-z)*t,r,feet,grounded,strictDrop,height,blockers);
  const whole=plan(1);if(whole)return {...whole,x:X,z:Z,complete:true};
+ // Only blocked moves need prefix search. Every prefix lies inside the
+ // complete attempted segment: discard distant cylinders once here,
+ // then retain the exact per-prefix filter. Unblocked moves are unchanged.
+ blockers=worldSweepNearbyBlockers(x,z,X,Z,blockers);
  const first=plan(1/4096);if(!first)return null;
  let lo=1/4096,hi=1,best=first;
  // 12 bisections on a <=.5m simulation microstep give submillimetre resolution.
@@ -1252,7 +1423,7 @@ function worldActorAdvance(x,z,X,Z,r,feet,grounded,strictDrop,height,blockers=[]
  return best&&lo>1e-5?{...best,x:x+(X-x)*lo,z:z+(Z-z)*lo,complete:false}:null;
 }
 function makeStairHeights(level){
- heightCells=new Float32Array(mapSize*mapSize);deckCells=new Float32Array(mapSize*mapSize);stairStages=[];bridgeSpecs=[];skyDeckSpecs=[];balconySpecs=[];gallerySpecs=[];skyFeatureSpecs=[];midlevelSpecs=[];landmarkSpecs=[];tacticalRiseSpecs=[];
+ heightCells=new Float32Array(mapSize*mapSize);deckCells=new Float32Array(mapSize*mapSize);stairStages=[];bridgeSpecs=[];skyDeckSpecs=[];stage162SkySpecs=[];balconySpecs=[];gallerySpecs=[];skyFeatureSpecs=[];midlevelSpecs=[];landmarkSpecs=[];tacticalRiseSpecs=[];
  const centre=Math.floor(mapSize/2), boss=level%5===0;
  // Every sector has one raised central deck; certain layouts add side decks.
  function stage(cx,cz,radius,maxSteps=4){
@@ -1483,54 +1654,217 @@ function makeStairHeights(level){
    stairStages.push({x:tacticalRisePlan.cx+.5,z:tacticalRisePlan.cz+.5,
     radius:14,top:1.32,kind:'tacticalLookout'});
   }
+ } // The platforms have no artificial stairs on the ground: flights are
+ // deliberately used in these new atriums. They can be landed on from above.
+ const skyPlan=stage162SkyPlan(level);
+ if(skyPlan){
+  for(const tile of stage162SkyCells(skyPlan)){
+   if(deckAtCell(tile.x,tile.z)>0)continue;
+   // These levels were old low-deck styles, so only low walking roofs exist.
+   // A 6.6m+ flight deck leaves full 2m headroom beneath it.
+   deckCells[tile.z*mapSize+tile.x]=tile.y;
+   stage162SkySpecs.push(tile);
+  }
  }
+}
+// Stage162: physically walkable hanging decks for the 16 converted sectors.
+// Existing deckCells already power the same graphics, player/robot support,
+// projectiles and Canvas fallback. No duplicate plane or fake geometry.
+let stage162SkySpecs=[];
+function stage162SkyCells(plan){
+ if(!plan)return [];
+ const c=Math.floor(mapSize/2),cells=new Map(),roof=plan.roof;
+ const y0=6.6+(plan.version*.35),y1=9.1+(plan.kind%3)*.18;
+ // A block adds a compact landing with a usable centre; isolated one-cell
+ // bridges and giant unwalkable walls are intentionally disallowed.
+ const block=(ox,oz,w,d,y)=>{
+  for(let dz=0;dz<d;dz++)for(let dx=0;dx<w;dx++){
+   const x=c+ox+dx,z=c+oz+dz;
+   if(x<3||z<3||x>=mapSize-3||z>=mapSize-3||mapCells[z]?.[x]!==0)continue;
+   if((y+2.75)>roof)continue;
+   cells.set(z*mapSize+x,{x,z,y});
+  }
+ };
+ const shift=plan.version?1:0;
+ switch(plan.kind){
+  case 0: // Four dispersed arms surrounding a generous central sky void.
+   block(-5,-5,3,3,y0);block(3,-5,3,3,y0);
+   block(-5,3,3,3,y1);block(3,3,3,3,y1);break;
+  case 1: // Split naval berths, with different-height opposing gangways.
+   block(-6,-2,4,3,y0);block(3,-2,4,3,y0);
+   block(-2,4,4,2,y1);break;
+  case 2: // Broken open observation ring, no solid disc in the middle.
+   block(-5,-4,2,4,y0);block(3,0,2,4,y0);
+   block(-1,-6,3,2,y1);block(-1,4,3,2,y1);break;
+  case 3: // Three terraced drop-piers at intentionally different altitudes.
+   block(-6,2,4,3,y0);block(2,2,4,3,y0);
+   block(-2,-5,4,3,y1);break;
+  case 4: // Inward-oriented crossfire crow's nests, four entrances.
+   block(-2,-6,4,2,y0);block(-2,4,4,2,y0);
+   block(-6,-1,3,3,y1);block(3,-1,3,3,y1);break;
+  case 5: // Diagonal hanging power cells with a distinct raised command pad.
+   block(-6,-4,4,3,y0);block(3,2,4,3,y0);
+   block(1,-5,3,2,y1);break;
+  case 6: // Narrow, asymmetric double axes and separated defence alcoves.
+   block(-6,-2,5,2,y0);block(2,2,5,2,y1);
+   block(-1,-5,3,2,y0);break;
+  default: // Two terminal fingers connected by an intentionally open void.
+   block(-5,-5,3,5,y0);block(3,1,3,5,y0);
+   block(-2,-5,3,2,y1);block(0,4,3,2,y1);break;
+ }
+ // Reposition only the isolated high command platform on variant 2;
+ // every playable tile remains deterministic from stage number.
+ if(shift&&plan.kind===1)block(-1,3,3,2,y1);
+ return [...cells.values()];
+}
+// Stage162 lightweight overhead architecture. Every drawn element is a
+// registered physical AABB in WebGL AND Canvas. The actual flight platforms
+// use the shared deckCells surface and must never be duplicated here.
+function stage162HighProps(level){
+ const plan=stage162SkyPlan(level);if(!plan)return [];
+ const c=Math.floor(mapSize/2),roof=plan.roof,parts=[],K=plan.kind;
+ const add=(kind,x0,y0,z0,x1,y1,z1)=>{
+  if(x1<=x0||y1<=y0||z1<=z0)return;
+  parts.push({kind,box:[x0,y0,z0,x1,y1,z1]});
+ };
+ const metal=(x,z,y0,y1,r=.20)=>add('pylon',x-r,y0,z-r,x+r,y1,z+r);
+ const girderX=(z,width,at)=>add('girder',c-width/2,at,z-.21,c+width/2,at+.28,z+.21);
+ const girderZ=(x,width,at)=>add('girder',x-.21,at,c-width/2,x+.21,at+.28,c+width/2);
+ const upper=roof-1.38;
+ // Eight skyline layouts, from symmetric gantries to asymmetrical clusters.
+ if(K===0){
+  for(const dx of [-6,6])for(const dz of [-6,6])metal(c+dx,c+dz,roof-3.5,roof-.45,.28);
+  girderX(c-6,13,upper);girderX(c+6,13,upper);
+ }else if(K===1){
+  for(const z of [c-3,c+3]){girderX(z,17,upper);for(const x of [c-8,c+8])metal(x,z,roof-3.0,upper,.22);}
+ }else if(K===2){
+  for(const [x,z] of [[-6,0],[6,0],[0,-6],[0,6]]){
+   metal(c+x,c+z,roof-3.15,roof-.62,.34);
+   add('signal',c+x-.34,roof-1.0,c+z-.38,c+x+.34,roof-.83,c+z+.38);
+  }
+ }else if(K===3){
+  for(const z of [c-5,c,c+5]){girderX(z,13,upper);}
+  for(const x of [c-6,c+6])metal(x,c,roof-3.35,roof-.5,.29);
+ }else if(K===4){
+  girderX(c,17,upper);girderZ(c,17,upper-.35);
+  for(const d of [-6,6]){metal(c+d,c,roof-3.4,roof-.4);metal(c,c+d,roof-3.4,roof-.4);}
+ }else if(K===5){
+  for(const [x,z] of [[-6,-5],[5,5],[5,-4]]){
+   metal(c+x,c+z,roof-3.75,roof-.50,.38);
+   add('signal',c+x-.49,upper,c+z-.49,c+x+.49,upper+.21,c+z+.49);
+  }
+  girderX(c-4,12,upper+.28);
+ }else if(K===6){
+  girderX(c-3,16,upper);girderX(c+3,10,upper-.2);
+  for(const [x,z] of [[-7,-3],[5,3],[1,-3]])metal(c+x,c+z,roof-3.2,roof-.50,.25);
+ }else{
+  for(const x of [c-6,c+6]){girderZ(x,14,upper);for(const z of [c-6,c+6])metal(x,z,roof-3.7,roof-.5,.28);}
+  add('signal',c-1.4,roof-.81,c-.38,c+1.4,roof-.61,c+.38);
+ }
+ // Variation in the repeated language: the second city's transverse frame
+ // is intentionally shifted without blocking any ground or roof access.
+ if(plan.version)for(const shift of [-1,1]){
+  add('signal',c+shift*4-.48,roof-.48,c+3.8,c+shift*4+.48,roof-.31,c+4.3);
+ }
+ return parts;
 }
 // Keep ordinary movement unchanged while preventing a long low-FPS frame or
 // a dash step from jumping over a thin handrail or an entire wall tile.
 // Each short microstep preserves the original X-then-Z slide behavior.
-function tryMoveEntity(a,dx,dz,r=.23){
+function tryMoveEntity(a,dx,dz,r=.23,measure=false){
  if(!Number.isFinite(dx)||!Number.isFinite(dz))return;
  const player=!!game&&a===game.p;
  const enemy=!player&&!!a.maxhp&&(!!a.type||a.boss);
  const length=Math.hypot(dx,dz),steps=Math.max(1,Math.ceil(length/Math.max(.13,r*.72)));
  const sx=dx/steps,sz=dz/steps;
- for(let i=0;i<steps;i++)for(const [ax,az] of [[sx,0],[0,sz]]){
+ // A synchronous move changes only a itself. Snapshot the other hulls once,
+ // lazily on the first nonzero axis; no snapshot survives this invocation.
+ // The exact sweep still filters against each individual segment.
+ let blockers=null,travelled=0;
+ for(let i=0;i<steps;i++){
+  const startX=a.x,startZ=a.z;
+  for(const [ax,az] of [[sx,0],[0,sz]]){
   if(ax===0&&az===0)continue;
   const x=a.x+ax,z=a.z+az;
   const feet=Number.isFinite(a.feetY)?a.feetY:worldTerrainFootprint(a.x,a.z,r);
   const walking=player?!!a.grounded&&!a.flying:enemy?!a.airborne:true;
-  const blockers=player||enemy?worldActorBlockers(a,r,player,enemy):[];
+  blockers??=player||enemy?worldActorBlockers(a,r,player,enemy):[];
   const pose=worldActorAdvance(a.x,a.z,x,z,r,feet,walking,enemy&&!a.airborne,
    player?PLAYER_SOLID_HEIGHT:enemy?enemyBodyHeight(a):0,blockers);
   if(!pose)continue;
   a.x=pose.x;a.z=pose.z;a.feetY=pose.feet;
   if(player&&walking&&!pose.grounded){a.grounded=false;a.vy=0;}
+  }
+  // Each microstep represents simultaneous X/Z input, not two time steps.
+  if(measure)travelled+=Math.hypot(a.x-startX,a.z-startZ);
  }
+ if(measure)return travelled;
 }
 function queueJump(){if(game?.state==='playing'&&!arsenalOpened)input.jumpQueued=true;}
 function toggleFlight(){
  if(typeof mpMatch!=='undefined'&&mpMatch?.active)return false;
  if(!game||game.state!=='playing'||arsenalOpened)return false;
  const p=game.p;
- if(!p.flightUnlocked){toast('ПОЛЁТ: КОСТЮМ №10–16 ИЛИ УЛУЧШЕНИЕ LVL 10',1.4);return false;}
+ if(!p.flightUnlocked){toast('ПОЛЁТ: ЛЁТНЫЙ КОСТЮМ ИЛИ РАНЕЦ',1.4);return false;}
+ if(p.jetpackType===0||p.jetpackType===1)return false;
+ if(p.finalArenaFlight&&p.finalFlightLocked){toast('ГРАВИПОЛЕ: ВОССТАНОВИ ЭНЕРГИЮ',1);return false;}
+ if(p.jetpackType===2&&jetpackFuelBlocked(p)){toast('РАНЕЦ: НУЖНО ВОССТАНОВИТЬ ЭНЕРГИЮ',1.4);return false;}
  p.flying=!p.flying;
  p.vy=0;if(p.flying){p.grounded=false;input.jumpQueued=false;}
  if(typeof refreshFlightButtons==='function')refreshFlightButtons();
  toast(p.flying?(game.preview&&touchOnly?'ПОЛЁТ ВКЛ · КНОПКИ ↑ / ↓':'ПОЛЁТ ВКЛ · SPACE ↑ · SHIFT ↓'):'ПОЛЁТ ВЫКЛ',1.5);
  return p.flying;
 }
+// Drain the main energy tank; reverse this frame's passive regeneration while
+// an engine works. An upgraded energy core must not create perpetual flight.
+function jetpackFuelBlocked(p){
+ if(p.jetpackType<0)return false;
+ if(p.energy<=.001)p.jetpackLocked=true;
+ if(p.jetpackLocked&&p.energy>=JETPACK_RESTART_FUEL)p.jetpackLocked=false;
+ return !!p.jetpackLocked;
+}
+function jetpackConsume(p,dt){
+ const pack=JETPACK_CATALOG[p.jetpackType];if(!pack||jetpackFuelBlocked(p))return false;
+ const spent=pack.drain*dt+Math.max(0,p.jetpackRegenApplied||0);
+ p.energy=Math.max(0,p.energy-spent);p.jetpackRegenApplied=0;
+ if(p.energy<=.001){p.jetpackLocked=true;p.flying=false;}
+ return true; // The current physics step may finish its already-paid thrust.
+}
+function setJetpackHover(on){
+ const p=game?.p;if(!p||game?.state!=='playing'||p.jetpackType!==1||mpMatch?.active)return false;
+ p.jetpackHover=!!on;if(typeof refreshFlightButtons==='function')refreshFlightButtons();
+ toast(p.jetpackHover?'ПАРЕНИЕ ВКЛ':'ПАРЕНИЕ ВЫКЛ',1.1);return true;
+}
 function updateVertical(p,dt){
  const blockers=worldActorBlockers(p,.23,true,false);
  const floor=worldActorVerticalFloor(p.x,p.z,p.feetY,worldActorGround(p.x,p.z,.23,p.feetY),blockers);
  if(!Number.isFinite(p.feetY)){p.feetY=floor;p.grounded=true;p.vy=0;}
  if(p.flying&&!p.flightUnlocked)p.flying=false;
+ // The finale grants unarmoured, energy-limited arena flight to operators
+ // without purchased flight. This is NOT a jetpack or an armour upgrade.
+ if(p.finalArenaFlight&&p.jetpackType<0){
+  if(p.energy<=.001)p.finalFlightLocked=true;
+  if(p.finalFlightLocked&&p.energy>=18)p.finalFlightLocked=false;
+  if(p.flying){
+   if(p.finalFlightLocked)p.flying=false;
+   else{
+    p.energy=Math.max(0,p.energy-4.8*dt-Math.max(0,p.jetpackRegenApplied||0));
+    p.jetpackRegenApplied=0;
+    if(p.energy<=.001){p.finalFlightLocked=true;p.flying=false;}
+   }
+  }
+ }
+ // A gravity pack uses the existing collision-constrained creative flight,
+ // but falls back to real gravity as soon as the engine exhausts its fuel.
+ if(p.flying&&p.jetpackType===2&&!jetpackConsume(p,dt))p.flying=false;
  if(p.flying){
   const ascend=!!(input.flyUp||input.keys?.Space);
   const descend=!!(input.flyDown||input.keys?.ShiftLeft||input.keys?.ShiftRight||input.keys?.ControlLeft||input.keys?.ControlRight);
   const direction=Number(ascend)-Number(descend);
   const before=p.feetY,maxFeet=Math.max(floor,ceilingHeight()-PLAYER_SOLID_HEIGHT-.2);
-  const flightVerticalSpeed=FLIGHT_SPEED*flightSpeedMultiplier('vertical')*normalizeFlightThrottle(save.settings.flightVertical);
-  let after=clamp(before+direction*flightVerticalSpeed*dt,floor,maxFeet);
+  const flightVerticalSpeed=FLIGHT_SPEED*(p.jetpackType===2?1:flightSpeedMultiplier('vertical')*normalizeFlightThrottle(save.settings.flightVertical));
+  let after=clamp(before+(direction*flightVerticalSpeed+(p.blastLift||0))*dt,floor,maxFeet);
+  p.blastLift=(p.blastLift||0)*Math.exp(-4*dt);
   // Stage88: equipment remains physically solid in Canvas fallback too.
   // worldSolid*Barrier already skips unavailable WebGL mesh solids, but still
   // queries the SAME metal equipment AABBs visible in the Canvas renderer.
@@ -1557,7 +1891,23 @@ function updateVertical(p,dt){
  }
  // Keyboard-held Space queues a new jump on every landing; touch remains a
  // one-shot tap until a later input-mode revision explicitly changes it.
- if(input.jumpHeld&&p.grounded&&game?.state==='playing'&&!arsenalOpened)input.jumpQueued=true;
+ if(input.jumpHeld&&p.grounded&&game?.state==='playing'&&!arsenalOpened&&(p.jetpackType==null||p.jetpackType<0))input.jumpQueued=true;
+ // Industrial-style jetpacks: the pilot does not enter a speed-locked
+ // flight mode. Thrust changes vy gradually, then the ordinary gravity,
+ // solid head/feet barriers and actor contacts apply in the same step.
+ const thrust=(p.jetpackType===0||p.jetpackType===1)&&!!(input.flyUp||input.keys?.Space);
+ const hovering=p.jetpackType===1&&!!p.jetpackHover&&!thrust&&!p.grounded;
+ if((thrust||hovering)&&jetpackConsume(p,dt)){
+  if(thrust){
+   const pack=JETPACK_CATALOG[p.jetpackType];
+   if(p.grounded){p.grounded=false;p.vy=Math.max(0,p.vy);}
+   p.vy=Math.min(pack.maxRise,p.vy+pack.acceleration*dt);
+  }else{
+   // Controlled deceleration: a fast fall cannot instantly become hovering.
+   const target=-.42,change=27*dt;
+   p.vy+=clamp(target-p.vy,-change,change);
+  }
+ }
  if(input.jumpQueued){
   input.jumpQueued=false;
   if(p.grounded){p.grounded=false;p.vy=JUMP_VELOCITY;
@@ -1568,6 +1918,8 @@ function updateVertical(p,dt){
   p.vy-=JUMP_GRAVITY*dt;
   const prevY=p.feetY;
   p.feetY+=p.vy*dt;
+  const landingSpeed=Math.max(0,-p.vy);
+  let staticLanding=false;
   // Stage107: sweep the entire circular helmet and boots against bridge
   // plates and any additional WebGL/equipment AABBs, regardless of renderer.
   if(p.vy>0){
@@ -1579,15 +1931,15 @@ function updateVertical(p,dt){
   if(p.vy<0){
    const landing=worldHighestContact(worldDeckFeetBarrier(p.x,p.z,.23,prevY,p.feetY),
     worldSolidFeetBarrier(p.x,p.z,.23,prevY,p.feetY));
-   if(landing!==null){p.feetY=Math.max(p.feetY,landing+.004);p.vy=0;p.grounded=true;}
+   if(landing!==null){p.feetY=Math.max(p.feetY,landing+.004);p.vy=0;p.grounded=true;staticLanding=true;}
   }
   const limited=worldActorVerticalLimit(p.x,p.z,prevY,p.feetY,PLAYER_SOLID_HEIGHT,blockers);
   if(limited!==p.feetY){p.grounded=p.feetY<prevY;p.feetY=limited;p.vy=0;}
   if(p.feetY<=floor){
-   const impact=Math.max(0,-p.vy);
    p.feetY=floor;p.vy=0;p.grounded=true;
-   if(impact>3.1)burst(p.x,floor+.06,p.z,[.46,.73,.76],4);
+   staticLanding=staticLanding||landingDustStaticFloor(p.x,p.z,floor,.23);
   }
+  if(staticLanding&&p.grounded)emitLandingDust(p,landingSpeed);
  }
  const maximum=Math.max(floor,ceilingHeight()-PLAYER_SOLID_HEIGHT-.2);
  if(p.feetY>maximum){p.feetY=maximum;p.vy=Math.min(0,p.vy);}
@@ -1614,7 +1966,7 @@ function collide(x,z,r=.22){
  }
  return false;
 }
-function moveEntity(a,dx,dz,r=.23){tryMoveEntity(a,dx,dz,r)}
+function moveEntity(a,dx,dz,r=.23,measure=false){return tryMoveEntity(a,dx,dz,r,measure)}
 function lineClear(x,z,X,Z){let dx=X-x,dz=Z-z,n=Math.ceil(hypot(dx,dz)*5);for(let i=1;i<n;i++){let t=i/n;if(isWall(x+dx*t,z+dz*t))return false}return true}
 
 // A central safe hub, linked combat chambers and alternative routes. Every
@@ -2233,7 +2585,956 @@ function bossApproachCells(plan){
  elbow(0,0,end[0],end[1],plan.variant%2===0);
  return [...cells.values()];
 }
+
+// STAGE140 — final arena, authored separately from the 99 procedural stages.
+// 109x109 tiles versus 71x71; the entire 91x91 central court is connected.
+// Sky platforms are REAL worldDeck collision tiles, including Canvas fallback.
+const FINAL_ARENA_SIZE=109,FINAL_ARENA_CEILING=42;
+// Stage144: the scattered floating pads and stacks were replaced by a CITY.
+// All floors, facades, shafts, skybridges and open stair flights are real
+// world solids; the same AABBs are consumed by WebGL, Canvas and physics.
+// No tiny islands are left to overlap the large architectural floor plates.
+const FINAL_SKY_ISLANDS=Object.freeze([]);
+const FINAL_CITY_TOWERS=Object.freeze([
+ {id:'NW',dx:-34,dz:-34,w:20,d:20,levels:6,role:'citadel'},
+ {id:'NE',dx:34,dz:-34,w:20,d:20,levels:6,role:'citadel'},
+ {id:'SW',dx:-34,dz:34,w:20,d:20,levels:6,role:'citadel'},
+ {id:'SE',dx:34,dz:34,w:20,d:20,levels:6,role:'citadel'},
+ {id:'W',dx:-36,dz:0,w:18,d:23,levels:5,role:'shipyard'},
+ {id:'E',dx:36,dz:0,w:18,d:23,levels:5,role:'shipyard'},
+ {id:'NW-DOCK',dx:-16,dz:-34,w:16,d:14,levels:5,role:'hangar'},
+ {id:'NE-DOCK',dx:16,dz:-34,w:16,d:14,levels:5,role:'hangar'},
+ {id:'SW-DOCK',dx:-16,dz:34,w:16,d:14,levels:5,role:'hangar'},
+ {id:'SE-DOCK',dx:16,dz:34,w:16,d:14,levels:5,role:'hangar'}
+]);
+let finalArenaPropsCached=null,finalLowerAlleySitesCached=[],finalThroughLaneSitesCached=[];
+function finalArenaPropBoxes(){
+ if(finalArenaPropsCached)return finalArenaPropsCached;
+ const c=FINAL_ARENA_SIZE/2,parts=[],dedup=new Set();
+ let cityGroup='skyworks';
+ const add=(kind,x0,y0,z0,x1,y1,z1,em=0)=>{
+  // A closed volume must have positive thickness; suppress exact duplicates.
+  if(x1-x0<.025||y1-y0<.025||z1-z0<.025)return;
+  const b=[x0,y0,z0,x1,y1,z1].map(v=>+v.toFixed(3));
+  const key=b.join(',');if(dedup.has(key))return;
+  dedup.add(key);parts.push({kind,box:b,em,group:cityGroup});
+ };
+ const slab=(x0,z0,x1,z1,y,kind='deck')=>add(kind,x0,y-.30,z0,x1,y,z1);
+ const beam=(x0,z0,x1,z1,y,kind='girder')=>add(kind,x0,y,z0,x1,y+.32,z1);
+ // Substantial enterable shells, with six-metre storeys, wide ground doors,
+ // upper shooting apertures and continuous ring-shaped landing floors.
+ // Stage148: a purposeful 6.2x6.2m stairwell surrounds a structural core;
+ // roof hatches replace the old 6x6m through-holes. Every storey has a
+ // continuous real floor with an accessible square-helical stairwell.
+ for(const spec of FINAL_CITY_TOWERS){
+  cityGroup=spec.id;
+  const x=c+spec.dx,z=c+spec.dz,w=spec.w,d=spec.d;
+  const x0=x-w/2,x1=x+w/2,z0=z-d/2,z1=z+d/2;
+  const top=spec.levels*6;
+  // Only four continuous corner cores; no solid full-height fake buildings.
+  for(const sx of [-1,1])for(const sz of [-1,1]){
+   const xx=x+sx*(w/2-.62),zz=z+sz*(d/2-.62);
+   add('pylon',xx-.42,0,zz-.42,xx+.42,top+.65,zz+.42);
+  }
+  for(let level=0;level<spec.levels;level++){
+   const base=level*6,roof=base+6;
+   // Ground has no floor slab (the real map floor is its foundation).
+   if(level>0){
+    // Four non-overlapping rectangles around a REAL shaft; no coplanar faces.
+    slab(x0,z0,x-3.1,z1,base,'deck');
+    slab(x+3.1,z0,x1,z1,base,'deck');
+    slab(x-3.1,z0,x+3.1,z-3.1,base,'deck');
+    slab(x-3.1,z+3.1,x+3.1,z1,base,'deck');
+   }
+   // Four open façades. Every wall has a >=4.8m opening; the base
+   // storey has an actual ground-level doorway on both axial sides.
+   const gap=level===0?3.0:3.5;
+   const wallH=level===0?3.75:3.28;
+   const thick=.38;
+   for(const X of [x0,x1-thick]){
+    add('facade',X,base+.09,z0,X+thick,base+wallH,z-gap);
+    add('facade',X,base+.09,z+gap,X+thick,base+wallH,z1);
+    add('girder',X,base+4.62,z0,X+thick,roof-.33,z1);
+   }
+   for(const Z of [z0,z1-thick]){
+    add('facade',x0+.40,base+.09,Z,x-gap,base+wallH,Z+thick);
+    add('facade',x+gap,base+.09,Z,x1-.40,base+wallH,Z+thick);
+    add('girder',x0+.40,base+4.62,Z,x1-.40,roof-.33,Z+thick);
+   }
+   // Light mechanical columns reinforce the readable outline from distance.
+   for(const sx of [-1,1]){
+    add('pylon',x+sx*(w/2-.8)-.22,base+1.0,z-.22,
+      x+sx*(w/2-.8)+.22,base+4.4,z+.22);
+   }
+  }
+  // Dense service core: no enormous open atrium through the building.
+  // Stairs curl around this true load-bearing column; its skins are never
+  // duplicated as two coplanar visible faces.
+  add('shaftCore',x-1.60,0,z-1.60,x+1.60,top+1.85,z+1.60);
+  // Functional interior rather than empty shells. All furniture is solid:
+  // actual cover from ground robots and shots, also on upper combat floors.
+  for(let level=0;level<spec.levels;level++){
+   const y=level*6,rx=w/2-2.10,rz=d/2-2.05;
+   const phase=(level+(spec.role==='citadel'?0:spec.role==='shipyard'?1:2))%3;
+   for(const side of [-1,1]){
+    const xx=x+side*rx,zz=z+(side>0?rz:-rz);
+    if(phase===0){
+     add('locker',xx-.85,y,zz-.68,xx+.85,y+1.75,zz+.68);
+     add('vent',xx-.56,y+1.79,zz-.41,xx+.56,y+1.95,zz+.41,.06);
+    }else if(phase===1){
+     add('console',xx-.95,y,zz-.64,xx+.95,y+1.26,zz+.64,.05);
+     add('sign',xx-.68,y+1.30,zz-.38,xx+.68,y+1.43,zz+.38,.40);
+    }else{
+     add('cargo',xx-1.60,y,zz-.61,xx+1.60,y+1.08,zz+.61);
+     add('cargo',xx-.72,y+1.12,zz-.49,xx+.72,y+1.75,zz+.49);
+    }
+   }
+   // Knee-high cover on the broad room perimeter, not across entry doors,
+   // fire ports, ground entrances or the 1.35m-wide helical stair corridor.
+   const side=level%2===0?-1:1;
+   add('barricade',x+side*(w/2-2.8)-.93,y,z-1.15,
+     x+side*(w/2-2.8)+.93,y+1.25,z+1.15);
+   // Stage149: smaller lived-in props deepen every floor without blocking
+   // the spiral circulation. Each floor gets a compact work island tucked
+   // into the wider outer ring plus a side cabinet on the opposite wall.
+   const islandX=x+(level%2===0?-(w/2-4.85):(w/2-4.85));
+   const islandZ=z+(level%2===0?1:-1)*(d/2-2.25);
+   add('cargo',islandX-1.05,y,islandZ-.42,islandX+1.05,y+.84,islandZ+.42);
+   add('console',islandX-.72,y+.88,islandZ-.34,islandX+.72,y+1.16,islandZ+.34,.08);
+   const wallZ=z+((level+1)%2===0?-(d/2-2.35):(d/2-2.35));
+   add('locker',x-1.35,y,wallZ-.46,x+1.35,y+1.62,wallZ+.46);
+   // Stage150: a real hab/work room beside the main 6m-high passage.
+   // Two solid bulkhead wings form a 3.8m-WIDE physical entry, not a fake
+   // painted-on door. The opposite side of the building stays an open hall.
+   // The bulkhead stays beyond the outer spiral turn (+/-3.10m); all older
+   // landings and routes remain in the broad inner corridor.
+   const roomSign=level%2===0?-1:1;
+   const roomZ=z+roomSign*(d/2-3.18),wallThickness=.27;
+   const roomA=Math.min(roomZ,roomZ+roomSign*wallThickness);
+   const roomB=Math.max(roomZ,roomZ+roomSign*wallThickness);
+   // Full-height bulkheads leave a 25 cm structural clearance below the
+   // next storey's plate; 3.13 m door height remains comfortably walkable.
+   add('bulkhead',x0+.90,y+.08,roomA,x-1.90,y+5.45,roomB);
+   add('bulkhead',x+1.90,y+.08,roomA,x1-.90,y+5.45,roomB);
+   // Overhead lintel is deliberately above body height; its bottom never
+   // blocks a 1.95m robot walking through the room doorway.
+   add('bulkhead',x-1.90,y+3.13,roomA,x+1.90,y+5.45,roomB);
+   // Emissive bay numbers and a recessed ventilator differentiate the rooms.
+   // Both sit on the HALL side of a real wall, not coplanar with it.
+   const hallwayFace=roomZ-roomSign*.17;
+   add('sign',x-1.00,y+3.43,hallwayFace-.055,
+     x+1.00,y+3.65,hallwayFace+.055,.48);
+   add('vent',x+2.25,y+2.95,hallwayFace-.055,
+     x+3.75,y+3.38,hallwayFace+.055,.07);
+   // Equipment is tucked inside the enclosed room, OFF the doorway axis;
+   // location and function vary from floor to floor / building to building.
+   if((level+spec.levels)%2===0){
+    const cabinetX=x+(level%3===0?-3.45:3.45);
+    const cabinetZ=z+roomSign*(d/2-1.50);
+    add(spec.role==='shipyard'?'console':spec.role==='hangar'?'cargo':'locker',
+      cabinetX-.72,y,cabinetZ-.56,cabinetX+.72,y+1.18,cabinetZ+.56,.09);
+   }
+   // Slim lit service panels tell players floor and building orientation.
+   add('sign',x+side*(w/2-.84)-.11,y+2.4,z-1.0,
+     x+side*(w/2-.84)+.11,y+2.68,z+1.0,.40);
+  }
+  // Nearly closed roof. A small L-shaped stair hatch is all that remains
+  // open at the NW corner, ensuring the final flight has real head clearance.
+  // Most of each roof is continuous, real walkable steel; only a narrow L hatch remains.
+  slab(x0,z0,x-3.1,z1,top,'deck');
+  slab(x+3.1,z0,x1,z1,top,'deck');
+  slab(x-3.1,z0,x+3.1,z-3.1,top,'deck');
+  slab(x-3.1,z+3.1,x+3.1,z1,top,'deck');
+  slab(x-1.75,z-1.75,x+3.1,z+3.1,top,'deck');
+  // Short roof parapets with deliberate 4m firing gaps.
+  for(const X of [x0,x1-.28])for(const k of [-1,1]){
+   const za=k<0?z0:z+3.2,zb=k<0?z-3.2:z1;
+   add('edge',X,top+.04,za,X+.28,top+1.0,zb,.13);
+  }
+  for(const Z of [z0,z1-.28])for(const k of [-1,1]){
+   const xa=k<0?x0:x+3.2,xb=k<0?x-3.2:x1;
+   add('edge',xa+.30,top+.04,Z,xb-.30,top+1.0,Z+.28,.13);
+  }
+  // Corner crane booms; their ends stay below the real 42m ceiling.
+  if(spec.role==='citadel'){
+   for(const sx of [-1,1]){
+    add('reactor',x+sx*6-.85,top+.35,z-1.05,
+      x+sx*6+.85,Math.min(40.2,top+2.65),z+1.05,.33);
+   }
+  }
+ }
+ // STAGE152: TWO ENTERABLE SHIP TRANSIT TERMINALS.
+ // They are 12x14m two-storey public buildings in the formerly empty gaps
+ // between northern/southern hangars. All walls, walkways and stair treads are
+ // actual physical solids, not visual-only props. At 8m tall the terminals
+ // remain entirely below the real 12m overpassing skywalks (3.7m headroom).
+ // Boss' lowest flight is >=16.6m, keeping this new architecture out of his
+ // physical flight lane. Both landmarks have physical routes to their roofs.
+ for(const sign of [-1,1]){
+  const id=sign<0?'N-TRANSIT':'S-TRANSIT';
+  cityGroup='transit-'+id;
+  const x=c,z=c+sign*34,x0=x-6,x1=x+6,z0=z-7,z1=z+7;
+  // Architectural corner posts and continuous lower+upper side walls.
+  for(const sx of [-1,1])for(const sz of [-1,1]){
+   const xx=x+sx*5.73,zz=z+sz*6.73;
+   add('pylon',xx-.27,0,zz-.27,xx+.27,8.70,zz+.27);
+  }
+  for(const y of [0,4]){
+   // At ground level two full-width doors lead to a concourse, at 4m
+   // repeated open gunports give safe views over the lower streets.
+   for(const Z of [z0,z1-.34]){
+    add('facade',x0+.33,y+.08,Z,x-2.10,y+3.05,Z+.34);
+    add('facade',x+2.10,y+.08,Z,x1-.33,y+3.05,Z+.34);
+    add('girder',x0+.33,y+3.20,Z,x1-.33,y+3.65,Z+.34);
+   }
+   for(const X of [x0,x1-.34]){
+    add('facade',X,y+.08,z0+.34,X+.34,y+2.05,z-2.25);
+    add('facade',X,y+.08,z+2.25,X+.34,y+2.05,z1-.34);
+    add('girder',X,y+3.0,z0+.34,X+.34,y+3.65,z1-.34);
+   }
+  }
+  // Lower interior gallery at +4m: cut only a 1.7x9.9m slit for its
+  // first stair run, no old 6x6m shaft. 3cm height thickness clearance
+  // permits the next run to pass without a low solid slab over the head.
+  slab(x0,z0,x+2.52,z1,4,'deck');
+  slab(x+4.28,z0,x1,z1,4,'deck');
+  slab(x+2.52,z0,x+4.28,z-4.95,4,'deck');
+  slab(x+2.52,z+4.95,x+4.28,z1,4,'deck');
+  // Rooftop at +8m leaves its own narrow stair slit on the opposite side.
+  slab(x0,z0,x-4.28,z1,8,'deck');
+  slab(x-2.52,z0,x1,z1,8,'deck');
+  slab(x-4.28,z0,x-2.52,z-4.95,8,'deck');
+  slab(x-4.28,z+4.95,x-2.52,z1,8,'deck');
+  const run=9.8,n=20,rise=4/n,step=run/n;
+  // Concourse -> mezzanine, physical 20cm steps with 49cm tread depth.
+  // The lower treads are thin separate steel elements, not huge solids
+  // intruding into the player's headroom at the top.
+  for(let k=0;k<n;k++){
+   const Z=z-4.9+k*step;
+   add('stair',x+2.60,(k+1)*rise-.18,Z,
+     x+4.20,(k+1)*rise,Z+step);
+  }
+  // Mezzanine -> roof, descending Z coordinate, same 20cm true step.
+  for(let k=0;k<n;k++){
+   const Z=z+4.9-(k+1)*step;
+   add('stair',x-4.20,4+(k+1)*rise-.18,Z,
+     x-2.60,4+(k+1)*rise,Z+step);
+  }
+  // Deliberately leave the final stair landing flush with the surrounding
+  // real floor and roof; no overlapping second surface on the same plane.
+  for(const X of [x0,x1-.30]){
+   add('edge',X,8.08,z0+.35,X+.30,9.08,z-1.9,.08);
+   add('edge',X,8.08,z+1.9,X+.30,9.08,z1-.35,.08);
+  }
+  for(const Z of [z0,z1-.30]){
+   add('edge',x0+.4,8.08,Z,x-1.9,9.08,Z+.30,.08);
+   add('edge',x+1.9,8.08,Z,x1-.4,9.08,Z+.30,.08);
+  }
+  // Station's concourse and mezzanine have physically solid utility units
+  // off the circulation axes; their luminous front panels give each stop
+  // an instantly recognizable silhouette.
+  for(const y of [0,4]){
+   // Keep the full 4.2m-wide central entrance axis OPEN. Ticket desks
+   // and luggage lockers occupy real side alcoves rather than sealing a door.
+   add('console',x-5.28,y,z-5.75,x-4.35,y+1.10,z-4.98,.07);
+   add('locker',x+4.42,y,z+5.20,x+5.35,y+1.72,z+6.15);
+   add('cargo',x+4.65,y,z-2.0,x+5.45,y+1.05,z+1.3);
+   add('sign',x-1.40,y+3.15,z0+.60,x+1.40,y+3.38,z0+.72,.55);
+  }
+  // A broad landing pad just beyond each outer door creates a useful
+  // approach/retreat position, with clear entrance rather than a fake wall.
+  add('cargo',x-4.60,0,z+sign*9.10-.40,x-2.70,1.10,z+sign*9.10+.40);
+  add('cargo',x+2.70,0,z+sign*9.10-.40,x+4.60,1.10,z+sign*9.10+.40);
+ }
+ // Two giant hullside loading gantries visually anchor the ship-city.
+ // Both lie safely outside the Leviathan's ~29m-radius flight corridor.
+ // Their 22m-wide cargo portals preserve an unobstructed public lane
+ // beneath them and frame the entrance/extraction terminal silhouettes.
+ for(const sign of [-1,1]){
+  cityGroup=sign<0?'crane-north':'crane-south';
+  const x=c,z=c+sign*43;
+  for(const sx of [-1,1]){
+   const X=x+sx*11;
+   add('pylon',X-.58,0,z-.65,X+.58,35.8,z+.65);
+   add('cargo',X-.95,0,z-1.20,X+.95,5.15,z+1.20);
+   add('girder',X-.85,12.0,z-1.05,X+.85,13.1,z+1.05);
+   add('girder',X-.85,25.2,z-1.05,X+.85,26.3,z+1.05);
+   add('sign',X-.52,28.2,z-1.13,X+.52,30.2,z-.96,.35);
+  }
+  add('girder',x-13,35.75,z-.85,x+13,37.30,z+.85);
+  add('girder',x-12.2,37.35,z-.48,x+12.2,38.05,z+.48);
+  // Industrial slung containers create a recognisable silhouette from
+  // the ground, but do not enclose the portal at the actual floor level.
+  for(const dx of [-5.8,5.8]){
+   add('pylon',x+dx-.20,30.3,z-.24,x+dx+.20,35.75,z+.24);
+   add('cargo',x+dx-2.35,27.8,z-.95,x+dx+2.35,30.3,z+.95);
+   add('reactor',x+dx-.70,30.32,z-1.00,x+dx+.70,31.15,z+1.00,.30);
+  }
+ }
+ // STAGE153: two real public stair links from the 8m station roofs
+ // to the existing 12m cross-city sky gallery. Both use a switchback route:
+ // the narrow outward roof walk stays clear of the ascending stair, and the
+ // shared end landing permits a 180-degree turn. The last tread meets the
+ // gallery edge, not its underside. Each rise is 20cm, below robot step cap.
+ for(const sign of [-1,1]){
+  cityGroup=sign<0?'transit-link-north':'transit-link-south';
+  const z=c+sign*34,walk0=z+sign*7,outer=z+sign*10.4;
+  // Existing roof has a deliberate centre gap in its parapet; this path
+  // exits through that opening, not through any solid wall or railing.
+  add('skyway',c+.30,7.70,Math.min(walk0,outer),c+1.72,8.0,Math.max(walk0,outer));
+  // Outside edge is still within the real 91x91 walkable map boundary.
+  const turnaround=z+sign*11.05;
+  add('landing',c-1.75,7.70,Math.min(outer,turnaround),
+    c+1.75,8.0,Math.max(outer,turnaround));
+  const risers=20,run=10.4-1.55,step=run/risers;
+  for(let i=0;i<risers;i++){
+   const a=z+sign*(10.4-i*step),b=z+sign*(10.4-(i+1)*step);
+   add('stair',c-1.75,8+(i+1)*.20-.19,Math.min(a,b),
+     c-.25,8+(i+1)*.20,Math.max(a,b),.07);
+  }
+  // A distinctive overhead wayfinding marker, supported by the existing
+  // gallery and high enough not to touch the player's head.
+  add('sign',c-1.45,14.10,z+sign*.75,c+1.45,14.39,z+sign*.94,.54);
+ }
+ // STAGE153: a pair of open-air commercial/engineering exchanges fills
+ // two verified free pockets between the major tower districts. Real doors,
+ // roof terraces, narrow stair cores and hard cover — never solid fake boxes.
+ const FINAL_EXCHANGES=Object.freeze([
+  {id:'WEST-EXCHANGE',dx:-17,dz:9},
+  {id:'EAST-EXCHANGE',dx:17,dz:-7}
+ ]);
+ for(const station of FINAL_EXCHANGES){
+  cityGroup='exchange-'+station.id;
+  const x=c+station.dx,z=c+station.dz,x0=x-4,x1=x+4,z0=z-4,z1=z+4;
+  // The roof is split into four non-overlapping plates around a real slit.
+  // The slit removes the overhead volume throughout the steep stair flight.
+  slab(x0,z0,x+1.65,z1,5,'deck');
+  slab(x+3.15,z0,x1,z1,5,'deck');
+  slab(x+1.65,z0,x+3.15,z-3.50,5,'deck');
+  slab(x+1.65,z+3.50,x+3.15,z1,5,'deck');
+  for(const sx of [-1,1])for(const sz of [-1,1]){
+   const X=x+sx*3.64,Z=z+sz*3.64;
+   add('pylon',X-.24,0,Z-.24,X+.24,8.10,Z+.24);
+  }
+  // Ground-level open archways facing both streets.
+  for(const Z of [z0,z1-.28]){
+   add('facade',x0+.30,.08,Z,x-1.70,3.70,Z+.28);
+   // North entry also opens directly into the ascending stair lane.
+   // A narrow right-side wing here would block the first tread and trap
+   // the 46cm-diameter player body before they can climb.
+   if(Z>z) add('facade',x+1.70,.08,Z,x1-.30,3.70,Z+.28);
+   add('girder',x0+.30,3.72,Z,x1-.30,4.46,Z+.28);
+  }
+  // Half-height engineering shutters and roofside posts give silhouette
+  // without enclosing the street-level access or blocking line of sight.
+  for(const X of [x0,x1-.28])for(const side of [-1,1]){
+   const A=side<0?z0+.35:z+1.25,B=side<0?z-1.25:z1-.35;
+   add('facade',X,.08,A,X+.28,2.6,B);
+  }
+  // Twenty-five real risers, total 5m, each 20cm rise and 28cm run.
+  // Underlying ground remains free, and the final tread meets roof plate.
+  for(let i=0;i<25;i++){
+   const a=z-3.50+i*.28,b=a+.28;
+   add('stair',x+1.75,(i+1)*.20-.18,a,
+     x+3.05,(i+1)*.20,b,.055);
+  }
+  // Low armored cashier counters and machinery alcoves below.
+  add('console',x-3.15,0,z-1.0,x-2.05,1.22,z+1.0,.13);
+  add('cargo',x-2.90,0,z+2.08,x-1.70,1.45,z+2.88);
+  add('locker',x-2.75,0,z-3.12,x-1.95,1.85,z-2.22);
+  // Roof turrets are waist-high cover, not an enclosed ceiling.
+  add('barricade',x-3.45,5.03,z-2.85,x-.75,6.10,z-2.49);
+  add('barricade',x-3.45,5.03,z+2.49,x-.75,6.10,z+2.85);
+  add('canopy',x-3.38,7.65,z-1.45,x-.45,8.0,z+1.45,.09);
+  add('sign',x-2.2,3.16,z0-.18,x+1.0,3.42,z0-.05,.50);
+ }
+ // STAGE154: two authored service districts expand the city without
+ // obstructing the previous 14 buildings or the 16.6m+ Leviathan flight.
+ // Repair depot: two 3m storeys and a walkable link to the WEST shipyard at 6m.
+ // Signal station: two 4m storeys and an 8m rooftop gun position.
+ const FINAL_ANNEXES=Object.freeze([
+  {id:'WEST-REPAIR',dx:-16,dz:-4,w:7,d:10,storey:3,levels:2,steps:15},
+  {id:'EAST-CONTROL',dx:24,dz:-5,w:6,d:8,storey:4,levels:2,steps:20}
+ ]);
+ for(const station of FINAL_ANNEXES){
+  cityGroup='annex-'+station.id;
+  const x=c+station.dx,z=c+station.dz,w=station.w,d=station.d;
+  const x0=x-w/2,x1=x+w/2,z0=z-d/2,z1=z+d/2;
+  const storey=station.storey,top=storey*station.levels;
+  const slit=.78,outer=w/2-.35,inner=outer-1.52;
+  const long=d/2-1.15,n=station.steps,rise=storey/n,step=long*2/n;
+  // Four full-height load-bearing corner frames.
+  for(const sx of [-1,1])for(const sz of [-1,1]){
+   const px=x+sx*(w/2-.32),pz=z+sz*(d/2-.32);
+   add('pylon',px-.24,0,pz-.24,px+.24,top+.55,pz+.24);
+  }
+  for(let lev=0;lev<2;lev++){
+   const y=lev*storey;
+   // North/south double-sided doors with large horizontal headers.
+   for(const Z of [z0,z1-.30]){
+    add('facade',x0+.35,y+.05,Z,x-1.75,y+storey-.93,Z+.30);
+    add('facade',x+1.75,y+.05,Z,x1-.35,y+storey-.93,Z+.30);
+    add('girder',x0+.35,y+storey-.57,Z,x1-.35,y+storey-.26,Z+.30);
+   }
+   // Broad wall windows on both street façades.
+   for(const X of [x0,x1-.30]){
+    add('facade',X,y+.08,z0+.35,X+.30,y+1.15,z-1.55);
+    add('facade',X,y+.08,z+1.55,X+.30,y+1.15,z1-.35);
+    add('girder',X,y+storey-.66,z0+.35,X+.30,y+storey-.28,z1-.35);
+   }
+   // One side is an equipment workshop and the other is a small control bay;
+   // never put furniture across the two pedestrian stair lanes.
+   add('console',x-.68,y,z-1.30,x+.68,y+1.04,z-.66,.09);
+   add('locker',x-.62,y,z+1.34,x+.62,y+1.48,z+2.05);
+   add('sign',x-1.25,y+storey-.95,z0-.13,x+1.25,y+storey-.70,z0-.01,.42);
+  }
+  // The +storey mezzanine has a slit above the first stair on the east;
+  // the top floor has a different slit above the west stair. No duplicate
+  // coplanar upper faces and no solid ceiling over the advancing head.
+  slab(x0,z0,x+inner,z1,storey,'deck');
+  slab(x+outer,z0,x1,z1,storey,'deck');
+  slab(x+inner,z0,x+outer,z-long,storey,'deck');
+  slab(x+inner,z+long,x+outer,z1,storey,'deck');
+  slab(x0,z0,x-outer,z1,top,'deck');
+  slab(x-inner,z0,x1,z1,top,'deck');
+  slab(x-outer,z0,x-inner,z-long,top,'deck');
+  slab(x-outer,z+long,x-inner,z1,top,'deck');
+  // Physically real low-riser switchback flights (20cm). Ascending lower
+  // stair travels north to south, upper stair travels south to north.
+  for(let i=0;i<n;i++){
+   const a=z-long+i*step,b=a+step,yy=(i+1)*rise;
+   add('stair',x+inner,yy-.18,a,x+outer,yy,b,.06);
+   const ra=z+long-(i+1)*step,rb=ra+step,uy=storey+(i+1)*rise;
+   add('stair',x-outer,uy-.18,ra,x-inner,uy,rb,.06);
+  }
+  // No fake stairs or occluded cut-throughs. Roof stays open for a broad
+  // firing terrace, with its small real stair slit preserved.
+  for(const X of [x0,x1-.24]){
+   add('edge',X,top+.07,z0+.35,X+.24,top+.88,z-1.1,.11);
+   // West roof railing has a true doorway for the shipyard sky bridge.
+   // A continuous railing here previously trapped the player on the roof.
+   const northEnd=station.id==='WEST-REPAIR'&&X===x0?z+2.7:z1-.35;
+   add('edge',X,top+.07,z+1.1,X+.24,top+.88,northEnd,.11);
+  }
+  if(station.id==='WEST-REPAIR'){
+   // Metal connection from the 6m roof of the annex to the REAL first
+   // floor of the west shipyard. It meets both decks at their edges rather
+   // than overlaying their upper surfaces (old mobile z-fighting defect).
+   cityGroup='repair-sky-link';
+   const B=c-27,A=x0,zz=z+long+.12;
+   add('skyway',B,top-.30,zz-.52,A,top,zz+.52,.06);
+   add('edge',B,top+.06,zz-.68,A,top+.86,zz-.54,.09);
+   add('edge',B,top+.06,zz+.54,A,top+.86,zz+.68,.09);
+   cityGroup='annex-'+station.id;
+   // Ground-side machine room with proper shoulder-height cover.
+   add('cargo',x-1.35,0,z+.2,x-.30,1.35,z+1.23);
+  }else{
+   // Higher command post, distinct silhouette and a shaded gun balcony.
+   add('canopy',x-.95,top+3.3,z+1.65,x+.95,top+3.54,z+2.35,.16);
+   add('barricade',x-.90,top+.04,z+2.66,x+.90,top+1.15,z+2.90,.08);
+   add('sign',x-.96,top+1.80,z1-.10,x+.96,top+2.22,z1+.02,.48);
+  }
+ }
+ cityGroup='skyworks';
+ // Four sky streets between the huge buildings, with player-width decks.
+ // These bridges are end-to-end with tower floors, not overlapping them.
+ for(const side of [-1,1]){
+  const zz=c+side*34;
+  // North/south monumental cross-city boulevards, elevation 24m.
+  slab(c-8,zz-1.85,c+8,zz+1.85,24,'skyway');
+  for(const [a,b] of [[c-8,c-6],[c+6,c+8]]){
+   beam(a,zz-2.03,b,zz-1.85,24.22,'edge');
+   beam(a,zz+1.85,b,zz+2.03,24.22,'edge');
+  }
+  const xx=c+side*34;
+  // Western/eastern sky streets linking two corner towers at 18m.
+  slab(xx-1.85,c-24,xx+1.85,c-11.5,18,'skyway');
+  slab(xx-1.85,c+11.5,xx+1.85,c+24,18,'skyway');
+  for(const [a,b] of [[c-24,c-11.5],[c+11.5,c+24]]){
+   beam(xx-2.03,a,xx-1.85,b,18.22,'edge');
+   beam(xx+1.85,a,xx+2.03,b,18.22,'edge');
+  }
+ }
+ // Elevated transverse observation galleries link the north/south docks.
+ // They have open tops and leave all space around the boss' 17.5–19m orbit.
+ for(const side of [-1,1]){
+  const zz=c+side*34;
+  // Separate 12m gallery level across the central gap, below 24m road.
+  slab(c-8,zz-1.55,c+8,zz+1.55,12,'skyway');
+ }
+ // STAGE155: BRIDGE FINISHING / NAVIGATION LANGUAGE. These elements
+ // are structural, lit details on the OUTER edges of existing walkable decks.
+ // They don't overlay floor surfaces (mobile z-fighting), close doorways,
+ // fill stairs or intrude into the Leviathan's protected air corridor.
+ const bridgeRailX=(id,z,x0,x1,y,half,side)=>{
+  cityGroup='bridge-finish-'+id;
+  const outside=z+side*(half+.20),lo=outside-.12,hi=outside+.12;
+  // The 12m gallery has a CENTRAL public entry from each terminal:
+  // leave a 4.4m gap in the outer rail, otherwise the walking route
+  // from the terminal roof would be trapped behind a pretty fence.
+  const outerTerminal=id.includes('-12-')&&
+    ((id.startsWith('north')&&side<0)||(id.startsWith('south')&&side>0));
+  if(outerTerminal){
+   const center=(x0+x1)/2;
+   add('edge',x0+.72,y+.12,lo,center-2.2,y+1.02,hi,.09);
+   add('edge',center+2.2,y+.12,lo,x1-.72,y+1.02,hi,.09);
+  }else add('edge',x0+.72,y+.12,lo,x1-.72,y+1.02,hi,.09);
+  // Two deliberately spaced structural uprights. Solid, no fake decor.
+  for(const xx of [x0+1.4,x1-1.4]){
+   add('pylon',xx-.11,y+.13,lo-.03,xx+.11,y+1.60,hi+.03);
+   add('sign',xx-.26,y+1.61,lo-.035,xx+.26,y+1.78,hi+.035,.58);
+  }
+  // Slender under-deck strengthening beam, below the existing platform;
+  // its upper face is NOT in the plane of the walkway.
+  add('girder',x0+1.15,y-.75,lo,x1-1.15,y-.36,hi,.06);
+ };
+ const bridgeRailZ=(id,x,z0,z1,y,half,side)=>{
+  cityGroup='bridge-finish-'+id;
+  const outside=x+side*(half+.20),lo=outside-.12,hi=outside+.12;
+  add('edge',lo,y+.12,z0+.70,hi,y+1.02,z1-.70,.09);
+  for(const zz of [z0+1.4,z1-1.4]){
+   add('pylon',lo-.03,y+.13,zz-.11,hi+.03,y+1.60,zz+.11);
+   add('sign',lo-.035,y+1.61,zz-.26,hi+.035,y+1.78,zz+.26,.58);
+  }
+  add('girder',lo,y-.75,z0+1.15,hi,y-.36,z1-1.15,.06);
+ };
+ for(const sign of [-1,1]){
+  const z=c+sign*34;
+  // Public 12m interchange: two guarded sides, kept safely BELOW boss feet.
+  for(const side of [-1,1])bridgeRailX((sign<0?'north':'south')+'-12-'+side,
+   z,c-8,c+8,12,1.55,side);
+  // Upper 24m boulevard: only the HULLSIDE rail, outside the boss' wing
+  // envelope. Inner edge stays open for aerial evasions, just as before.
+  bridgeRailX((sign<0?'north':'south')+'-24',z,c-5.75,c+5.75,24,1.85,sign);
+  // Repeated low mass below the 12m skyway reads as a suspension frame,
+  // without adding a ceiling or impairing the roof-to-gallery stairs.
+  cityGroup='bridge-finish-'+(sign<0?'north':'south')+'-under';
+  for(const xx of [c-4.2,c+4.2]){
+   add('girder',xx-.28,11.18,z-1.28,xx+.28,11.57,z+1.28,.045);
+  }
+  // Side-city 18m links: external guard only; don't close the inner-facing
+  // anti-Leviathan sightlines or bring solids into the flight envelope.
+  const x=c+sign*34;
+  for(const [z0,z1] of [[c-24,c-11.5],[c+11.5,c+24]])
+   bridgeRailZ((sign<0?'west':'east')+'-'+(z0<c?'north':'south'),
+    x,z0,z1,18,1.85,sign);
+ }
+ // Service interchanges share this visual language, but keep the
+ // entire human/robot walking width free. All details sit OUTSIDE the lanes.
+ cityGroup='bridge-finish-repair-transfer';
+ const repairZ=c-4+3.85+.12;
+ add('girder',c-25.0,5.13,repairZ+.70,c-21.0,5.48,repairZ+.83,.08);
+ add('pylon',c-23.0,6.02,repairZ+.78,c-22.78,7.40,repairZ+.98,.10);
+ add('sign',c-23.22,7.42,repairZ+.76,c-22.56,7.67,repairZ+1.0,.56);
+ for(const sign of [-1,1]){
+  cityGroup='bridge-finish-'+(sign<0?'north':'south')+'-transfer';
+  const zz=c+sign*34;
+  // Visible exit marker off the east side of the 8m roof turn-back;
+  // player takes x=c+1 / c-1, so the marker x=c+2.8 never fences it.
+  add('pylon',c+2.66,8.08,zz+sign*8.0,c+2.88,10.02,zz+sign*8.22,.12);
+  add('sign',c+2.50,10.05,zz+sign*7.98,c+3.04,10.32,zz+sign*8.24,.60);
+ }
+ // Resume the original grouping for the historical overhead ship trusses.
+ // Static culling groups must not accidentally be renamed by bridge trim.
+ cityGroup='skyworks';
+ // Huge suspension trusses above the skyline, but never through the boss.
+ for(const side of [-1,1]){
+  const z=c+side*35;
+  add('girder',c-23,39.65,z-.35,c+23,40.0,z+.35);
+  for(const xx of [c-23,c+23]){
+   add('pylon',xx-.32,36.5,z-.35,xx+.32,39.65,z+.35);
+  }
+ }
+ // A few substantial detached ground reactor bunkers, always outside the
+ // player's 10m-wide central starting and exit lanes.
+ for(const ox of [-26,26])for(const oz of [-13,13]){
+  const x=c+ox,z=c+oz;
+  // Stage155: the north end of the eastern reactor bunker used to leave
+  // only 60cm before EAST-CONTROL's front door, too tight for a 46cm robot.
+  // Recess this one bunker face by 60cm to create a real public approach.
+  add('cargo',x-3.2,0,z-3.4,x+3.2,3.4,z+(ox===26&&oz===-13?2.8:3.4));
+  add('pylon',x-3.5,3.4,z-3.7,x+3.5,4.12,z+3.7);
+  add('reactor',x-1.15,4.14,z-1.15,x+1.15,6.2,z+1.15,.28);
+ }
+ // STAGE146: coherent inhabited districts. Unlike the Stage145 experimental
+ // build, these additions are deliberately separated from entrances, the
+ // spiral cores, the boss' flight volume and existing floor plates.
+ // New objects use the same collidable/visible AABBs in both renderers.
+ cityGroup='ship-city-services';
+ const safePart=(kind,x0,y0,z0,x1,y1,z1,em=0)=>{
+  if(x1-x0<.035||y1-y0<.035||z1-z0<.035)return false;
+  // Never place a new coplanar upper face over any authored architecture.
+  // This is the exact Stage144 mobile z-fighting acceptance invariant.
+  for(const p of parts){const b=p.box;
+   if(Math.abs(b[4]-y1)<.0009&&
+    Math.min(x1,b[3])-Math.max(x0,b[0])>.003&&
+    Math.min(z1,b[5])-Math.max(z0,b[2])>.003)return false;
+  }
+  add(kind,x0,y0,z0,x1,y1,z1,em);
+  return true;
+ };
+ const stairRoutes=[];
+ // 10 fully physical 6 m entrance stair flights. Real 23 cm increments are
+ // beneath the player's .245 m step limit, not impossible 1 m risers.
+ // A flight touches an open facade and its first-floor ring at exactly y=6.
+ // Keeping each tread in its own horizontal interval avoids overlapping tops.
+ for(const spec of FINAL_CITY_TOWERS){
+  cityGroup='stairs-'+spec.id;
+  const x=c+spec.dx,z=c+spec.dz,st=26,run=13,rise=6/st;
+  // Citadel approaches are constrained by adjacent shipyards and docks.
+  // A radial ramp would pass THROUGH those buildings. Lay its approach
+  // parallel to the south/north entrance, then make a 90-degree landing.
+  if(spec.role==='citadel'){
+   const approachZ=z+(spec.dz<0?spec.d/2+3.75:-spec.d/2-3.75);
+   const arrivalX=x+(spec.dx<0?2.35:-2.35);
+   const farX=arrivalX+(spec.dx<0?-run:run),dir=spec.dx<0?1:-1;
+   for(let k=0;k<st;k++){
+    const a=farX+dir*k*run/st,b=farX+dir*(k+1)*run/st;
+    safePart('stair',Math.min(a,b),0,approachZ-.72,Math.max(a,b),
+     (k+1)*rise,approachZ+.72,.055);
+   }
+   // Landing joins the existing y=6 building floor with exactly shared edge,
+   // NEVER a second floor drawn on top of the first one.
+   const wallZ=z+(spec.dz<0?spec.d/2:-spec.d/2);
+   const landingZ0=Math.min(wallZ,approachZ+.72),landingZ1=Math.max(wallZ,approachZ-.72);
+   safePart('skyway',arrivalX-.72,5.7,landingZ0,arrivalX+.72,6,landingZ1,.08);
+   stairRoutes.push({id:spec.id,axis:'x',door:arrivalX,far:farX,mid:approachZ,step:rise,steps:st});
+  }else{
+   const axis=spec.role==='shipyard'?'x':'z';
+   const door=axis==='x'?x+(spec.dx<0?spec.w/2:-spec.w/2):
+    z+(spec.dz<0?spec.d/2:-spec.d/2);
+   const outward=axis==='x'?(spec.dx<0?1:-1):(spec.dz<0?1:-1);
+   const far=door+outward*run;
+   const stairCenter=(axis==='x'?z:x)+(axis==='x'?2.35:(spec.dx<0?2.35:-2.35));
+   for(let k=0;k<st;k++){
+    const a=far-outward*(k+1)*run/st,b=far-outward*k*run/st;
+    const y=(k+1)*rise;
+    if(axis==='x')safePart('stair',Math.min(a,b),0,stairCenter-.72,Math.max(a,b),y,stairCenter+.72,.055);
+    else safePart('stair',stairCenter-.72,0,Math.min(a,b),stairCenter+.72,y,Math.max(a,b),.055);
+   }
+   stairRoutes.push({id:spec.id,axis,center:stairCenter,door,far,step:rise,steps:st});
+  }
+  // Low, glowing wayfinding over the OPEN street-level doors. Above the
+  // player's 1.95 m head and below the 6 m deck.
+  const sideZ=z+(spec.dz<0?spec.d/2:-spec.d/2);
+  safePart('sign',x-1.7,4.10,sideZ-.17,x+1.7,4.34,sideZ+.17,.7);
+  // Alternating industrial interior stations on 3 landable tiers. Their
+  // footprints stay in the four real walking rings, not the lift void.
+  for(let level=1;level<Math.min(4,spec.levels);level++){
+   const y=level*6;
+   const cornerX=x-spec.w/2+1.9,cornerZ=z-spec.d/2+1.9;
+   safePart('console',cornerX,y,cornerZ,cornerX+1.45,y+1.22,cornerZ+1.85,.26);
+   safePart('sign',cornerX+.15,y+1.24,cornerZ+.20,cornerX+1.30,y+1.40,cornerZ+1.60,.83);
+  }
+ }
+ cityGroup='ship-city-boulevards';
+ // Roofed cross-dock galleries: real 3.5m headroom, no added floor laid
+ // over the existing 12/24m skyways. Landing floors already belong to Stage144.
+ for(const sign of [-1,1]){
+  const zz=c+sign*34;
+  for(const xx of [c-6,c+6]){
+   safePart('pylon',xx-.16,24.05,zz-1.52,xx+.16,27.35,zz-1.23);
+   safePart('pylon',xx-.16,24.05,zz+1.23,xx+.16,27.35,zz+1.52);
+  }
+  // Two separated roof trusses do not create overlapping planar strips.
+  safePart('canopy',c-7,27.35,zz-1.33,c,27.66,zz+1.33,.18);
+  safePart('canopy',c,27.35,zz-1.33,c+7,27.66,zz+1.33,.18);
+  // A landmark beacon at the side of each sky street, visibly different
+  // from the ordinary black platform props.
+  safePart('reactor',c-1.0,27.69,zz-.52,c+1.0,28.36,zz+.52,.52);
+ }
+ cityGroup='ship-city-ground';
+ // Four compact service districts outside the 6m central emergency lane.
+ // Their roof heights deliberately differ, keeping coplanar faces apart.
+ for(const sx of [-1,1])for(const sz of [-1,1]){
+  const x=c+sx*6.1,z=c+sz*17.5,w=3.6,d=4.2;
+  safePart('cargo',x-w/2,0,z-d/2,x+w/2,3.43,z+d/2);
+  safePart('reactor',x-.52,3.45,z-.52,x+.52,4.22,z+.52,.45);
+  safePart('pylon',x+sx*2.25,0,z-1.22,x+sx*2.53,4.8,z-1.0);
+ }
+ // Loading yards near the central spine: short, navigable cargo piles,
+ // maintenance transformers and protected line-of-fire corners.
+ for(const side of [-1,1])for(const k of [-1,1]){
+  const x=c+side*10.2,z=c+k*4.7;
+  safePart('cargo',x-2.0,0,z-1.15,x+2.0,1.84,z+1.15);
+  safePart('console',x-1.4,1.85,z-.65,x+1.4,2.25,z+.65,.17);
+ }
+ // Subtle district-facing dock pylons. All signs are attached to buildings,
+ // never to the central 3D corridor used by the Leviathan.
+ cityGroup='ship-city-lights';
+ for(const spec of FINAL_CITY_TOWERS){
+  const x=c+spec.dx,z=c+spec.dz,w=spec.w,d=spec.d;
+  for(const sign of [-1,1]){
+   safePart('sign',x+sign*(w/2-.80)-.10,11.20,z-1.60,
+    x+sign*(w/2-.80)+.10,11.52,z+1.60,.54);
+  }
+ }
+
+ // STAGE148: REAL compact helical staircases between ALL STOREYS in all
+ // ten buildings. Four 90-degree flights / 28 risers per 6m revolution.
+ // Rise 6/28 = 0.214286m < 0.245m player step cap. Square spiral is used
+ // deliberately: the engine's AABB physics also draws exactly the geometry
+ // it collides with. It is not a visual curve with invisible flat stairs.
+ for(const spec of FINAL_CITY_TOWERS){
+  cityGroup='spiral-'+spec.id;
+  const x=c+spec.dx,z=c+spec.dz;
+  const rise=6/28,lo=-3.10,hi=3.10,inner=1.75;
+  const segment=2*inner/7;
+  for(let level=0;level<spec.levels;level++){
+   const base=6*level;
+   // Southwest starting platform is either ground/floor or previous flight.
+   // South run: west to east.
+   for(let k=0;k<7;k++){
+    const x0=x-inner+k*segment,x1=x0+segment;
+    add('stair',x0,base+(k+1)*rise-.19,z+inner,x1,base+(k+1)*rise,z+hi);
+   }
+   add('landing',x+inner,base+7*rise-.28,z+inner,x+hi,base+7*rise,z+hi);
+   // East run: south to north.
+   for(let k=0;k<7;k++){
+    const z1=z+inner-k*segment,z0=z1-segment;
+    add('stair',x+inner,base+(8+k)*rise-.19,z0,x+hi,base+(8+k)*rise,z1);
+   }
+   add('landing',x+inner,base+14*rise-.28,z+lo,x+hi,base+14*rise,z-inner);
+   // North run: east to west.
+   for(let k=0;k<7;k++){
+    const x1=x+inner-k*segment,x0=x1-segment;
+    add('stair',x0,base+(15+k)*rise-.19,z+lo,x1,base+(15+k)*rise,z-inner);
+   }
+   add('landing',x+lo,base+21*rise-.28,z+lo,x-inner,base+21*rise,z-inner);
+   // West run: north to south, ending at the next real building floor.
+   for(let k=0;k<7;k++){
+    const z0=z-inner+k*segment,z1=z0+segment;
+    add('stair',x+lo,base+(22+k)*rise-.19,z0,x-inner,base+(22+k)*rise,z1);
+   }
+   add('landing',x+lo,base+5.72,z+inner,x-inner,base+6,z+hi);
+   // Minimal bannisters on the outer side: NOT across the walking path.
+   // Only at 90-degree corners, with no collision at the tread centreline.
+   for(const [dx,dz] of [[-3.16,2.45],[2.45,3.16],[3.16,-2.45],[-2.45,-3.16]]){
+    add('edge',x+dx-.07,base+1.8,z+dz-.07,
+      x+dx+.07,base+2.25,z+dz+.07,.04);
+   }
+  }
+ }
+ // Elevated gun-decks from Stage147 remain physically accessible from
+ // the new spiral 18m floor; the Leviathan's central orbit is unobstructed.
+ for(const spec of FINAL_CITY_TOWERS.filter(t=>t.role==='citadel')){
+  cityGroup='lookout-'+spec.id;
+  const x=c+spec.dx,z=c+spec.dz,inward=spec.dz<0?1:-1;
+  const edgeZ=z+inward*spec.d/2,endZ=edgeZ+inward*3.65;
+  const loZ=Math.min(edgeZ,endZ),hiZ=Math.max(edgeZ,endZ);
+  add('skyway',x-2.65,17.65,loZ,x+2.65,17.96,hiZ,.06);
+  for(const sx of [-1,1]){
+   const xx=x+sx*2.35;
+   add('edge',xx-.10,18.02,loZ+.35,xx+.10,18.85,hiZ-.35,.12);
+  }
+  const closeZ=edgeZ+inward*2.75;
+  add('canopy',x-2.85,21.15,closeZ-.30,x+2.85,21.40,closeZ+.30,.18);
+ }
+ // Real mid-height ground cover. Broken wall corners, cargo stacks and
+ // service cabinets create safe choices without turning streets into mazes.
+ cityGroup='ground-combat-cover';
+ for(const sx of [-1,1])for(const sz of [-1,1]){
+  for(const zz of [7.5,15.5,23.5]){
+   const x=c+sx*(zz<10?9.5:zz<20?12.5:17.0),z=c+sz*zz;
+   add('barricade',x-1.8,0,z-1.1,x+1.8,1.48,z-.72);
+   add('barricade',x+sx*1.50,0,z-.72,
+     x+sx*1.50+.34,1.48,z+1.6);
+   add('cargo',x-sx*1.0-.62,0,z+.60,x-sx*1.0+.62,1.94,z+1.70);
+  }
+ }
+ // Long side-street cover near ground bosses, without touching their spawn
+ // locations at (c-22,c-8) and (c+22,c+12).
+ for(const xx of [-23,23])for(const zz of [-20,20]){
+  const x=c+xx,z=c+zz;
+  add('cargo',x-2.0,0,z-1.0,x+2.0,1.8,z+1.0);
+  add('console',x-1.4,1.84,z-.72,x+1.4,2.14,z+.72,.06);
+ }
+ // Stage149: extra street furniture and small crossfire nests give the
+ // player more deliberate ground choices while keeping the central lanes
+ // readable and fully connected.
+ for(const sx of [-1,1])for(const sz of [-1,1]){
+  const x=c+sx*14,z=c+sz*14;
+  add('cargo',x-1.10,0,z-.92,x+1.10,1.56,z+.92);
+  add('barricade',x-2.15,0,z+sz*.95,x+.65,1.18,z+sz*1.30);
+  add('barricade',x+sx*.95,0,z-2.15,x+sx*1.30,1.18,z+.65);
+ }
+ for(const sx of [-1,1]){
+  const x=c+sx*28;
+  for(const zOff of [-17,0,17]){
+   const z=c+zOff;
+   add('console',x-.92,0,z-.64,x+.92,1.18,z+.64,.05);
+   add('cargo',x-1.18,1.22,z-.46,x+1.18,1.86,z+.46);
+  }
+ }
+ // Stage150: curated tactical strongpoints. All these obstacles are REAL
+ // collidable volumes and stop hitscan/rockets. Do not place an obstacle on a
+ // landing, inside a building doorway, across the boss spawn or in the
+ // central entry-to-portal corridor. Candidate sites are checked against all
+ // existing ground-level architecture so there is no hidden clipping.
+ cityGroup='ground-tactical-pockets';
+ const pocketCandidates=[
+  [-34,-14],[34,14],[-18,18],[18,-18],
+  [-10,-22],[10,22],[-34,14],[34,-14],
+  [-18,-18],[18,18],[-10,22],[10,-22]
+ ];
+ let pocketCount=0;
+ for(const [ox,oz] of pocketCandidates){
+  if(pocketCount>=12)break;
+  const X=c+ox,Z=c+oz;
+  if(Math.abs(ox)<6 ||
+     Math.hypot(ox+22,oz+8)<5.5 || Math.hypot(ox-22,oz-12)<5.5)continue;
+  const clear=parts.every(p=>{
+   const b=p.box;
+   if(b[1]>=2.05 || b[4]<=0)return true;
+   return b[3]<=X-2.15 || b[0]>=X+2.15 ||
+          b[5]<=Z-2.15 || b[2]>=Z+2.15;
+  });
+  if(!clear)continue;
+  // A steel shield in front and a short angled return form a genuine
+  // L-shaped fighting pocket. The back remains open for flanking / retreat.
+  const sx=ox<0?-1:1,sz=oz<0?-1:1;
+  add('barricade',X-1.62,0,Math.min(Z+sz*.86,Z+sz*1.14),
+    X+1.62,1.64,Math.max(Z+sz*.86,Z+sz*1.14));
+  add('barricade',Math.min(X+sx*1.33,X+sx*1.61),0,
+    Math.min(Z-sz*1.20,Z+sz*.86),
+    Math.max(X+sx*1.33,X+sx*1.61),1.43,
+    Math.max(Z-sz*1.20,Z+sz*.86));
+  add('cargo',X-sx*.84-.42,0,Z-sz*.66-.40,
+    X-sx*.84+.42,1.05,Z-sz*.66+.40);
+  pocketCount++;
+ }
+ // Stage156 — physically usable lower-deck backstreets. Each site is
+ // independent, opens into a genuine public lane, and uses no full ceiling.
+ // Curated candidate grid + clearance testing prevents overlap with existing
+ // stair exits, rooms, boss spawns and the main north-south arterial route.
+ cityGroup='lower-alley-districts';
+ const lowerSites=[],throughSites=[],offsetX=[];
+ // Scan actual ground clearance rather than assuming large empty tiles in an
+ // already crowded district. Two-metre scan spacing; placed sites must stay
+ // >=5.35m apart and leave real approach clearance for the player/enemies.
+ const offsetZ=[];
+ for(let v=-40;v<=40;v+=2){offsetX.push(v);offsetZ.push(v);}
+ const noBuild=[
+  [0,-36,6],[0,42,6],[-22,-8,7],[20,12,7],
+  ...FINAL_CITY_TOWERS.flatMap(spec=>[
+   [spec.dx,spec.dz-spec.d/2-2.1,3.0],
+   [spec.dx,spec.dz+spec.d/2+2.1,3.0],
+   [spec.dx-spec.w/2-2.1,spec.dz,2.5],
+   [spec.dx+spec.w/2+2.1,spec.dz,2.5]
+  ]),
+  [-17,4.4,3],[17,-11.6,3],[-16,-10,3],[24,-10,3]
+ ];
+ const ALLEY_HALF=2.14;
+ const turn=(u,v,r)=>r===0?[u,v]:r===1?[-v,u]:r===2?[-u,-v]:[v,-u];
+ const block=(kind,X,Z,u0,v0,u1,v1,y0,y1,r,em=0)=>{
+  const corners=[turn(u0,v0,r),turn(u0,v1,r),turn(u1,v0,r),turn(u1,v1,r)];
+  const xs=corners.map(p=>p[0]),zs=corners.map(p=>p[1]);
+  add(kind,X+Math.min(...xs),y0,Z+Math.min(...zs),
+      X+Math.max(...xs),y1,Z+Math.max(...zs),em);
+ };
+ for(let iz=0;iz<offsetZ.length;iz++)for(let ix=0;ix<offsetX.length;ix++){
+  if(lowerSites.length>=34)break;
+  const ox=offsetX[ix],oz=offsetZ[iz],X=c+ox,Z=c+oz;
+  if(Math.abs(ox)<7 || Math.abs(oz)>40 || Math.abs(ox)>40)continue;
+  if(noBuild.some(([nx,nz,r])=>Math.hypot(nx-ox,nz-oz)<r+ALLEY_HALF))continue;
+  if(lowerSites.some(q=>Math.hypot(q.ox-ox,q.oz-oz)<5.55))continue;
+  const near=parts.some(p=>{
+   const b=p.box;
+   if(b[1]>3.4||b[4]<.05)return false;
+   return b[0]<X+ALLEY_HALF+.33 && b[3]>X-ALLEY_HALF-.33 &&
+          b[2]<Z+ALLEY_HALF+.33 && b[5]>Z-ALLEY_HALF-.33;
+  });
+  if(near)continue;
+  const r=(ix*3+iz*5)%4,type=(ix+iz*2)%4;
+  cityGroup=`lower-alley-${lowerSites.length}-${ox}-${oz}`;
+  // North (v=-2) is always the mouth; rotated variants open toward other
+  // streets. Side-walls are set back from the 2.7m clear interior channel.
+  // Stage157: alternate sites are transformed into TWO-EXIT walk-through
+  // service streets, rather than multiplying single-entrance dead ends.
+  // Same pre-cleared 4.28m footprint, no extra obstruction of public roads.
+  const through=lowerSites.length%2===0;
+  if(through){
+   // Parallel structural walls create entrances at BOTH v=-2.3 and v=+2.3.
+   // Center u=0 is kept completely clear for a full-size robot.
+   block('facade',X,Z,-2.04,-1.92,-1.75,1.92,0,2.88,r);
+   block('facade',X,Z,1.75,-1.92,2.04,1.92,0,2.72,r);
+   // Staggered full-physics cover at the margins allows flanking without
+   // shutting the 2.9m centre line or making a fake one-way shortcut.
+   block('barricade',X,Z,-1.65,-.68,-.90,.14,0,1.35,r);
+   block('barricade',X,Z,.90,.30,1.65,1.08,0,1.45,r);
+   block('cargo',X,Z,-1.60,1.20,-1.07,1.73,0,1.10,r);
+   throughSites.push({x:X,z:Z,ox,oz,rotation:r,group:cityGroup});
+  }else if(type===0){
+   block('facade',X,Z,-2.05,-1.92,-1.74,.95,0,2.80,r);
+   block('facade',X,Z,1.74,-.75,2.05,1.92,0,2.80,r);
+   block('barricade',X,Z,-1.62,1.64,.1,1.95,0,1.46,r);
+   block('cargo',X,Z,.85,1.10,1.55,1.70,0,1.75,r);
+  }else if(type===1){
+   block('facade',X,Z,-2.04,-1.95,-1.75,.70,0,2.70,r);
+   block('facade',X,Z,1.75,-.70,2.04,1.95,0,2.70,r);
+   block('barricade',X,Z,-.70,1.03,.90,1.28,0,1.26,r);
+   block('cargo',X,Z,-1.45,1.47,-.83,1.91,0,1.42,r);
+  }else if(type===2){
+   block('facade',X,Z,-2.04,-1.96,-1.74,1.92,0,2.86,r);
+   block('facade',X,Z,-1.74,1.64,.23,1.94,0,2.86,r);
+   block('barricade',X,Z,1.03,.72,1.95,1.04,0,1.50,r);
+   block('console',X,Z,-1.38,.85,-.59,1.31,0,1.20,r);
+  }else{
+   block('facade',X,Z,-2.04,-1.95,-1.75,1.94,0,2.85,r);
+   block('facade',X,Z,-1.75,1.66,.42,1.96,0,2.85,r);
+   block('cargo',X,Z,1.15,.75,1.82,1.42,0,1.80,r);
+   block('barricade',X,Z,.39,-.75,.65,.35,0,1.16,r);
+  }
+  block('sign',X,Z,-1.55,1.45,-.85,1.60,2.96,3.15,r,.34);
+  lowerSites.push({x:X,z:Z,ox,oz,rotation:r,type,group:cityGroup});
+ }
+ finalLowerAlleySitesCached=lowerSites;
+ finalThroughLaneSitesCached=throughSites;
+ return finalArenaPropsCached=parts;
+}
+
+function buildFinalMegaArena(){
+ mapSize=FINAL_ARENA_SIZE;const c=Math.floor(mapSize/2);
+ sectorStyle=17;sectorArchitecture='НЕБЕСНЫЙ РАЗЛОМ · ГОРОД НА КОРАБЛЕ';worldMapBoss=true;
+ const m=Array.from({length:mapSize},(_,z)=>Array.from({length:mapSize},(_,x)=>
+   x>=9&&x<mapSize-9&&z>=9&&z<mapSize-9?0:1));
+ // Perimeter promenades open four cardinal wings: no sealed rooms or maze
+ // choke-points; the playfield is 91×91 contiguous traversable floor tiles.
+ for(const side of [-1,1])for(const t of [-32,32]){
+  const x=c+side*41,z=c+t;
+  // A short forked guard position WITHOUT an isolated/restricted volume.
+  for(let dz=-2;dz<=2;dz++)for(let dx=-2;dx<=2;dx++)m[z+dz][x+dx]=0;
+ }
+ mapCells=m;
+ spawnX=c+.5;spawnZ=c-36+.5;
+ portal={x:c+.5,z:c+42.5};
+ mapRooms=[{x:c+.5,z:c+.5,w:77,h:77},
+  ...FINAL_SKY_ISLANDS.map(s=>({x:c+s.dx+.5,z:c+s.dz+.5,w:s.w,h:s.h}))];
+ mapFeatures=[{x:c+.5,z:c+.5,kind:3,phase:0}];
+ balconyPlans=[];balconySpecs=[];galleryPlans=[];gallerySpecs=[];
+ skyFeaturePlans=[];skyFeatureSpecs=[];midlevelPlans=[];midlevelSpecs=[];
+ landmarkPlans=[];landmarkSpecs=[];tacticalRisePlan=null;tacticalRiseSpecs=[];
+ tacticalZone=null;secondaryYard=null;bossApproachPlan=null;bossCourtPlan=null;
+ ordinaryCourtPlan=null;relayFortPlan=null;extractionCourtPlan=null;
+ heightCells=new Float32Array(mapSize*mapSize);
+ deckCells=new Float32Array(mapSize*mapSize);
+ stairStages=[];bridgeSpecs=[];skyDeckSpecs=[];
+ for(const s of FINAL_SKY_ISLANDS){
+  const x=c+s.dx,z=c+s.dz;
+  for(let dz=0;dz<s.h;dz++)for(let dx=0;dx<s.w;dx++){
+   const X=x+dx-Math.floor(s.w/2),Z=z+dz-Math.floor(s.h/2);
+   if(mapCells[Z]?.[X]===0)deckCells[Z*mapSize+X]=s.y;
+  }
+  skyDeckSpecs.push({x:x+.5,z:z+.5,y:s.y,radius:Math.max(s.w,s.h)/2,
+   airborneOnly:true});
+ }
+ navField=null;navClock=0;portalRouteField=null;
+ createWorldMesh(100);
+}
+
 function buildMap(level){
+  stage162Level=level;
+  if(level===100)return buildFinalMegaArena();
   mapSize=55+8*Math.min(2,Math.floor((level-1)/6));
   const center=Math.floor(mapSize/2),boss=level%5===0;
   worldMapBoss=boss;
@@ -3313,7 +4614,7 @@ function resetWorldSolids(){
  worldSolidCount=0;worldSolidIndexed=0;
 }
 function registerWorldSolid(x0,y0,z0,x1,y1,z1,kind='structure'){
- if(!glReady||!mapSize)return;
+ if(!mapSize)return;
  if(![x0,y0,z0,x1,y1,z1].every(Number.isFinite))return;
  const loX=Math.min(x0,x1),hiX=Math.max(x0,x1);
  const loY=Math.min(y0,y1),hiY=Math.max(y0,y1);
@@ -3478,7 +4779,7 @@ function worldLootSpawn(source,type,life,offsetX=0,offsetZ=0){
  return null;
 }
 function worldSolidRayCell(o,d,limit,travelled,cx,cz,best){
- const solids=[...(glReady?(worldSolidGrid[cz*mapSize+cx]||[]):[]),
+ const solids=[...(worldSolidCount?(worldSolidGrid[cz*mapSize+cx]||[]):[]),
   ...worldEquipmentCell(cx,cz)];
  for(const solid of solids){
   if(!worldEquipmentActive(solid))continue;
@@ -3580,11 +4881,11 @@ function worldSolidBodyCollision(x,z,r,feet,height=1.92){
  // in the software renderer where worldSolidCount is intentionally zero.
  if(typeof worldTerrainFootprint==='function'&&worldTerrainFootprint(x,z,r)>feet+.004)return true;
  if(worldDeckBodyCollision(x,z,r,feet,height))return true;
- if(!(glReady&&worldSolidCount)&&!(typeof game!=='undefined'&&(game?.nodes?.length||game?.devices?.length||game?.mission?.caches?.length)))return false;
+ if(!worldSolidCount&&!(typeof game!=='undefined'&&(game?.nodes?.length||game?.devices?.length||game?.mission?.caches?.length)))return false;
  const loX=Math.max(0,Math.floor(x-r)),hiX=Math.min(mapSize-1,Math.floor(x+r));
  const loZ=Math.max(0,Math.floor(z-r)),hiZ=Math.min(mapSize-1,Math.floor(z+r));
  for(let cz=loZ;cz<=hiZ;cz++)for(let cx=loX;cx<=hiX;cx++){
-  const solids=[...(glReady?(worldSolidGrid[cz*mapSize+cx]||[]):[]),
+  const solids=[...(worldSolidCount?(worldSolidGrid[cz*mapSize+cx]||[]):[]),
    ...worldEquipmentCell(cx,cz)];
   for(const solid of solids){
    if(!worldEquipmentActive(solid))continue;
@@ -3605,12 +4906,12 @@ function worldSolidBodyCollision(x,z,r,feet,height=1.92){
 // manufacture extra step height. The caller checks the final whole-body pose.
 function worldSolidStepSupport(x,z,r,feet,maxStep=.245){
  if(![x,z,r,feet,maxStep].every(Number.isFinite)||!(r>0)||!(maxStep>0))return null;
- if(!(glReady&&worldSolidCount)&&!(typeof game!=='undefined'&&(game?.nodes?.length||game?.devices?.length||game?.mission?.caches?.length)))return null;
+ if(!worldSolidCount&&!(typeof game!=='undefined'&&(game?.nodes?.length||game?.devices?.length||game?.mission?.caches?.length)))return null;
  const loX=Math.max(0,Math.floor(x-r)),hiX=Math.min(mapSize-1,Math.floor(x+r));
  const loZ=Math.max(0,Math.floor(z-r)),hiZ=Math.min(mapSize-1,Math.floor(z+r));
  let highest=null;
  for(let cz=loZ;cz<=hiZ;cz++)for(let cx=loX;cx<=hiX;cx++){
-  for(const solid of [...(glReady?(worldSolidGrid[cz*mapSize+cx]||[]):[]),...worldEquipmentCell(cx,cz)]){
+  for(const solid of [...(worldSolidCount?(worldSolidGrid[cz*mapSize+cx]||[]):[]),...worldEquipmentCell(cx,cz)]){
    if(!worldEquipmentActive(solid))continue;
    const b=solid.box,top=b[4];
    if(!(top>feet+.001&&top<=feet+maxStep+.00001))continue;
@@ -3623,12 +4924,12 @@ function worldSolidStepSupport(x,z,r,feet,maxStep=.245){
 // Minimum underside crossed by a jumping player's head this frame.
 // The check is swept, so short jumps cannot pass through thin crossbars.
 function worldSolidHeadBarrier(x,z,r,previousHead,nextHead){
- if(!(glReady&&worldSolidCount)&&!(typeof game!=='undefined'&&(game?.nodes?.length||game?.devices?.length||game?.mission?.caches?.length))||nextHead<=previousHead)return null;
+ if(!worldSolidCount&&!(typeof game!=='undefined'&&(game?.nodes?.length||game?.devices?.length||game?.mission?.caches?.length))||nextHead<=previousHead)return null;
  const loX=Math.max(0,Math.floor(x-r)),hiX=Math.min(mapSize-1,Math.floor(x+r));
  const loZ=Math.max(0,Math.floor(z-r)),hiZ=Math.min(mapSize-1,Math.floor(z+r));
  let nearest=null;
  for(let cz=loZ;cz<=hiZ;cz++)for(let cx=loX;cx<=hiX;cx++){
-  for(const solid of [...(glReady?(worldSolidGrid[cz*mapSize+cx]||[]):[]),
+  for(const solid of [...(worldSolidCount?(worldSolidGrid[cz*mapSize+cx]||[]):[]),
    ...worldEquipmentCell(cx,cz)]){
    if(!worldEquipmentActive(solid))continue;
    const b=solid.box;
@@ -3643,12 +4944,12 @@ function worldSolidHeadBarrier(x,z,r,previousHead,nextHead){
 // Highest top surface crossed by descending flying feet in this frame.
 // Swept vertical contact prevents falling through thin gantries at low FPS.
 function worldSolidFeetBarrier(x,z,r,previousFeet,nextFeet){
- if(!(glReady&&worldSolidCount)&&!(typeof game!=='undefined'&&(game?.nodes?.length||game?.devices?.length||game?.mission?.caches?.length))||nextFeet>=previousFeet)return null;
+ if(!worldSolidCount&&!(typeof game!=='undefined'&&(game?.nodes?.length||game?.devices?.length||game?.mission?.caches?.length))||nextFeet>=previousFeet)return null;
  const loX=Math.max(0,Math.floor(x-r)),hiX=Math.min(mapSize-1,Math.floor(x+r));
  const loZ=Math.max(0,Math.floor(z-r)),hiZ=Math.min(mapSize-1,Math.floor(z+r));
  let highest=null;
  for(let cz=loZ;cz<=hiZ;cz++)for(let cx=loX;cx<=hiX;cx++){
-  for(const solid of [...(glReady?(worldSolidGrid[cz*mapSize+cx]||[]):[]),
+  for(const solid of [...(worldSolidCount?(worldSolidGrid[cz*mapSize+cx]||[]):[]),
    ...worldEquipmentCell(cx,cz)]){
    if(!worldEquipmentActive(solid))continue;
    const b=solid.box;
@@ -3666,12 +4967,12 @@ function worldSolidFeetBarrier(x,z,r,previousFeet,nextFeet){
 // the boots visibly rest on metal. Only surfaces at the current foot height
 // count; lower decorative parts and distant rooftops cannot lift the player.
 function worldSolidStandingSupport(x,z,r,feet,tolerance=.045){
- if(!(glReady&&worldSolidCount)&&!(typeof game!=='undefined'&&(game?.nodes?.length||game?.devices?.length||game?.mission?.caches?.length))||!Number.isFinite(feet))return null;
+ if(!worldSolidCount&&!(typeof game!=='undefined'&&(game?.nodes?.length||game?.devices?.length||game?.mission?.caches?.length))||!Number.isFinite(feet))return null;
  const loX=Math.max(0,Math.floor(x-r)),hiX=Math.min(mapSize-1,Math.floor(x+r));
  const loZ=Math.max(0,Math.floor(z-r)),hiZ=Math.min(mapSize-1,Math.floor(z+r));
  let highest=null;
  for(let cz=loZ;cz<=hiZ;cz++)for(let cx=loX;cx<=hiX;cx++){
-  for(const solid of [...(glReady?(worldSolidGrid[cz*mapSize+cx]||[]):[]),
+  for(const solid of [...(worldSolidCount?(worldSolidGrid[cz*mapSize+cx]||[]):[]),
    ...worldEquipmentCell(cx,cz)]){
    if(!worldEquipmentActive(solid))continue;
    const b=solid.box,top=b[4];
@@ -4823,10 +6124,29 @@ function drawSolidStairRisers(v,x,z,top,n,s,e,w,steel){
 function createWorldMesh(level){
   worldDecorClearance=false;
   resetWorldSolids();
-  if(!glReady)return;
+  if(!glReady){
+    // The Canvas fallback must have the SAME physical obstacles as its
+    // projected arena props. Stage140 returned here with zero registered
+    // metal solids; mobile players could pass through visible barriers.
+    if(stage162Converted(level))for(const part of stage162HighProps(level))
+      registerWorldSolid(...part.box);
+    if(level===100){
+      for(const part of finalArenaPropBoxes())registerWorldSolid(...part.box);
+      const y=ceilingHeight();
+      registerWorldSolid(9,y+.09,9,mapSize-9,y+.13,mapSize-9);
+      const c=Math.floor(mapSize/2)+.5;
+      for(const s of FINAL_SKY_ISLANDS){
+        const x=c+s.dx,z=c+s.dz,a=s.w*.5,b=s.h*.5,v=s.y;
+        registerWorldSolid(x-a,v+.08,z-b,x-1.35,v+.78,z-b+.18);
+        registerWorldSolid(x+1.35,v+.08,z-b,x+a,v+.78,z-b+.18);
+        registerWorldSolid(x-a,v+.08,z+b-.18,x+a,v+.72,z+b);
+      }
+    }
+    return;
+  }
   let t=themes[sectorStyle%themes.length],v=[],size=mapSize;
   if(worldMesh){gl.deleteBuffer(worldMesh.b);worldMesh=null;}for(const c of worldChunks)gl.deleteBuffer(c.mesh.b);worldChunks=[];meshStats={chunks:0,triangles:0};
-  const detail=save.settings.quality!==0, roofH=ceilingHeight();
+  const detail=save.settings.quality!==0&&level!==100, roofH=ceilingHeight();
   const tacticalTiles=typeof tacticalZone!=='undefined'&&tacticalZone&&
     typeof tacticalCells==='function'?
     new Set(tacticalCells(tacticalZone).map(p=>p.z*size+p.x)):null;
@@ -5070,7 +6390,7 @@ function createWorldMesh(level){
       let adj=0;
       for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]])if(mapCells[z+dz]?.[x+dx]===0)adj++;
       // Covered transit galleries alternate with open, monumental halls.
-      if(((adj<=2) || seed%7!==0) && ((x*7+z*3+level)%13!==0)){
+      if(level!==100&&((adj<=2) || seed%7!==0) && ((x*7+z*3+level)%13!==0)){
         quad(v,[x,roofH+.10,z],[x+1,roofH+.10,z],[x+1,roofH+.10,z+1],[x,roofH+.10,z+1],[0,-1,0],rcolor(t.wall,.43));
         registerWorldSolid(x,roofH+.09,z,x+1,roofH+.13,z+1,'ceiling');
         if(detail&&seed%9===0)worldSolidBox(v,x+.15,roofH+.07,z+.45,x+.85,roofH+.08,z+.55,bright,.78,[0,0,0,0,0,1]);
@@ -5249,9 +6569,29 @@ function createWorldMesh(level){
       }
     }
   }
-  if(v.length){let mesh=toMesh(v);worldChunks.push({mesh,x:x0+4.5,z:z0+4.5});meshStats.triangles+=mesh.n/3;}
+  if(v.length){
+   const bounds=worldChunkVertexBounds(v),mesh=toMesh(v);
+   worldChunks.push({mesh,...bounds,distanceX:x0+4.5,distanceZ:z0+4.5,
+    distanceRadius:0});meshStats.triangles+=mesh.n/3;
+  }
   }
   v=[];
+  // Finale 140: one batched opaque ceiling spanning the entire open courtyard,
+  // instead of ~8,000 per-tile AABB collisions/ceiling triangles. It is
+  // genuinely solid in the same places where the renderer shows the roof.
+  // The player and flying boss both stop below the 42m cap.
+  if(level===100){
+    worldSolidBox(v,9,roofH+.09,9,size-9,roofH+.13,size-9,
+     rcolor(t.wall,.43),0,[0,0,0,0,0,1]);
+  }
+  // Stage162: skyline ornaments have the SAME physical AABB as the art.
+  // Only 7-14 boxes per converted map; main platforms use the normal deck
+  // collision/raycast pipeline, avoiding duplicate coplanar surfaces.
+  if(stage162Converted(level))for(const part of stage162HighProps(level)){
+    const c=part.kind==='signal'?rcolor(t.accent,1.15):
+      part.kind==='girder'?rcolor(t.wall,1.32):rcolor(t.wall,.88);
+    worldSolidBox(v,...part.box,c,part.kind==='signal'?.85:0);
+  }
   // V64: the four balcony world families retain EVERY original stair and
   // roof route. Solid external roof architecture changes their silhouettes
   // without filling narrow walkable passages or faking projectile collision.
@@ -5427,7 +6767,7 @@ function createWorldMesh(level){
   // Boss battles are monumental across ALL 18 themes: a large, tall
   // processional structure surrounds the arena without covering its centre.
   // The piers and upper beams are real physics volumes at low and high detail.
-  if(level%5===0){
+  if(level%5===0&&level!==100){
     const x=spawnX,z=spawnZ,top=roofH-.65;
     const alloy=rcolor(t.wall,.73),beacon=rcolor(t.accent,1.25);
     for(const side of [-1,1])for(const back of [-1,1]){
@@ -5449,6 +6789,74 @@ function createWorldMesh(level){
       worldSolidBox(v,...part.box,part.role==='upperRib'||
         part.role==='starBay'?beacon:alloy,0);
     }
+  }
+  // Stage140: FLOATING, inaccessible-from-ground architecture with real
+  // broad-phase AABBs. Boss flies in the unobstructed inner orbital volume.
+  if(level===100){
+   const c=Math.floor(mapSize/2)+.5;
+   const titanium=rcolor(t.wall,1.12),edge=rcolor(t.accent,1.25),shadow=rcolor(t.wall,.45);
+   for(const s of FINAL_SKY_ISLANDS){
+    const x=c+s.dx,z=c+s.dz,rX=s.w*.5,rZ=s.h*.5,y=s.y;
+    // Underslung reactor pontoons (all bottoms >=10m, never a hidden ladder).
+    worldSolidBox(v,x-1.1,y-1.55,z-1.1,x+1.1,y-.26,z+1.1,shadow,0);
+    worldSolidBox(v,x-.74,y-1.81,z-.74,x+.74,y-1.55,z+.74,edge,.65);
+    // Three interrupted balustrade segments; no invisible full perimeter.
+    worldSolidBox(v,x-rX,y+.08,z-rZ,x-1.35,y+.78,z-rZ+.18,titanium);
+    worldSolidBox(v,x+1.35,y+.08,z-rZ,x+rX,y+.78,z-rZ+.18,titanium);
+    worldSolidBox(v,x-rX,y+.08,z+rZ-.18,x+rX,y+.72,z+rZ,titanium);
+    for(const sign of [-1,1]){
+     const px=x+sign*(rX-.42);
+     worldSolidBox(v,px-.15,y+.1,z-rZ+.5,px+.15,y+3.15,z-rZ+.8,titanium);
+     worldSolidBox(v,px-.27,y+3.0,z-rZ+.46,px+.27,y+3.3,z-rZ+.85,edge,.45);
+    }
+   }
+   // A distant high-altitude halo — eight fractured girders with real gaps;
+   // unlike a single solid slab it leaves an uninterrupted boss flight lane.
+   for(let i=0;i<8;i++){
+    const a=i*Math.PI/4,rad=34;
+    const x=c+Math.cos(a)*rad,z=c+Math.sin(a)*rad;
+    const alongX=i%2===0;
+    if(alongX)worldSolidBox(v,x-4.8,35.7,z-.32,x+4.8,36.15,z+.32,titanium);
+    else worldSolidBox(v,x-.32,35.7,z-4.8,x+.32,36.15,z+4.8,titanium);
+    worldSolidBox(v,x-.65,35.45,z-.65,x+.65,35.7,z+.65,edge,.65);
+   }
+  }
+  // Stage141: visually dense final industrial biome, entirely pre-baked.
+  // Solid architecture and flight obstacles are the SAME AABBs in WebGL and
+  // the actual collision grid. Nothing is emitted by the render loop.
+  if(level===100){
+   const props=finalArenaPropBoxes(),palette={
+    pylon:rcolor(t.wall,1.70),girder:rcolor(t.wall,.93),
+    cargo:rcolor(t.wall,1.36),reactor:rcolor(t.accent,1.70),
+    edge:rcolor(t.accent,2.10),stair:rcolor(t.wall,1.53),
+    console:rcolor(t.wall,1.35),sign:rcolor(t.accent,2.45),
+    canopy:rcolor(t.accent,.93),shaftCore:rcolor(t.wall,.72),
+    landing:rcolor(t.wall,1.48),locker:rcolor(t.wall,.96),
+    vent:rcolor(t.wall,.58),barricade:rcolor(t.wall,1.36),
+    bulkhead:rcolor(t.wall,.96),deck:rcolor(t.wall,1.10),
+    facade:rcolor(t.wall,1.17),skyway:rcolor(t.wall,1.08)
+   };
+   // Stage144: stream each whole building into a separate WebGL chunk.
+   // The global city mesh used to draw every tower even when it was behind
+   // the player, a problem on Android in the enormous finale. Physics AABBs
+   // still index ALL buildings, independently of visual distance culling.
+   const cityChunks=new Map();
+   for(const part of props){
+    const key=part.group||'skyworks';
+    let chunk=cityChunks.get(key);
+    if(!chunk){chunk={vertices:[],minX:Infinity,maxX:-Infinity,minY:Infinity,maxY:-Infinity,minZ:Infinity,maxZ:-Infinity};cityChunks.set(key,chunk);}
+    worldSolidBox(chunk.vertices,...part.box,palette[part.kind]||palette.pylon,part.em);
+    const b=part.box;
+    chunk.minX=Math.min(chunk.minX,b[0]);chunk.maxX=Math.max(chunk.maxX,b[3]);
+    chunk.minY=Math.min(chunk.minY,b[1]);chunk.maxY=Math.max(chunk.maxY,b[4]);
+    chunk.minZ=Math.min(chunk.minZ,b[2]);chunk.maxZ=Math.max(chunk.maxZ,b[5]);
+   }
+   for(const chunk of cityChunks.values())if(chunk.vertices.length){
+    const mesh=toMesh(chunk.vertices);
+    worldChunks.push({mesh,...worldChunkBounds(chunk.minX,chunk.minY,chunk.minZ,
+      chunk.maxX,chunk.maxY,chunk.maxZ)});
+    meshStats.triangles+=mesh.n/3;
+   }
   }
   // Unlike bridge rails and walls, later set dressing may be dropped if it
   // obstructs the real elevated walkway; both drawing and collisions agree.
@@ -5797,32 +7205,49 @@ function drawRouteBeacons(g,tt){
   draw(geom.octa,pt.x,bob+.30,pt.z,.08,.23,.08,g.t*.7,tt.accent,.7);
  }
 }
+// A visual accessory is part of the robot, not a fixed prop on y=0.
+// The current feetY is authoritative on raised decks, bridges and flying
+// transitions. Legacy saves lacking it use the normal floor-height fallback.
+function enemyVisualFloor(e){
+ return Number.isFinite(e.feetY)?e.feetY:floorHeight(e.x,e.z);
+}
+function enemyVisualYaw(e,p){
+ return Number.isFinite(e.robotYaw)?e.robotYaw:Math.atan2(p.x-e.x,p.z-e.z);
+}
 function drawEnemyVanguard(e,g,p){
-  if(save.settings.quality===0||e.dead)return;
+  // Stage170: these armor/leg ornaments used literal world y=.1..1.67
+  // even for a live robot whose feetY was on an elevated platform. They
+  // appeared as free-floating limbs several meters BELOW the actual robot.
+  if(e.megaBoss||e.airborne||save.settings.quality===0||e.dead)return;
   const d=hypot(e.x-p.x,e.z-p.z);if(d>15)return;
-  const s=e.radius, tt=g.t*3.3+e.id, bob=Math.sin(tt)*.06;
+  const s=e.radius,tt=g.t*3.3+e.id,bob=Math.sin(tt)*.06;
   const metal=[.22,.28,.33],black=[.052,.069,.075],silver=[.49,.57,.61];
   const warning=e.elite?[1,.64,.26]:e.color;
-  const rot=Math.atan2(p.x-e.x,p.z-e.z);
-  // Separate articulated shoulder bearing, armor cap and illuminated status.
+  // A single position & yaw basis is shared by the body and ALL auxiliary
+  // parts. Rotating only the geometry, not its translation, previously put
+  // shoulder modules on the wrong side when the robot turned.
+  const yaw=enemyVisualYaw(e,p),ss=Math.sin(yaw),cc=Math.cos(yaw);
+  const floor=enemyVisualFloor(e);
+  const at=(x,y,z)=>[e.x+x*cc+z*ss,floor+y,e.z-x*ss+z*cc];
   for(const side of [-1,1]){
-    const rx=e.x+side*s*.68,rz=e.z;
-    draw(geom.orb,rx,.98+bob,rz,s*.22,s*.24,s*.26,tt*.12,metal,.02);
-    draw(geom.bevel,rx+side*s*.14,1.06+bob,rz,s*.32,s*.17,s*.34,rot,metal,.015);
-    draw(geom.cube,rx+side*s*.17,.89+bob,rz+s*.26,s*.17,s*.055,s*.15,rot,warning,.42);
+    const rx=side*s*.68;
+    draw(geom.orb,...at(rx,.98+bob,0),s*.22,s*.24,s*.26,tt*.12,metal,.02);
+    draw(geom.bevel,...at(rx+side*s*.14,1.06+bob,0),s*.32,s*.17,s*.34,yaw,metal,.015);
+    draw(geom.cube,...at(rx+side*s*.17,.89+bob,s*.26),s*.17,s*.055,s*.15,yaw,warning,.42);
     if(!e.boss){
       const phase=Math.sin(tt+side*2.3)*.12;
-      draw(geom.pylon,rx+side*s*.12,.41+phase,rz,s*.19,s*.39,s*.25,rot,black,.015);
-      draw(geom.bevel,rx+side*s*.12,.1+phase,rz+s*.14,s*.31,s*.09,s*.4,rot,silver,.01);
+      draw(geom.pylon,...at(rx+side*s*.12,.41+phase,0),s*.19,s*.39,s*.25,yaw,black,.015);
+      draw(geom.bevel,...at(rx+side*s*.12,.18+phase,s*.14),s*.31,s*.09,s*.4,yaw,silver,.01);
     }
   }
   if(!e.boss){
-    draw(geom.bevel,e.x,1.49+bob,e.z,s*.58,s*.12,s*.48,rot,metal,.03);
-    draw(geom.cube,e.x,1.51+bob,e.z+s*.18,s*.38,s*.065,s*.11,rot,warning,.3);
+    draw(geom.bevel,...at(0,1.49+bob,0),s*.58,s*.12,s*.48,yaw,metal,.03);
+    draw(geom.cube,...at(0,1.51+bob,s*.18),s*.38,s*.065,s*.11,yaw,warning,.3);
   }else{
-    draw(geom.ring,e.x,1.67+bob,e.z,s*1.56,s*1.56,s*1.56,g.t*.42,warning,.46);
+    draw(geom.ring,...at(0,1.67+bob,0),s*1.56,s*1.56,s*1.56,g.t*.42,warning,.46);
   }
 }
+
 // NEON RIFT: ROBOT FOUNDRY II — true procedural hard-surface geometry.
 // Mesh data is baked ONCE per archetype into GPU vertex buffers. Animated limbs
 // are separate rigid parts; per-enemy allocations are kept small for mobile.
@@ -5884,6 +7309,45 @@ function robotMaker(){
       facet([a[0],a[1],z0],[b[0],b[1],z1],[b[0],b[1],z0],col,em);
     }
   }
+  // Exact concave extrusion for *decorative* boss wing polygons.
+  // Generic poly() stays unchanged, preserving older robot geometry byte-for-byte.
+  function polyExact(shape,z0,z1,col,em=0){
+    const area=shape.reduce((a,p,i)=>{const q=shape[(i+1)%shape.length];return a+p[0]*q[1]-q[0]*p[1];},0);
+    if(shape.length<3||Math.abs(area)<1e-8)throw Error('Invalid decorative boss wing');
+    const sign=area>0?1:-1,inside=(p,a,b,c)=>{
+      const orient=(x,y,z)=>(y[0]-x[0])*(z[1]-x[1])-(y[1]-x[1])*(z[0]-x[0]);
+      return orient(a,b,p)*sign>=-1e-8&&orient(b,c,p)*sign>=-1e-8&&orient(c,a,p)*sign>=-1e-8;
+    };
+    const indices=shape.map((_,i)=>i),faces=[];
+    while(indices.length>3){
+      let found=false;
+      for(let j=0;j<indices.length;j++){
+        const ia=indices[(j+indices.length-1)%indices.length],ib=indices[j],ic=indices[(j+1)%indices.length];
+        const a=shape[ia],b=shape[ib],c=shape[ic];
+        const cross=((b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]))*sign;
+        if(cross<=1e-8||indices.some(i=>i!==ia&&i!==ib&&i!==ic&&inside(shape[i],a,b,c)))continue;
+        faces.push([ia,ib,ic]);indices.splice(j,1);found=true;break;
+      }
+      if(!found)throw Error('Failed to triangulate decorative boss wing');
+    }
+    faces.push(indices);
+    for(const face of faces){
+      const pts=face.map(i=>shape[i]);
+      if(sign<0)[pts[1],pts[2]]=[pts[2],pts[1]];
+      facet([pts[0][0],pts[0][1],z1],[pts[1][0],pts[1][1],z1],[pts[2][0],pts[2][1],z1],col,em);
+      facet([pts[0][0],pts[0][1],z0],[pts[2][0],pts[2][1],z0],[pts[1][0],pts[1][1],z0],col,em);
+    }
+    for(let i=0;i<shape.length;i++){
+      const a=shape[i],b=shape[(i+1)%shape.length];
+      if(sign>0){
+       facet([a[0],a[1],z0],[b[0],b[1],z0],[b[0],b[1],z1],col,em);
+       facet([a[0],a[1],z0],[b[0],b[1],z1],[a[0],a[1],z1],col,em);
+      }else{
+       facet([b[0],b[1],z0],[a[0],a[1],z0],[a[0],a[1],z1],col,em);
+       facet([b[0],b[1],z0],[a[0],a[1],z1],[b[0],b[1],z1],col,em);
+      }
+    }
+  }
   function slab(cx,cy,cz,w,h,d,col,em=0){box(v,cx-w/2,cy-h/2,cz-d/2,cx+w/2,cy+h/2,cz+d/2,col,em);}
   function rod(a,b,r,col,em=0,sides=9){
     const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2],length=Math.hypot(dx,dy,dz)||1;
@@ -5905,7 +7369,138 @@ function robotMaker(){
   function vent(x,y,z,n=4,w=.24,col=RF.dark){
     for(let i=0;i<n;i++)slab(x,y+(i-(n-1)/2)*.048,z,w,.018,.025,col);
   }
-  return {v,panel,poly,slab,rod,ellipsoid,fastener,vent,finish:()=>toMesh(v)};
+  return {v,panel,poly,polyExact,slab,rod,ellipsoid,fastener,vent,finish:()=>toMesh(v)};
+}
+// Stage165: 19 independent boss skins for sectors 5,10,...,95.
+// Each has its own pigments, etched procedural material and 3D crest / glyph.
+// These are cosmetic only: enemy colour used by attacks/mission logic stays intact.
+const BOSS_SKINS=[
+ {base:[.54,.30,.27],mark:[.99,.72,.42]}, // 05: oxidized ember
+ {base:[.22,.44,.53],mark:[.52,.94,1.00]}, // 10: polar blue
+ {base:[.45,.31,.59],mark:[.98,.54,.98]}, // 15: violet dusk
+ {base:[.39,.47,.25],mark:[.92,.96,.40]}, // 20: chrono brass
+ {base:[.57,.46,.26],mark:[1.00,.83,.53]}, // 25: gilded titan
+ {base:[.20,.34,.46],mark:[.52,.71,1.00]}, // 30: abyss
+ {base:[.48,.25,.43],mark:[1.00,.43,.77]}, // 35: singularity
+ {base:[.40,.42,.48],mark:[.94,.97,1.00]}, // 40: silver archon
+ {base:[.29,.47,.41],mark:[.46,1.00,.78]}, // 45: jade reactor
+ {base:[.52,.38,.22],mark:[1.00,.58,.29]}, // 50: desert furnace
+ {base:[.29,.36,.57],mark:[.65,.79,1.00]}, // 55: cobalt
+ {base:[.54,.25,.28],mark:[1.00,.51,.49]}, // 60: crimson titan
+ {base:[.36,.48,.57],mark:[.65,1.00,.98]}, // 65: pale glacier
+ {base:[.39,.28,.49],mark:[.77,.58,1.00]}, // 70: midnight amethyst
+ {base:[.41,.46,.27],mark:[.91,1.00,.53]}, // 75: acid bronze
+ {base:[.21,.46,.48],mark:[.53,1.00,.95]}, // 80: teal relic
+ {base:[.51,.39,.44],mark:[1.00,.72,.79]}, // 85: rose steel
+ {base:[.29,.33,.39],mark:[.95,.76,.38]}, // 90: obsidian gold
+ {base:[.49,.33,.22],mark:[1.00,.87,.62]}  // 95: last sentinel
+];
+// Stage166: 19 authored, readable insignias. Normalized (-1 .. +1) strokes,
+// shared verbatim by GPU mesh construction and the emergency Canvas renderer.
+// Unlike stage165's five repeating engraving families, each commander owns
+// an unmistakable glyph silhouette, even without its identifying colour.
+const BOSS_EMBLEMS=[
+ // 05: three rising flame tongues
+ [[[-.84,-.65],[-.54,.28],[-.16,-.14],[0,.85],[.23,-.14],[.59,.28],[.88,-.65]], [[-.49,-.72],[.50,-.72]]],
+ // 10: six-spoke polar star
+ [[[-.82,0],[.82,0]],[[0,-.86],[0,.86]],[[-.61,-.61],[.61,.61]],[[-.61,.61],[.61,-.61]]],
+ // 15: double opposing crescents
+ [[[-.6,.79],[-.93,.25],[-.78,-.42],[-.30,-.80],[.16,-.77]],[ [.60,.79],[.93,.25],[.78,-.42],[.30,-.80],[-.16,-.77] ]],
+ // 20: hourglass with sealed nodes
+ [[[-.72,.79],[.72,.79],[-.65,-.79],[.65,-.79],[-.72,.79]], [[-.55,-.79],[.55,.79]], [[0,-.13],[0,.14]]],
+ // 25: five-point imperial crest
+ [[[-.88,-.28],[-.79,.67],[-.42,.12],[0,.84],[.42,.12],[.79,.67],[.88,-.28],[-.88,-.28]],[[0,-.28],[0,-.83]]],
+ // 30: abyss eye enclosing vertical pupil
+ [[[-.89,0],[-.48,.55],[0,.76],[.48,.55],[.89,0],[.48,-.55],[0,-.76],[-.48,-.55],[-.89,0]], [[0,.50],[0,-.50]],[[-.25,0],[.25,0]]],
+ // 35: inward-turning singularity spiral
+ [[[-.75,.65],[.72,.65],[.72,-.59],[-.49,-.59],[-.49,.38],[.41,.38],[.41,-.28],[-.17,-.28],[-.17,.08]]],
+ // 40: archon gate shield
+ [[[-.76,.78],[-.76,-.20],[0,-.90],[.76,-.20],[.76,.78],[-.76,.78]], [[0,.66],[0,-.59]],[[-.42,.15],[.42,.15]]],
+ // 45: reactor cell with three orbiting struts
+ [[[-.70,-.66],[0,.77],[.70,-.66],[-.70,-.66]], [[-.85,.18],[.83,.18]], [[-.36,-.15],[.40,-.15]],[[-.11,.4],[.1,.4]]],
+ // 50: stepped furnace vent stack
+ [[[-.78,-.71],[-.78,-.21],[-.43,-.21],[-.43,.24],[-.13,.24],[-.13,.76]], [[.13,.76],[.13,.24],[.43,.24],[.43,-.21],[.78,-.21],[.78,-.71]],[[-.80,-.77],[.80,-.77]]],
+ // 55: vertical lightning bolt in a fork
+ [[[-.07,.91],[-.77,-.04],[-.14,-.04],[-.43,-.89],[.81,.19],[.18,.19],[.47,.91]], [[-.77,-.04],[-.13,.40]]],
+ // 60: crossed war-hammers
+ [[[-.83,.77],[.73,-.78]],[[.83,.77],[-.73,-.78]], [[-.88,.53],[-.58,.86],[-.30,.58]],[[.88,.53],[.58,.86],[.30,.58]]],
+ // 65: triple faceted ice shards
+ [[[-.76,-.72],[-.56,.45],[-.23,.83],[-.21,-.72]],[[-.10,-.72],[0,.89],[.23,.52],[.18,-.72]],[[.30,-.72],[.57,.64],[.82,-.72]]],
+ // 70: descending moon inside a wedge
+ [[[-.75,.80],[.65,.80],[.15,-.11],[.78,-.68],[-.63,-.68],[-.75,.80]],[[-.29,.36],[.32,.36],[-.10,-.15],[-.29,.36]]],
+ // 75: three poisonous blades
+ [[[-.89,.74],[-.40,.42],[-.60,-.85]],[[-.20,.89],[.18,.37],[0,-.85]],[[.55,.77],[.85,.39],[.54,-.85]],[[-.77,-.66],[.74,-.66]]],
+ // 80: stepped temple trident
+ [[[0,-.83],[0,.86]], [[-.78,-.11],[-.78,.68],[-.40,.30],[0,.55],[.40,.30],[.78,.68],[.78,-.11]], [[-.56,-.40],[.56,-.40]]],
+ // 85: five-petal mechanical rose
+ [[[0,.86],[.25,.30],[.85,.42],[.43,-.08],[.60,-.75],[0,-.43],[-.60,-.75],[-.43,-.08],[-.85,.42],[-.25,.30],[0,.86]], [[-.27,-.03],[0,.30],[.27,-.03],[0,-.31],[-.27,-.03]]],
+ // 90: obsidian diamond & transverse key
+ [[[0,.91],[.76,0],[0,-.91],[-.76,0],[0,.91]], [[-.77,0],[.77,0]],[[-.28,.35],[.28,-.35]],[[-.28,-.35],[.28,.35]]],
+ // 95: last sentinel triple crown and guard
+ [[[-.85,.56],[-.60,.89],[-.29,.29],[0,.87],[.29,.29],[.60,.89],[.85,.56]], [[-.81,-.26],[.81,-.26]], [[-.55,-.72],[.55,-.72]],[[-.55,-.26],[-.55,-.72]],[[.55,-.26],[.55,-.72]]]
+];
+// Stage167: explicitly authored armor silhouettes. They are cosmetics, not
+// hitboxes; the same data drives 3D GPU meshes and the 2D fallback. Each
+// shoulder is a polygon in robot-local (x,y) meters, reflected left/right.
+const BOSS_WING_PROFILES=[
+ [[.56,1.53],[.72,1.80],[.84,2.14],[.92,1.88],[1.04,1.70],[.85,1.50]], // ember fins
+ [[.54,1.52],[.67,2.00],[.84,2.39],[.89,1.88],[1.02,1.78],[.89,1.52]], // icy blade
+ [[.55,1.55],[.74,1.71],[1.07,2.04],[.99,1.66],[.91,1.48]], // dusk hook
+ [[.57,1.48],[.68,2.02],[.82,2.07],[.93,1.73],[1.04,1.78],[.91,1.48]], // time twin peak
+ [[.55,1.51],[.64,1.92],[.77,2.25],[.86,2.07],[.94,2.26],[1.08,1.72],[.88,1.47]], // golden crenel
+ [[.55,1.49],[.70,1.79],[.82,2.20],[.96,1.81],[1.01,1.51]], // deep spear
+ [[.56,1.51],[.68,1.94],[.87,2.27],[.91,1.98],[1.07,2.08],[.97,1.53]], // gravity prong
+ [[.54,1.48],[.57,2.14],[.76,2.24],[.92,2.14],[1.01,1.48]], // archon tower
+ [[.56,1.52],[.66,1.89],[.84,2.14],[.95,1.89],[1.11,1.95],[.95,1.47]], // reactor coil
+ [[.57,1.48],[.57,1.99],[.70,1.99],[.70,2.18],[.90,2.18],[1.02,1.49]], // furnace stairs
+ [[.57,1.49],[.81,2.32],[.86,2.05],[1.08,2.18],[.95,1.49]], // cobalt lightning
+ [[.55,1.49],[.70,2.16],[.84,1.95],[1.02,2.25],[.95,1.52]], // hammer twin crowns
+ [[.55,1.52],[.68,2.22],[.79,1.95],[.88,2.33],[1.00,1.51]], // glacier shards
+ [[.56,1.51],[.65,2.18],[.81,2.22],[1.06,1.84],[.96,1.51]], // moon sabre
+ [[.56,1.50],[.69,2.27],[.79,1.80],[.88,2.12],[1.05,1.66],[.94,1.49]], // toxin barbs
+ [[.56,1.52],[.59,2.19],[.75,2.19],[.76,1.91],[.95,1.91],[1.06,1.48]], // temple battlement
+ [[.55,1.49],[.73,1.94],[.86,2.22],[1.04,2.07],[1.13,1.73],[.96,1.49]], // rose petals
+ [[.55,1.49],[.71,2.07],[.88,2.39],[1.04,2.06],[.96,1.47]], // obsidian spear
+ [[.56,1.50],[.63,2.16],[.77,2.43],[.88,2.16],[1.05,2.37],[1.15,1.53]] // sentinel crown
+];
+// One hand-drawn forehead crest per boss, not a five-shape cycle.
+const BOSS_CROWN_PROFILES=[
+ [[-.35,2.27],[-.16,2.56],[0,2.35],[.16,2.56],[.35,2.27]],
+ [[-.31,2.30],[0,2.63],[.31,2.30]],
+ [[-.38,2.51],[-.16,2.35],[.06,2.49],[.36,2.34]],
+ [[-.32,2.51],[-.09,2.51],[0,2.32],[.09,2.51],[.32,2.51]],
+ [[-.38,2.28],[-.35,2.56],[-.16,2.41],[0,2.61],[.16,2.41],[.35,2.56],[.38,2.28]],
+ [[-.38,2.41],[-.15,2.55],[0,2.45],[.15,2.55],[.38,2.41]],
+ [[-.30,2.31],[.04,2.61],[-.09,2.42],[.33,2.48]],
+ [[-.33,2.28],[-.33,2.60],[.33,2.60],[.33,2.28]],
+ [[-.38,2.29],[-.21,2.49],[0,2.59],[.21,2.49],[.38,2.29]],
+ [[-.34,2.34],[-.34,2.50],[-.09,2.50],[-.09,2.63],[.24,2.63],[.24,2.34]],
+ [[-.27,2.59],[.05,2.41],[-.08,2.41],[.27,2.57]],
+ [[-.35,2.58],[.31,2.32],[-.31,2.32],[.35,2.58]],
+ [[-.32,2.32],[-.21,2.58],[-.08,2.37],[0,2.64],[.09,2.38],[.22,2.57],[.32,2.32]],
+ [[-.34,2.57],[.29,2.57],[-.09,2.33],[.34,2.33]],
+ [[-.35,2.61],[-.19,2.38],[0,2.59],[.18,2.39],[.36,2.61]],
+ [[-.38,2.37],[-.30,2.57],[0,2.57],[.30,2.57],[.38,2.37]],
+ [[-.32,2.45],[0,2.64],[.32,2.45],[.17,2.31],[-.17,2.31],[-.32,2.45]],
+ [[0,2.67],[-.32,2.43],[0,2.20],[.32,2.43],[0,2.67]],
+ [[-.41,2.31],[-.32,2.61],[-.11,2.46],[0,2.67],[.11,2.46],[.32,2.61],[.41,2.31]]
+];
+function bossArmorCondition(e){
+ return e.maxProtection>0?clamp((Number(e.protection)||0)/e.maxProtection,0,1):
+  clamp((Number(e.hp)||0)/Math.max(1,Number(e.maxhp)||1),0,1);
+}
+function bossSkinIndex(e,sector){
+ if(!e?.boss||e.megaBoss)return -1;
+ const fixed=Number(e.bossSkin);
+ if(e.bossSkin!==undefined&&e.bossSkin!==null&&Number.isInteger(fixed)&&fixed>=0&&fixed<19)return fixed;
+ // Old stage164 checkpoints have no bossSkin; resolve by sector, except
+ // stage100's two distinct legacy ground guardians.
+ if(e.megaMinion){
+  if(e.legacyName==='ХРОНО-СТРАЖ'||e.variant===3)return 3;
+  if(e.legacyName==='ПРОТОКОЛЬНЫЙ ТИТАН'||e.variant===4)return 11;
+ }
+ const level=Number(sector)||0;
+ return Math.max(0,Math.min(18,Math.floor(level/5)-1));
 }
 function robotPalette(kind){
   const styles={
@@ -6974,6 +8569,347 @@ function buildRobotAirframeVariant(kind){
  }
  return M.finish();
 }
+// Stage163: a dedicated baked set of endemic silhouettes. The image is made
+// of coloured 3D metal parts; no remotely hosted textures or per-frame mesh
+// generation, so even low-memory Android WebGL1 can draw the creatures offline.
+const endemicGroundMeshes={},airRobotVariantsLite={};
+function buildEndemicGroundSkin(kind){
+ const M=robotMaker(),{panel,slab,poly,rod,ellipsoid,vent}=M;
+ const P=enemies[kind],G=P.color,A=P.color.map(t=>.20+t*.40),
+   H=P.color.map(t=>Math.min(1,.42+t*.52)),D=[.075,.10,.13],S=[.36,.42,.46];
+ const stripe=(y,z)=>{for(let i=-1;i<=1;i++)slab(i*.12,y,z,.065,.035,.04,i?H:G,i?0:.35);};
+ switch(kind){
+ case 'dockrat': // low four-jointed scavenger with angled pincers
+  for(const n of [-1,1]){
+   poly([[n*.27,1.12],[n*.46,1.24],[n*.72,1.15],[n*.39,.98]],-.44,.16,A);
+   rod([n*.37,1.12,.34],[n*.61,.96,.73],.047,S);
+   rod([n*.61,.96,.73],[n*.72,1.06,.95],.034,H);
+  }
+  panel(0,1.26,.46,.32,.12,.09,G,.40);stripe(.94,.69);break;
+ case 'riveter': // upright welder with twin rivet drums and hazard stripes
+  for(const n of [-1,1]){
+   ellipsoid(n*.49,1.46,-.02,.14,.29,.22,S);
+   rod([n*.49,1.31,.15],[n*.52,1.08,.61],.078,A);
+   panel(n*.52,1.12,.64,.22,.12,.13,G,.25);
+  }
+  stripe(1.56,.55);panel(0,1.20,.53,.47,.20,.05,D);break;
+ case 'rammer': // horned compact impact frame
+  poly([[-.50,1.36],[-.42,1.69],[-.18,1.56],[.18,1.56],[.42,1.69],[.50,1.36]],-.20,.24,H);
+  for(const n of [-1,1])rod([n*.46,1.34,.34],[n*.67,1.43,.79],.074,S);
+  panel(0,1.28,.56,.51,.16,.11,G,.33);break;
+ case 'forgeguard': // furnace chimney backpacks and a shielded face
+  for(const n of [-1,1]){
+   slab(n*.49,1.61,-.26,.21,.51,.26,D);
+   slab(n*.49,1.89,-.26,.24,.09,.29,H,.16);
+   for(let i=0;i<3;i++)slab(n*.49,1.47+i*.105,-.11,.14,.032,.10,G,.2);
+  }
+  panel(0,1.45,.63,.57,.32,.16,A);stripe(1.31,.74);break;
+ case 'railstalker': // slim long-range rail antenna + laser optics
+  rod([-.30,1.43,-.30],[-.50,2.16,-.30],.026,S);
+  rod([-.50,2.16,-.30],[-.50,2.22,-.30],.08,G,.27);
+  poly([[-.24,1.48],[0,1.78],[.25,1.48]],.43,.57,D);
+  panel(0,1.52,.68,.34,.08,.12,G,.7);break;
+ case 'sapper': // paired rear launch pods + orange warning bands
+  for(const n of [-1,1]){
+   slab(n*.59,1.67,-.20,.32,.38,.49,S);
+   slab(n*.59,1.68,.10,.22,.13,.11,D);
+   panel(n*.59,1.69,.18,.15,.09,.04,G,.65);
+  }
+  stripe(1.18,.60);break;
+ case 'bastion': // short wide angled armor with fender claws
+  for(const n of [-1,1]){
+   poly([[n*.35,1.86],[n*.74,1.72],[n*.75,1.12],[n*.38,1.37]],-.25,.46,A);
+   slab(n*.64,1.08,.39,.28,.17,.32,S);
+  }
+  panel(0,1.42,.62,.56,.39,.15,H);stripe(1.53,.72);break;
+ case 'vaultkeeper': // square protective door-shield and power conduits
+  panel(0,1.45,.73,.84,.70,.12,S);
+  panel(0,1.48,.82,.59,.45,.09,A);
+  for(const n of [-1,1]){
+   rod([n*.35,1.79,.69],[n*.35,1.11,.69],.046,G,.19);
+  }
+  slab(0,1.48,.89,.15,.31,.07,G,.36);break;
+ case 'voidrunner': // asymmetric void mantle and twin antler scanners
+  poly([[-.49,1.61],[-.79,1.38],[-.63,.75],[-.24,1.30]],-.42,.07,A);
+  rod([-.24,1.69,-.01],[-.46,2.03,.04],.023,G,.28);
+  rod([.26,1.69,.0],[.62,1.90,.27],.026,H,.18);
+  panel(.29,1.24,.51,.38,.30,.07,G,.5);break;
+ case 'eclipseguard': // elite split-crown sniper / luminous chest crest
+  for(const n of [-1,1]){
+   poly([[n*.14,1.78],[n*.31,2.13],[n*.47,2.08],[n*.38,1.72]],-.16,.16,S);
+   rod([n*.51,1.47,.04],[n*.67,1.74,-.45],.041,A);
+  }
+  panel(0,1.42,.63,.42,.46,.16,A);
+  slab(0,1.42,.73,.12,.36,.08,G,.75);stripe(1.70,.52);break;
+ }
+ return M.finish();
+}
+function buildEndemicAirframe(kind,lite=false){
+ const M=robotMaker(),{ellipsoid,poly,panel,rod,slab}=M;
+ const p=ENDEMIC_AIR[kind],G=p.color,A=p.color.map(v=>.18+v*.31),
+ B=p.color.map(v=>Math.min(1,.38+v*.55)),dark=[.07,.11,.16],steel=[.28,.35,.41];
+ const wing=(s,t)=>poly([[s*.23,1.15],[s*(.55+t*.16),1.27],[s*(1.14+t*.1),1.04],
+  [s*.77,.97],[s*.38,1.05]],-.30,.32,A);
+ const core=()=>{ellipsoid(0,1.16,.10,.37,.17,.48,dark,0,lite?8:12,lite?5:7);
+  poly([[-.24,1.12],[0,1.31],[.24,1.12]],.25,.56,B);
+  panel(0,1.16,.64,.22,.075,.06,G,.48);};
+ core();
+ if(kind==='kestrel'){
+  for(const n of [-1,1]){
+   poly([[n*.24,1.22],[n*.66,1.37],[n*1.24,1.10],[n*.77,1.02]],-.45,.14,A);
+   poly([[n*.42,1.29],[n*.52,1.56],[n*.79,1.53],[n*.66,1.16]],-.42,-.13,steel);
+  }
+ }else if(kind==='cinderwing'){
+  for(const n of [-1,1]){
+   wing(n,.2);ellipsoid(n*.72,1.01,-.13,.24,.25,.41,steel,0,8,5);
+   panel(n*.72,.98,.38,.20,.10,.09,G,.50);
+  }
+  slab(0,1.27,-.15,.55,.23,.39,A);
+ }else if(kind==='aegisfly'){
+  for(const n of [-1,1]){
+   poly([[n*.27,1.48],[n*.70,1.56],[n*1.10,1.18],[n*.75,.99],[n*.28,1.01]],-.20,.34,steel);
+   panel(n*.71,1.23,.28,.24,.40,.11,G,.30);
+  }
+ }else if(kind==='prismray'){
+  for(const n of [-1,1]){
+   poly([[n*.10,1.19],[n*.63,1.44],[n*1.16,1.20],[n*.88,.96]],-.51,.07,A);
+   poly([[n*.34,1.25],[n*.50,1.66],[n*.65,1.58],[n*.64,1.17]],-.31,-.16,B);
+  }
+  panel(0,1.24,.67,.30,.11,.08,G,.63);
+ }else if(kind==='sickle'){
+  for(const n of [-1,1]){
+   poly([[n*.17,1.16],[n*.55,1.50],[n*1.22,1.57],[n*.84,1.32],[n*.66,1.01]],-.41,.10,A);
+   rod([n*.81,1.40,.11],[n*1.13,1.53,.50],.027,B);
+  }
+ }else if(kind==='mantaray'){
+  for(const n of [-1,1]){
+   poly([[n*.12,1.21],[n*.60,1.47],[n*1.27,1.19],[n*1.43,.86],[n*.75,1.07]],-.50,.17,A);
+   ellipsoid(n*.72,1.08,-.24,.17,.10,.27,steel,0,8,5);
+  }
+  ellipsoid(0,1.30,.08,.30,.13,.35,B,0,10,5);
+ }else if(kind==='zenith'){
+  for(const n of [-1,1]){
+   poly([[n*.31,1.27],[n*.56,1.57],[n*1.01,1.33],[n*.82,1.05]],-.38,-.04,steel);
+   if(!lite)rod([n*.72,1.25,-.21],[n*.76,1.53,-.64],.047,A);
+  }
+  poly([[-.16,1.44],[0,1.65],[.16,1.44]],.13,.41,G,.24);
+ }else if(kind==='nightjar'){
+  for(const n of [-1,1]){
+   poly([[n*.27,1.17],[n*.48,1.55],[n*1.13,1.45],[n*1.28,1.14],[n*.75,.92]],-.60,.12,A);
+   poly([[n*.52,1.21],[n*.61,1.53],[n*.90,1.62],[n*.78,1.16]],-.68,-.40,B);
+  }
+  rod([0,1.27,-.43],[0,1.06,-1.15],.045,steel);
+ }
+ if(!lite){
+  for(const n of [-1,1]){
+   ellipsoid(n*.64,.95,-.18,.13,.09,.20,steel,0,8,5);
+   panel(n*.64,.92,.01,.12,.07,.06,G,.35);
+   rod([n*.26,1.21,.18],[n*.62,1.07,-.11],.032,B);
+  }
+  // Matte panel seams and emissive identification strips, not recolours.
+  for(let i=0;i<3;i++)slab((i-1)*.12,1.27,.34,.052,.024,.065,i===1?G:steel,i===1?.24:0);
+ }
+ return M.finish();
+}
+// Stage141: a separate non-humanoid species, NOT a scaled boss robot.
+// The one-time GPU mesh has hand-layered skin, serrated mantle wings, veins,
+// head crest, ventral gills and glowing chromatophore patterns. All pigments
+// are baked into vertex colours (offline / WebGL1 / zero image downloads).
+let finalLeviathanMesh=null;
+function buildFinalLeviathanMesh(){
+ const M=robotMaker(),{ellipsoid,rod,panel,poly}=M;
+ const midnight=[.065,.090,.152],indigo=[.14,.17,.35],deep=[.11,.19,.29];
+ const bone=[.40,.40,.45],coral=[.79,.38,.28],vein=[.13,.65,.73];
+ const eye=[.97,.71,.36],ivory=[.68,.65,.61];
+ const fac=(a,b,c,col,em=0)=>{
+  const ab=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],
+    ac=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];
+  let n=[ab[1]*ac[2]-ab[2]*ac[1],ab[2]*ac[0]-ab[0]*ac[2],ab[0]*ac[1]-ab[1]*ac[0]];
+  const d=Math.hypot(...n)||1;n=n.map(t=>t/d);addTri(M.v,a,b,c,n,col,em);
+ };
+ // Closed torso and head: a living armoured carapace with a narrower
+ // ventral keel. The old broad dark ellipsoid read as a black disc under the
+ // creature from below; the keel keeps the silhouette organic and lighter.
+ ellipsoid(0,1.64,.02,.70,1.02,.94,deep,0,20,11);
+ ellipsoid(0,1.84,.18,.65,.76,.84,midnight,0,18,10);
+ ellipsoid(0,2.15,.80,.50,.48,.50,indigo,0,18,10);
+ panel(0,1.10,-.04,.30,.18,.86,indigo,0);
+ panel(0,.80,-.48,.22,.14,.62,deep,0);
+ panel(0,1.22,.34,.24,.11,.44,vein,.16);
+ // Biomechanical dorsal mantle, continuous layered scales over the spine.
+ for(let j=0;j<11;j++){
+  const z=-.75+j*.165,y=2.55+Math.sin(j*.56)*.13;
+  panel(0,y,z,.84-j*.008,.09,.23,j%3===0?bone:indigo,.025);
+  if(j%2===0)panel(0,y+.055,z,.11,.05,.22,vein,.35);
+ }
+ // Twice-surfaced membranes built as organic tapered triangular strips, not
+ // rigid wings bolted onto a robot. Skin tessellation is its patterned texture.
+ for(const side of [-1,1]){
+  const N=14,root=.43,span=2.04;
+  const edge=(k,front)=>{
+   const q=k/N,xx=side*(root+(span-root)*q);
+   const y=2.10+.26*Math.sin(q*Math.PI)-.28*q+.12*Math.sin(q*6.1);
+   const zz=front?(.37-.63*q+.11*Math.sin(q*4.4)):(-.73-1.15*q-.13*Math.sin(q*5));
+   return [xx,y,zz];
+  };
+  for(let j=0;j<N;j++){
+   const a=edge(j,true),b=edge(j+1,true),c=edge(j,false),d=edge(j+1,false);
+   const speck=.5+.5*Math.sin(j*2.83+side*1.7),
+    color=[.14+speck*.10,.17+speck*.065,.31+speck*.12],
+    underside=[.055+speck*.045,.12+speck*.065,.21+speck*.12];
+   fac(a,c,b,color);fac(b,c,d,color);
+   fac(b,c,a,underside);fac(d,c,b,underside);
+   // Irregular bioluminescent marbling inlaid between each rib.
+   const v0=a.map((x,k)=>x*.64+c[k]*.36),v1=b.map((x,k)=>x*.64+d[k]*.36);
+   rod(v0,v1,.018,j%3===0?coral:vein,j%3===0?.08:.26,5);
+  }
+  // Structural wing fingers and serrated trailing tips.
+  for(let j=1;j<=5;j++){
+   const at=edge(Math.round(j*N/6),true),aft=edge(Math.round(j*N/6),false);
+   rod([side*.53,2.23,.05],at,.043,bone,0,6);
+   rod(at,aft,.035,j%2?indigo:ivory,0,6);
+   const spike=[aft[0]+side*.14,aft[1]-.14,aft[2]-.39];
+   rod(aft,spike,.028,ivory,.015,6);
+  }
+  // Fleshy wing joint, emitting nodules, and sickle talons at each tip.
+  ellipsoid(side*.68,2.14,.0,.32,.24,.40,midnight,0,12,7);
+  for(let j=0;j<5;j++){
+   const x=side*(.73+j*.25),y=2.18+.17*Math.sin(j),z=.14-j*.13;
+   ellipsoid(x,y+.05,z,.085,.07,.095,j%2?vein:coral,.55,9,5);
+  }
+  rod([side*1.90,1.88,-.60],[side*2.14,1.44,-1.38],.047,ivory,0,7);
+  rod([side*2.14,1.44,-1.38],[side*2.06,1.21,-1.84],.024,bone,0,6);
+  // Twin horn crowns, six visible eyes and ribbed gill slits.
+  rod([side*.36,2.46,.89],[side*.63,3.15,1.18],.092,bone,0,9);
+  rod([side*.63,3.15,1.18],[side*.73,3.34,.95],.045,ivory,0,7);
+  for(let j=0;j<3;j++){
+   ellipsoid(side*(.24+j*.13),2.29-j*.13,1.11-j*.05,.09,.085,.062,eye,.75,10,7);
+   panel(side*.49,1.74-j*.13,.77-j*.17,.06,.11,.08,vein,.2);
+  }
+  for(let j=0;j<5;j++){
+   const zz=-.26-j*.20;
+   rod([side*.51,1.34-j*.05,zz],[side*(.83+j*.04),1.09-j*.08,zz-.16],.045,bone,0,7);
+   rod([side*(.83+j*.04),1.09-j*.08,zz-.16],
+       [side*(.87+j*.05),.78-j*.055,zz-.27],.025,indigo,0,6);
+  }
+ }
+ // Beaked maw and trailing rudder-tailed limbs; no legs, arms or guns.
+ poly([[-.20,2.12],[0,1.93],[.20,2.12],[0,2.32]],1.20,1.32,coral,.17);
+ rod([0,.78,-.65],[0,.32,-1.28],.16,deep,0,9);
+ rod([0,.34,-1.21],[0,.27,-2.12],.085,indigo,0,8);
+ for(const side of [-1,1])rod([side*.24,.87,-.55],
+  [side*.39,.38,-1.85],.055,ivory,0,7);
+ return M.finish();
+}
+// Cosmetic boss signature baked once per skin (never allocated each frame).
+// The same shared animated body is retained for physics and animation parity.
+function buildBossSignature(i,lite=false){
+ const M=robotMaker(),{poly,panel,slab,rod,fastener}=M;
+ const s=BOSS_SKINS[i],B=s.base,A=s.mark,K=RF.soot,detail=i%5;
+ const shape=(pts,z0,z1,c,em=0)=>poly(pts,z0,z1,c,em);
+ // An armored insignia visible over the destructible breastplate.
+ if(!lite){
+  panel(0,1.39,.900,.56,.42,.045,K);
+  panel(0,1.39,.931,.50,.35,.026,B);
+  const beams=2+(i%4);
+  for(let j=0;j<beams;j++){
+   const x=(j-(beams-1)/2)*(.36/(beams-1));
+   if(detail===0)rod([x,1.23,.959],[-x,1.56,.962],.013,A,.12,5);
+   if(detail===1)rod([x,1.23,.960],[x,1.57,.960],.015,j%2?A:RF.light,.13,5);
+   if(detail===2)rod([x,1.23,.961],[x+.15,1.54,.962],.013,A,.10,5);
+   if(detail===3){
+    rod([x,1.23,.962],[x+.075,1.40,.962],.013,A,.10,5);
+    rod([x+.075,1.40,.962],[x,1.57,.962],.013,A,.10,5);
+   }
+   if(detail===4)rod([x,1.23,.962],[x+.04*Math.sin(j*2.2+i),1.56,.962],.015,A,.13,5);
+  }
+  const cy=1.41,off=.11;
+  if(i%3===0)shape([[-off,cy],[0,cy+.15],[off,cy],[0,cy-.15]],.965,.993,A,.20);
+  else if(i%3===1){
+   shape([[-off,cy+.05],[0,cy+.17],[off,cy+.05],[0,cy-.07]],.965,.993,A,.19);
+   panel(0,cy-.115,.995,.15,.025,.020,A);
+  }else{
+   shape([[-off,cy-.06],[0,cy+.15],[off,cy-.06]],.965,.994,A,.20);
+   panel(0,cy-.105,.992,.16,.025,.020,RF.light);
+  }
+  // Stage166: 19 *authored* symbols, mirrored in Canvas. Bright etched
+  // strokes sit proud of the armor, not procedurally resampled numbers.
+  for(const path of BOSS_EMBLEMS[i])for(let k=1;k<path.length;k++){
+   const a=path[k-1],b=path[k];
+   rod([a[0]*.182,1.40+a[1]*.170,1.016],
+       [b[0]*.182,1.40+b[1]*.170,1.016],.017,A,.32,5);
+  }
+  for(let j=0;j<5;j++)if((i+1)&(1<<j))
+   slab(-.28+j*.14,1.10,.75,.080,.030,.035,A,.09);
+ }
+ // Stage167: independent high-contrast wing outlines, including damaged LOD.
+ // Baked once into both mesh tiers, keeping runtime draw count identical.
+ const wing=BOSS_WING_PROFILES[i],crown=BOSS_CROWN_PROFILES[i];
+ for(const side of [-1,1]){
+  const pts=wing.map(([x,y])=>[side*x,y]);
+  M.polyExact(pts,.465,.55,B);
+  for(let k=1;k<pts.length;k+=2){
+   const a=pts[k-1],b=pts[k];
+   rod([a[0],a[1],.558],[b[0],b[1],.558],.013,A,.13,5);
+  }
+ }
+ for(let k=1;k<crown.length;k++){
+  const a=crown[k-1],b=crown[k];
+  rod([a[0],a[1],.24],[b[0],b[1],.24],.028,A,.16,6);
+ }
+ // Boss heads and shoulder exoskeletons remain distinct when chest plate is destroyed.
+ const height=.15+(i%4)*.047,width=.23+(i%3)*.035;
+ for(let side of [-1,1]){
+  const x=side*(.31+(i%3)*.045),top=2.21+height;
+  if(detail===0){
+   rod([x,2.17,.02],[side*(.39+width),top,.04],.045,B,0,7);
+   rod([side*(.39+width),top,.04],[side*(.47+width),top+.11,-.04],.022,A,0,6);
+  }else if(detail===1){
+   shape([[side*.24,2.15],[side*.39,top+.12],[side*.50,2.19]],-.18,.15,B);
+   panel(side*.39,top-.02,.160,.085,.12,.026,A,.15);
+  }else if(detail===2){
+   rod([x,2.17,-.04],[x,top+.12,-.10],.040,B,0,8);
+   rod([x,top+.12,-.10],[side*.55,top+.18,-.20],.021,A,.12,6);
+  }else if(detail===3){
+   shape([[side*.27,2.16],[side*.35,top+.19],[side*.53,top+.06],[side*.43,2.21]],-.17,.18,B);
+   rod([side*.31,2.20,.18],[side*.44,top+.09,.20],.025,A,.15,6);
+  }else{
+   rod([x,2.18,-.11],[side*.51,top+.10,-.14],.048,B,0,8);
+   rod([side*.51,top+.10,-.14],[side*.66,top+.10,.02],.020,A,0,7);
+  }
+  const shoulderY=1.63+(i%3)*.055;
+  // Four different exoskeletons crossed with five crest geometries.
+  const family=i%4;
+  if(family===0){
+    shape([[side*.60,1.72],[side*.88,1.97],[side*1.04,1.89],[side*.80,1.52]],-.21,.26,B);
+    if(!lite)rod([side*.80,1.68,.28],[side*1.00,1.92,.30],.024,A,.10,6);
+  }else if(family===1){
+    shape([[side*.53,1.75],[side*.91,1.78],[side*1.01,1.55],[side*.78,1.40]],.04,.31,B);
+    if(!lite)panel(side*.86,1.65,.335,.18,.10,.04,A,.16);
+  }else if(family===2){
+    rod([side*.58,1.54,-.21],[side*(.92+.025*(i%3)),2.10,-.32],.055,B,0,7);
+    if(!lite)rod([side*.72,1.85,-.25],[side*.95,2.15,-.42],.023,A,.13,6);
+  }else{
+    shape([[side*.57,1.52],[side*.79,1.92],[side*.96,1.79],[side*.73,1.43]],.21,.46,B);
+    if(!lite)panel(side*.74,1.72,.470,.13,.23,.04,A,.10);
+  }
+  if(!lite){
+   shape([[side*.53,shoulderY-.13],[side*.83,shoulderY-.05],
+     [side*(.91+(i%4)*.029),shoulderY+.21],[side*.61,shoulderY+.15]],.36,.455,B);
+   rod([side*.58,shoulderY+.12,.470],[side*.84,shoulderY+.08,.470],.020,A,.18,6);
+   fastener(side*.69,shoulderY,.48,.022,A);
+  }
+ }
+ if(!lite){
+  // Distinct asymmetric dorsal aerial/spine creates extra silhouette identity.
+  const asym=(i%2)?1:-1;
+  rod([asym*.31,1.68,-.34],[asym*(.42+.035*(i%4)),2.03+.045*(i%3),-.43],.035,B,0,7);
+  panel(asym*.48,1.83,-.43,.07,.13,.06,A,.13);
+ }
+ return M.finish();
+}
+const bossSignatures=[];
+const bossSignaturesLite=[];
 const airRobotVariants={};
 function initRobotFoundry(){
   const keys=['scout','charger','shooter','brute','sniper','medic','warden','artillery','raider','drone','boss'];
@@ -6994,19 +8930,40 @@ function initRobotFoundry(){
     };
   }
  for(const kind of ['skyhunter','skyguard','stormray'])airRobotVariants[kind]=buildRobotAirframeVariant(kind);
+ for(const kind of Object.keys(ENDEMIC_GROUND))endemicGroundMeshes[kind]=buildEndemicGroundSkin(kind);
+ for(const kind of Object.keys(ENDEMIC_AIR)){
+  airRobotVariants[kind]=buildEndemicAirframe(kind,false);
+  airRobotVariantsLite[kind]=buildEndemicAirframe(kind,true);
+ }
+ for(let i=0;i<BOSS_SKINS.length;i++){bossSignatures[i]=buildBossSignature(i);bossSignaturesLite[i]=buildBossSignature(i,true);}
+ finalLeviathanMesh=buildFinalLeviathanMesh();
  if(glReady)robotDebrisMesh=buildRobotDebrisMesh();
 }
 function drawEnemyModel(e,g,p){
   const dx=e.x-p.x,dz=e.z-p.z,d=Math.hypot(dx,dz);
-  if(d>39 || e.dead)return;
+  if(d>(e.megaBoss?95:39) || e.dead)return;
+  if(e.megaBoss){
+    // Physically larger, never a humanoid pack or articulated walking limbs.
+    const cy=Number.isFinite(e.feetY)?e.feetY:floorHeight(e.x,e.z);
+    const yaw=Number.isFinite(e.robotYaw)?e.robotYaw:Math.atan2(p.x-e.x,p.z-e.z);
+    gl.uniform1f(u.uMatOverride,4);
+    gl.uniform1f(u.uRobotDamage,clamp(1-e.hp/Math.max(1,e.maxhp),0,1));
+    const tint=e.flash>0?[1.45,1.29,1.2]:[1,1,1];
+    draw(finalLeviathanMesh,e.x,cy+Math.sin(g.t*2.5)*.12,e.z,
+      2.5,2.5,2.5,yaw,tint,.085+.05*Math.sin(g.t*3.1),
+      .075*Math.sin(g.t*1.7));
+    gl.uniform1f(u.uMatOverride,0);
+    gl.uniform1f(u.uRobotDamage,0);
+    return;
+  }
   // Shared animated drone core; advanced flyers have individual airframe skins.
-  const kind=e.boss?'boss':e.airborne?'drone':e.type,pack=robotFoundry[kind]||robotFoundry.shooter;
+  const kind=e.boss?'boss':e.airborne?'drone':enemyBehaviorRole(e.type),pack=robotFoundry[kind]||robotFoundry.shooter;
   if(!pack)return;
   // Advanced flyers have their own complete airframe. Rendering a whole
   // humanoid drone *under* the manta/interceptor skin superimposed two robots
   // (most obvious when a stormray came close to the camera).
   const completeAirframe=e.airborne?airRobotVariants[e.type]:null;
-  const r=e.boss?1.75:Math.max(.76,Math.min(1.31,e.radius/.51));
+  const r=e.megaBoss?2.5:e.boss?1.75:Math.max(.76,Math.min(1.31,e.radius/.51));
   const floor=Number.isFinite(e.feetY)?e.feetY:floorHeight(e.x,e.z);
   const hover=kind==='drone'||kind==='medic';
   const dMotion=clamp(Number(e.robotMotion)||0,0,1);
@@ -7019,11 +8976,15 @@ function drawEnemyModel(e,g,p){
   const mobile=touchOnly||save.settings.quality===0;
   const full=(!mobile&&d<18)||(mobile&&d<8)||(e.boss&&d<20);
   const reduced=(!full || (save.settings.quality===0&&d>5));
-  const tint=e.flash>0?[1.22,1.10,1.08]:e.airborne?
+  const skinId=bossSkinIndex(e,g.sector),skin=skinId>=0?BOSS_SKINS[skinId]:null;
+  const tint=e.flash>0?[1.22,1.10,1.08]:skin?
+    skin.base.map(c=>.59+c*1.65):e.airborne?
     e.color.map(c=>.76+.49*c):[1,1,1];
   const pitchOffset=e.stun>0?Math.sin(g.t*17+e.id)*.03:0;
   gl.uniform1f(u.uMatOverride,4);
   gl.uniform1f(u.uRobotDamage,clamp(1-e.hp/Math.max(1,e.maxhp),0,1));
+  gl.uniform1f(u.uBossStyle,skinId);
+  if(skin)gl.uniform3fv(u.uBossAccent,skin.mark);
   const hitKick=Math.max(0,Number(e.hitReact)||0);
   const hitTilt=hitKick*.33*Math.sin((.24-hitKick)*34);
   const turnLean=Number(e.robotLean)||0;
@@ -7034,8 +8995,13 @@ function drawEnemyModel(e,g,p){
   try{
     // Mobile and distant targets keep the existing low-detail silhouette;
     // the advanced mesh is reserved for close inspection / high detail.
-    if(completeAirframe&&full)draw(completeAirframe,e.x,foot,e.z,r,r,r,yaw,tint,0,bodyTilt);
+    if(completeAirframe&&(full||airRobotVariantsLite[e.type]))
+      draw(full?completeAirframe:airRobotVariantsLite[e.type],e.x,foot,e.z,r,r,r,yaw,tint,0,bodyTilt);
     else draw((full?pack.body:pack.bodyLite)||pack.body,e.x,foot,e.z,r,r,r,yaw,tint,0,bodyTilt);
+    if(!e.airborne&&endemicGroundMeshes[e.type])
+      draw(endemicGroundMeshes[e.type],e.x,foot,e.z,r,r,r,yaw,tint,0,bodyTilt);
+    if(skin&&!full&&bossSignaturesLite[skinId])
+      draw(bossSignaturesLite[skinId],e.x,foot,e.z,r,r,r,yaw,[1,1,1],0,bodyTilt);
     // Armor has a *visible lifecycle*: protruding plates break away permanently.
     // Stage is derived from HP, so older saves load without extra migration.
     if(full&&!completeAirframe){
@@ -7045,6 +9011,10 @@ function drawEnemyModel(e,g,p){
       if(condition>.71 && pack.armorLeft)draw(pack.armorLeft,e.x,foot,e.z,r,r,r,yaw,tint,0,bodyTilt);
       if(condition>.29 && pack.armorRight)draw(pack.armorRight,e.x,foot,e.z,r,r,r,yaw,tint,0,bodyTilt);
       if((e.elite||e.boss)&&pack.eliteRig)draw(pack.eliteRig,e.x,foot,e.z,r,r,r,yaw,tint,.07,bodyTilt);
+      if(skin){
+        const signature=condition>.46?bossSignatures[skinId]:bossSignaturesLite[skinId];
+        if(signature)draw(signature,e.x,foot,e.z,r,r,r,yaw,[1,1,1],0,bodyTilt);
+      }
       // Volumetric optic flare; brighter when target is locked or taking aim.
       const opticPower=e.telegraph>0?.84:(e.attack<.37?.46:.13);
       const flicker=e.stun>0?.3:.85+.15*Math.sin(g.t*9+e.id);
@@ -7055,6 +9025,11 @@ function drawEnemyModel(e,g,p){
         draw(geom.orb,...at,r*.046,r*.029,r*.014,yaw,e.color,opticPower*flicker*.7);
       }
     }
+    // Stage164: an endemic aircraft is ONE complete mesh. Stage163 still
+    // attached the original drone's rotating engines and damaged drone rig to
+    // these silhouettes, making every species appear partially identical.
+    // Legacy flyers still receive their original articulated equipment.
+    if(!completeAirframe){
     if(kind==='drone'){
       for(const side of [-1,1]){
         if(!reduced){
@@ -7146,6 +9121,15 @@ function drawEnemyModel(e,g,p){
       const pulse=.09+.30*Math.max(0,Math.sin(g.t*(9+damage*9)+e.id)) + (Number(e.robotDamageHeat)||0)*.25;
       if(pack.reactor && d<(mobile?6.5:20))draw(pack.reactor,e.x,foot,e.z,r,r,r,yaw,[1,1,1],pulse);
     }
+    }else if(full&&(Number(e.attackPulse)||0)>.005){
+      // Compact muzzle flash at the endemic craft's OWN nose, not an old
+      // robot arm or a pair of bolted-on generic drone thrusters.
+      const f=clamp((Number(e.attackPulse)||0)/.19,0,1);
+      const pt=world(0,r*1.17,r*.72);
+      draw(geom.orb,...pt,r*(.12+f*.12),r*(.09+f*.08),r*(.12+f*.12),yaw,e.color,f*.9);
+    }
+    // HUD health bars are not part of the robot's painted metal surface.
+    if(skin)gl.uniform1f(u.uBossStyle,-1);
     if(e.maxhp>=120){
       const health=clamp(e.hp/e.maxhp,0,1),pt=world(0,r*2.44,0);
       draw(geom.cube,...pt,r*1.45,.038,.085,yaw,RF.dark,0);
@@ -7153,6 +9137,7 @@ function drawEnemyModel(e,g,p){
       draw(geom.cube,...hpPt,r*1.45*health,.042,.087,yaw,health>.33?[.25,.79,.59]:[.92,.30,.23],.54);
     }
   }finally{
+    gl.uniform1f(u.uBossStyle,-1);
     gl.uniform1f(u.uMatOverride,-1);
     gl.uniform1f(u.uRobotDamage,0);
   }
@@ -7490,6 +9475,22 @@ function renderOperator(g,p){
  }
  // Reinforced back frame and layered exhaust vents on advanced suits.
  block(0,1.18,-.225,.45,.43,.16,c.shadow);
+ // Distinct jetpack hardware behind the unarmored robot, mirrored in Canvas.
+ const jet=p.jetpackType??-1;
+ if(jet>=0&&jet<JETPACK_CATALOG.length){
+  const core=jet===0?[.28,.43,.50]:jet===1?[.29,.58,.62]:[.38,.34,.70];
+  const glow=jet===0?[1,.61,.24]:jet===1?[.18,1,.82]:[.72,.49,1];
+  block(0,1.18,-.38,jet===2?.40:.36,.56,.19,core,.15);
+  for(const side of [-1,1]){
+   block(side*.19,1.18,-.52,jet===2?.18:.135,.43,.21,c.black);
+   block(side*.19,.94,-.54,.15,.13,.14,glow,.4);
+   block(side*.19,1.40,-.52,.09,.10,.08,glow,.3);
+  }
+  if(jet===1){block(0,1.54,-.47,.16,.14,.12,glow,.3);block(0,.86,-.43,.32,.09,.16,core,.1);}
+  if(jet===2){block(0,1.18,-.60,.24,.25,.10,glow,.45);block(0,1.55,-.43,.33,.08,.13,glow,.4);}
+  const active=jet===2&&p.flying||jet<2&&(p.jetpackHover||input.flyUp||input.keys?.Space)&&p.energy>0;
+  if(active)for(const side of [-1,1]){block(side*.19,.77,-.56,.09,.17,.09,glow,.9);block(side*.19,.65,-.57,.045,.16,.045,glow,.6);}
+ }
  for(const side of [-1,1]){
   block(side*.17,1.12,-.334,.12,.33,.12,c.black);
   if(degree>=4)block(side*.17,1.12,-.405,.085,.23,.07,c.light);
@@ -7627,6 +9628,11 @@ function drawFallbackOperator(ctx,p,size){
  }
  plate(0,-.01,.68,.24,rgb(c.black));plate(0,-.28,.81,.78,rgb(c.primary));
  plate(0,-.28,.69,.59,rgb(c.light));plate(0,-.31,.08,.45,rgb(c.shadow));
+ if((p.jetpackType??-1)>=0){
+  const jet=p.jetpackType,col=jet===0?'#496875':jet===1?'#45a8a1':'#7b62c3',fire=jet===0?'#ff9d57':jet===1?'#70fbd1':'#c7a1ff';
+  for(const side of [-1,1]){plate(side*.45,-.28,.18,.56,col);plate(side*.45,.08,.13,.13,fire);}
+  if(jet===2)plate(0,-.36,.22,.32,fire);
+ }
  // A single neck-pivot rotation keeps the fallback visor/chin attached to
  // the looking head, as in the fully three-dimensional operator.
  plate(0,-.73,.24,.24,rgb(c.joint));
@@ -7651,6 +9657,7 @@ function drawFallbackOperator(ctx,p,size){
  if(gunId===7){for(const y of [-.09,.09])plate(.20,y,.27,.055,signal);}
  if(gunId===8){plate(.11,.11,.26,.24,metal);plate(.11,.11,.19,.19,low);}
  if(gunId===9){for(const y of [-.105,.105])plate(.10,y,.23,.065,signal);}
+ if(gunId===10){for(const y of [-.12,.12])plate(.20,y,.40,.06,signal);plate(.48,0,.12,.12,signal);}
  ctx.restore();
  if(c.grade>0)for(const s of [-1,1])plate(s*.49,-.46,.19,.17,rgb(c.accent));
  // Match WebGL's hit flash when WebGL is unavailable (Android Canvas path).
@@ -7697,7 +9704,7 @@ function heldWeaponMuzzleWorld(g,p){
   z:p.z+right[2]*x+up[2]*y+forward[2]*z};
 }
 function renderHeldWeapon(g,p,eye,dir){
- // A modular multi-part viewmodel: different silhouettes for all ten guns.
+ // A modular multi-part viewmodel: distinct silhouettes for all guns.
  // Procedural geometry only; no external models or textures are required.
  if(!glReady)return;
  gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -7720,7 +9727,7 @@ function renderHeldWeapon(g,p,eye,dir){
  function part(x,y,z,sx,sy,sz,color,e=0,shape=geom.bevel){
    draw(shape,...a(x,y,z),sx*.58,sy*.58,sz*.64,yaw,color,e);
  }
- const compact=(idx===5||idx===9),heavy=(idx===2||idx===4||idx===8);
+ const compact=(idx===5||idx===9),heavy=(idx===2||idx===4||idx===8||idx===10);
  const long=(idx===2||idx===6),twin=(idx===1||idx===8);
  const bodyLen=compact?.44:heavy?.76:.61;
  const barrelLen=long?.96:compact?.35:heavy?.68:.62;
@@ -7788,6 +9795,10 @@ function renderHeldWeapon(g,p,eye,dir){
      part(x0+side*.115,y0+.03,.74,.09,.13,.39,black,0,geom.cylinder);
      part(x0+side*.12,y0+.04,.86,.043,.072,.25,glow,.53,geom.cylinder);
    }
+ }else if(idx===10){ // Phase projector: green containment loops and crystal.
+  for(const side of [-1,1])part(x0+side*.16,y0+.08,.62,.042,.13,.40,edge);
+  part(x0,y0+.14,.76,.16,.16,.16,glow,1.5,geom.orb);
+  part(x0,y0+.11,1.0,.23,.045,.23,glow,.35,geom.ring);
  }
  // Gloved support hand: soft joints rather than a floating weapon.
  if(!compact){
@@ -7810,6 +9821,19 @@ function drawEnergyTail(b,color,width,maxLength,glow=1.1){
  const yaw=Math.atan2(vx,vz),tilt=-Math.atan2(vy,Math.hypot(vx,vz));
  draw(geom.tracer||geom.cylinder,x,y,z,width,width,len,yaw,color,glow,tilt);
 }
+// Pure display-only transformation, leaving the saved shard state and all
+// collision/flight math untouched. The cutoff avoids subpixel depth specks.
+function robotDebrisVisual(sh){
+ const life=Number(sh?.life),size=Number(sh?.size);
+ if(!Number.isFinite(life)||!Number.isFinite(size)||size<=0||life<=.055)return null;
+ const dissolve=Math.pow(clamp((life-.055)/.53,0,1),.85);
+ const scale=size*(sh.rested?.76:1)*dissolve;
+ if(scale<.012)return null;
+ const c=Array.isArray(sh.color)&&sh.color.length===3?sh.color:[.36,.47,.54];
+ const color=c.map(v=>clamp(Number.isFinite(v)?v:.4,0,1));
+ const glow=sh.glow?.18*clamp((life-.055)/.20,0,1):0;
+ return {scale,color,glow};
+}
 function render(){if(!game)return;if(!glReady){renderFallback();return;}const g=game,p=g.p,tt=themes[sectorStyle%themes.length];
 // Physically restrained weapon sway and recoil, kept separate from the 3D scene.
 const gunEl=$('gun');if(gunEl){const bob=p.walk?Math.sin(g.t*11)*3.5:Math.sin(g.t*1.9)*.65;
@@ -7817,7 +9841,7 @@ const gunEl=$('gun');if(gunEl){const bob=p.walk?Math.sin(g.t*11)*3.5:Math.sin(g.
 let width=innerWidth,height=innerHeight;const post=save.settings.quality===2&&!!postProgram&&ensurePost();gl.bindFramebuffer(gl.FRAMEBUFFER,post?postFbo:null);gl.viewport(0,0,glCanvas.width,glCanvas.height);gl.clearColor(...tt.fog,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(program);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,materialAlbedo);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,materialNormals);gl.activeTexture(gl.TEXTURE0);let camY=1.47+(p.feetY||0)+Math.sin(g.t*10)*(p.walk? .028:0)+(p.recoil||0)*-.045;const camera=externalCameraEnabled()?operatorCameraPose(p):null;let eye=camera?camera.eye:[p.x,camY,p.z],dir=camera?camera.dir:[Math.sin(p.yaw)*Math.cos(p.pitch),Math.sin(p.pitch),Math.cos(p.yaw)*Math.cos(p.pitch)];matView=lookAt(...eye,eye[0]+dir[0],eye[1]+dir[1],eye[2]+dir[2]);matProj=perspective((touchOnly&&height>width?79:73)*Math.PI/180,width/height,.045,60);gl.uniformMatrix4fv(u.uView,false,matView);gl.uniformMatrix4fv(u.uProj,false,matProj);gl.uniform3fv(u.uEye,eye);gl.uniform3fv(u.uFog,tt.fog);gl.uniform1f(u.uTime,g.t);gl.uniform3fv(u.uAccent,tt.accent);gl.uniform3fv(u.uCamDir,dir);gl.uniform1f(u.uQuality,save.settings.quality);gl.uniform1f(u.uShotFlash,clamp((p.shotGlow||0)*6,0,1.5));gl.uniform1f(u.uMatOverride,-1);backdrop(tt,p,g.t);
 const features=mapFeatures.filter(f=>hypot(f.x-p.x,f.z-p.z)<24).sort((a,b)=>hypot(a.x-p.x,a.z-p.z)-hypot(b.x-p.x,b.z-p.z));
 const lamps=[];for(let i=0;i<3;i++){let f=features[i];lamps.push(f?f.x:(p.x+dir[0]*7),f?(f.kind===3?3.55:3.15):3.1,f?f.z:(p.z+dir[2]*7));}
-gl.uniform3fv(u['uLampPos[0]'],new Float32Array(lamps));drawWorld();drawEnvironmentDetails(g,tt);drawRouteBeacons(g,tt);drawDevices(g);
+gl.uniform3fv(u['uLampPos[0]'],new Float32Array(lamps));drawWorld(eye,dir);drawEnvironmentDetails(g,tt);drawRouteBeacons(g,tt);drawDevices(g);
 if(g.portalReady){
   let tm=g.t,xx=portal.x,zz=portal.z,py=floorHeight(xx,zz);
   draw(geom.ring,xx,1.5+py,zz,1.25,1.25,1.25,tm*.7,tt.accent,1.45,.35);
@@ -7860,34 +9884,47 @@ for(const node of g.nodes){if(node.dead||distance(node,p)>31)continue;
  draw(geom.orb,node.x,1.32+floorHeight(node.x,node.z),node.z,.39,.39,.39,g.t*1.4,col,1.75);
 }
 for(const enemy of g.enemies){if(enemy.dead)continue;
-  if(enemy.boss && enemy.ultWarn>0 && distance(p,enemy)<29){
-   const yy=.05+(enemy.feetY||0),progress=1-enemy.ultWarn/1.85;
+  if(enemy.boss && !enemy.megaBoss && !enemy.airborne && enemy.ultWarn>0 && distance(p,enemy)<29){
+   const yy=.05+enemyVisualFloor(enemy),progress=1-enemy.ultWarn/1.85;
    draw(geom.ring,enemy.x,yy,enemy.z,10.3,.08,10.3,g.t*1.8,[1,.34,.12],1.25);
    draw(geom.ring,enemy.x,yy+.06,enemy.z,2+8.3*progress,.07,2+8.3*progress,-g.t,[1,.71,.24],.96);
   }
 
   if(enemy.telegraph>0&&enemy.lockTarget&&distance(p,enemy)<28){
-    const ex=enemy.lockTarget.x-enemy.x,ez=enemy.lockTarget.z-enemy.z,l=hypot(ex,ez);
-    if(l>.1){draw(geom.cube,(enemy.x+enemy.lockTarget.x)*.5,1.02,(enemy.z+enemy.lockTarget.z)*.5,.021,.023,l,Math.atan2(ex,ez),[1,.12,.29],1.4);
-    draw(geom.ring,enemy.lockTarget.x,.07,enemy.lockTarget.z,.76,.044,.76,g.t*1.3,[1,.2,.38],1.5);}
+    const ex=enemy.lockTarget.x-enemy.x,ez=enemy.lockTarget.z-enemy.z,
+     horizontal=hypot(ex,ez),fromY=enemyVisualFloor(enemy)+1.02,
+     targetFloor=Number.isFinite(enemy.lockTarget.feetY)?enemy.lockTarget.feetY:floorHeight(enemy.lockTarget.x,enemy.lockTarget.z),
+     toY=targetFloor+1.02,dy=toY-fromY,len=hypot(horizontal,dy);
+    if(horizontal>.1){
+      draw(geom.cube,(enemy.x+enemy.lockTarget.x)*.5,(fromY+toY)*.5,
+       (enemy.z+enemy.lockTarget.z)*.5,.021,.023,len,Math.atan2(ex,ez),[1,.12,.29],1.4,
+       -Math.atan2(dy,horizontal));
+      draw(geom.ring,enemy.lockTarget.x,targetFloor+.07,enemy.lockTarget.z,
+       .76,.044,.76,g.t*1.3,[1,.2,.38],1.5);
+    }
   }
-  if(save.settings.quality>0&&hypot(enemy.x-p.x,enemy.z-p.z)<19){let r=enemy.radius*(enemy.boss?2.05:1.22);draw(geom.orb,enemy.x,.032+(enemy.type==='drone'?floorHeight(enemy.x,enemy.z):(Number.isFinite(enemy.feetY)?enemy.feetY:floorHeight(enemy.x,enemy.z))),enemy.z,r*2,.012,r*2,0,[.055,.063,.075],0);}
-  if(enemy.elite&&save.settings.quality>0){draw(geom.ring,enemy.x,.32+(Number.isFinite(enemy.feetY)?enemy.feetY:floorHeight(enemy.x,enemy.z)),enemy.z,1.1,.08,1.1,g.t,[1,.56,.26],.95);}
-  if(enemy.type==='warden'&&save.settings.quality>0){draw(geom.ring,enemy.x,1.35+(Number.isFinite(enemy.feetY)?enemy.feetY:floorHeight(enemy.x,enemy.z)),enemy.z,8.2,.09,8.2,g.t*.25,[.18,.53,1],.68);}
-  if(enemy.type==='artillery'&&save.settings.quality>0){draw(geom.ring,enemy.x,.35+(Number.isFinite(enemy.feetY)?enemy.feetY:floorHeight(enemy.x,enemy.z)),enemy.z,.8,.13,.8,g.t,[1,.46,.14],1.0);}
+  // Stage161: no opaque synthetic contact discs (wrong deck and visible through edges).
+  if(enemy.elite&&save.settings.quality>0){draw(geom.ring,enemy.x,.32+(enemyVisualFloor(enemy)),enemy.z,1.1,.08,1.1,g.t,[1,.56,.26],.95);}
+  if(enemy.type==='warden'&&save.settings.quality>0){draw(geom.ring,enemy.x,1.35+(enemyVisualFloor(enemy)),enemy.z,8.2,.09,8.2,g.t*.25,[.18,.53,1],.68);}
+  if(enemy.type==='artillery'&&save.settings.quality>0){draw(geom.ring,enemy.x,.35+(enemyVisualFloor(enemy)),enemy.z,.8,.13,.8,g.t,[1,.46,.14],1.0);}
   drawEnemyModel(enemy,g,p);drawEnemyVanguard(enemy,g,p);
 }
-// Detached armor survives briefly, bounces, then evaporates; never a permanent shadow.
+// Detached robot armor is opaque metal, not an alpha-blended particle.
+// Stage169: fading its tint to black made clearly visible black squares on
+// the floor (particularly on Android when a group of fragments came to rest).
+// Instead keep the actual metal pigment and *shrink* the geometry at the end
+// of its lifetime. This requires no blend/order changes or extra GPU passes.
 if(glReady && robotDebrisMesh && g.robotDebris?.length){
  gl.uniform1f(u.uMatOverride,4);
  const maxShardsRendered=save.settings.quality===0?8:touchOnly?17:36;
  let visibleShards=0;
  for(const sh of g.robotDebris){
   if(hypot(sh.x-p.x,sh.z-p.z)>18)continue;
+  const visual=robotDebrisVisual(sh);
+  if(!visual)continue;
   if(visibleShards++>=maxShardsRendered)break;
-  const fade=clamp(sh.life/.42,0,1);
-  const scale=sh.size*(sh.rested?.76:1);
-  draw(robotDebrisMesh,sh.x,sh.y,sh.z,scale,scale,scale,sh.rx,sh.color.map(v=>v*fade),sh.glow?fade*.18:0,sh.rz);
+  draw(robotDebrisMesh,sh.x,sh.y,sh.z,
+   visual.scale,visual.scale,visual.scale,sh.rx,visual.color,visual.glow,sh.rz);
  }
  gl.uniform1f(u.uMatOverride,-1);
 }
@@ -7909,7 +9946,7 @@ for(const f of (g.impactFx||[])){
 for(const b of (g.projectiles||[])){
  const point=b.visualPoint||b;
  if(hypot(point.x-p.x,point.z-p.z)>40)continue;
- draw(geom.spark||geom.orb,point.x,point.y,point.z,b.rad*2,b.rad*2,b.rad*2,g.t*2,b.w.color,2.4);
+ draw(b.w.phase?geom.orb:(geom.spark||geom.orb),point.x,point.y,point.z,b.rad*2,b.rad*2,b.rad*2,g.t*2,b.w.color,b.w.phase?3.1:2.4);
  if(save.settings.quality>0){
    drawEnergyTail(b,b.w.color,b.rad*1.15,1.25,1.35);
    draw(geom.ring,point.x,point.y,point.z,b.rad*2.5,b.rad*2.5,b.rad*2.5,g.t,b.w.color,.58);
@@ -7934,13 +9971,13 @@ let renderedSparks=0;const maxSparks=save.settings.quality===0?75:touchOnly?110:
 for(let i=g.particles.length-1;i>=0&&renderedSparks<maxSparks;i--){
  const pfx=g.particles[i];renderedSparks++;
  const life=clamp(pfx.life/Math.max(.01,pfx.maxLife||.6),0,1);
- const scale=(.037+.031*life)*Math.sqrt(life);
+ const scale=pfx.fxDust?(pfx.fxSize||.052)*(.65+.35*life)*Math.sqrt(life):(.037+.031*life)*Math.sqrt(life);
  const vx=Number(pfx.vx)||0,vy=Number(pfx.vy)||0,vz=Number(pfx.vz)||0;
  const speed=Math.hypot(vx,vy,vz);
  const yaw=speed>.001?Math.atan2(vx,vz):Number(pfx.a)||0;
  const tilt=speed>.001?-Math.atan2(vy,Math.hypot(vx,vz)):0;
- const mesh=save.settings.quality===0?geom.octa:(geom.spark||geom.orb);
- draw(mesh,pfx.x,pfx.y,pfx.z,scale,scale,scale*(1.2+Math.min(3,speed*.38)),yaw,pfx.col||[1,.65,.32],.5+2*life,tilt);
+ const mesh=pfx.fxDust?geom.octa:(save.settings.quality===0?geom.octa:(geom.spark||geom.orb));
+ draw(mesh,pfx.x,pfx.y,pfx.z,scale,scale,scale*(pfx.fxDust?1.5:1.2+Math.min(3,speed*.38)),yaw,pfx.col||[1,.65,.32],pfx.fxDust?.15+life*.30:.5+2*life,tilt);
 }
 // Draw peers with the existing detailed operator model in both camera modes.
 if(typeof mpMatchRenderOperators==='function')mpMatchRenderOperators(g);
@@ -8012,11 +10049,173 @@ function makeSteelAtlas(theme,variant){
 }
 function wallTexture(theme,variant){let id=theme*2+variant;if(!steelAtlas.has(id))steelAtlas.set(id,makeSteelAtlas(theme,variant));return steelAtlas.get(id)}
 // Detailed silhouette renderer for the no-WebGL emergency mode; no neon polygons.
+function drawFallbackLeviathan(ctx,e,size,t){
+ const S=Math.max(12,size),pulse=.76+.24*Math.sin(t*4.3);
+ ctx.save();ctx.scale(S,S);
+ const shell=(pts,fill,stroke='#142237')=>{
+  ctx.fillStyle=fill;ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);
+  for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i][0],pts[i][1]);
+  ctx.closePath();ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=.024;ctx.stroke();
+ };
+ // Manta/leviathan, manta wings; absolutely no feet or humanoid arms.
+ for(const side of [-1,1]){
+  const wing=[[side*.27,-.25],[side*.73,-.48],[side*1.46,-.38],
+   [side*1.87,-.48],[side*1.61,-.13],[side*1.93,.04],
+   [side*1.34,.28],[side*.77,.33],[side*.37,.18]];
+  shell(wing,'#293552','#111726');
+  shell([[side*.55,-.28],[side*1.35,-.36],[side*1.62,-.40],
+   [side*1.31,-.12],[side*.62,.02]],'#42516b','#2a3953');
+  ctx.strokeStyle='rgba(61,211,223,.7)';ctx.lineWidth=.020;
+  for(let j=0;j<6;j++){
+   const q=.15+j*.13;
+   ctx.beginPath();ctx.moveTo(side*.41,-.21);
+   ctx.lineTo(side*(.60+q*1.22),-.25+j*.055);
+   ctx.stroke();
+  }
+  ctx.fillStyle='#ad9ba4';
+  for(let j=0;j<4;j++)shell([
+   [side*(1.25+j*.12),.20],[side*(1.32+j*.12),.34+j*.025],
+   [side*(1.35+j*.12),.19]],'#8a8592');
+ }
+ // Three-dimensional central shell and pointed head.
+ shell([[-.50,-.30],[-.28,-.54],[0,-.66],[.28,-.54],[.50,-.30],
+  [.48,.14],[.26,.46],[0,.64],[-.26,.46],[-.48,.14]],'#18253b');
+ shell([[-.35,-.46],[0,-.56],[.35,-.46],[.29,.29],[0,.52],[-.29,.29]],'#45516b');
+ for(let j=0;j<7;j++){
+  ctx.strokeStyle=j%2?'#708197':'#29364d';ctx.lineWidth=.039;
+  ctx.beginPath();ctx.moveTo(-.32+j*.104,-.40);
+  ctx.lineTo(-.26+j*.084,.37);ctx.stroke();
+ }
+ shell([[-.15,-.51],[0,-.80],[.15,-.51]],'#8496a5');
+ shell([[-.19,-.62],[0,-.77],[.19,-.62],[.12,-.35],[-.12,-.35]],'#0d1729');
+ for(const side of [-1,1])for(let j=0;j<3;j++){
+  const x=side*(.10+j*.092),y=-.51+j*.085;
+  ctx.fillStyle='#ffa868';ctx.beginPath();ctx.arc(x,y,.058-j*.009,0,TAU);ctx.fill();
+  ctx.fillStyle='#fff1b6';ctx.beginPath();ctx.arc(x,y,.018,0,TAU);ctx.fill();
+ }
+ for(const side of [-1,1]){
+  ctx.strokeStyle='#8097ae';ctx.lineWidth=.067;
+  ctx.beginPath();ctx.moveTo(side*.27,-.54);ctx.lineTo(side*.49,-.89);
+  ctx.lineTo(side*.68,-.75);ctx.stroke();
+ }
+ ctx.strokeStyle='#4ee5e2';ctx.lineWidth=.035*pulse;
+ ctx.beginPath();ctx.moveTo(0,-.29);ctx.lineTo(0,.38);ctx.stroke();
+ ctx.restore();
+}
+// Stage165: the emergency software renderer shows all 19 boss materials.
+function drawFallbackBossSignature(ctx,e){
+ const id=bossSkinIndex(e,game?.sector),s=BOSS_SKINS[id];if(!s)return;
+ const rgb=a=>`rgb(${a.map(v=>Math.round(Math.min(1,v)*255)).join(',')})`;
+ const base=rgb(s.base),mark=rgb(s.mark);
+ const shell=(points,color)=>{ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(...points[0]);
+  for(let j=1;j<points.length;j++)ctx.lineTo(...points[j]);ctx.closePath();ctx.fill();};
+ // Broad visible alloy identity, different for every boss, including mobile.
+ // Distinct shoulder/spine silhouettes and calf plating, not just hue.
+ for(const side of [-1,1]){
+  const x=side*.31;
+  ctx.fillStyle=base;ctx.fillRect(x-.083,.25,.16,.29);
+  ctx.strokeStyle=mark;ctx.lineWidth=.017;
+  ctx.beginPath();ctx.moveTo(x-.055,.36);ctx.lineTo(x+.055,.36);ctx.stroke();
+  if(id%4===0)shell([[side*.46,-.46],[side*.91,-.77],[side*1.03,-.68],[side*.70,-.25]],base);
+  else if(id%4===1)shell([[side*.39,-.46],[side*.99,-.58],[side*.91,-.20],[side*.61,-.11]],base);
+  else if(id%4===2){
+   ctx.strokeStyle=base;ctx.lineWidth=.10;ctx.beginPath();ctx.moveTo(side*.53,-.25);ctx.lineTo(side*.89,-.83);ctx.stroke();
+   ctx.strokeStyle=mark;ctx.lineWidth=.031;ctx.beginPath();ctx.moveTo(side*.63,-.43);ctx.lineTo(side*.91,-.84);ctx.stroke();
+  }else shell([[side*.51,-.36],[side*.78,-.86],[side*.97,-.69],[side*.73,-.15]],base);
+ }
+ // Shared 3D/Canvas wing and crown geometry: meaningful unique outline
+ // even at low resolution and after the breastplate is destroyed.
+ const screenY=y=>.90-.72*y;
+ for(const side of [-1,1]){
+  const poly=BOSS_WING_PROFILES[id].map(([x,y])=>[side*x,screenY(y)]);
+  shell(poly,base);
+  ctx.strokeStyle=mark;ctx.lineWidth=.023;ctx.lineJoin='round';
+  ctx.beginPath();ctx.moveTo(...poly[0]);
+  for(let n=1;n<poly.length;n++)ctx.lineTo(...poly[n]);
+  ctx.stroke();
+ }
+ ctx.strokeStyle=mark;ctx.lineWidth=.038;ctx.lineJoin='round';
+ const crown=BOSS_CROWN_PROFILES[id];ctx.beginPath();
+ crown.forEach(([x,y],i)=>i?ctx.lineTo(x,screenY(y)):ctx.moveTo(x,screenY(y)));
+ ctx.stroke();
+ const detail=id%5, chestIntact=bossArmorCondition(e)>.46;
+ if(chestIntact){
+  shell([[-.45,-.39],[-.32,-.58],[.32,-.58],[.45,-.39],[.33,.13],[-.33,.13]],base);
+  shell([[-.30,-.48],[-.12,-.56],[.12,-.56],[.30,-.48],[.26,-.10],[-.26,-.10]],'#14202b');
+  shell([[-.26,-.46],[-.12,-.51],[.12,-.51],[.26,-.46],[.22,-.15],[-.22,-.15]],base);
+  // Five shader-related etching families with individual pitch and shift.
+  // In Stage166 every Canvas boss used precisely the same diagonal hatch.
+  ctx.save();ctx.beginPath();ctx.rect(-.22,-.50,.44,.34);ctx.clip();
+  ctx.strokeStyle=mark;ctx.globalAlpha=.30;ctx.lineWidth=.010;
+  const pitch=.055+(id%4)*.009,style=id%5;
+  if(style===0||style===3){
+   for(let j=-12;j<=12;j++){
+    const x=j*pitch+(id%3)*.008;
+    ctx.beginPath();ctx.moveTo(x-.20,-.55);ctx.lineTo(x+.24,-.08);ctx.stroke();
+   }
+  }
+  if(style===1||style===4){
+   for(let j=-8;j<=8;j++){
+    const x=j*pitch+(id%4)*.011;
+    ctx.beginPath();ctx.moveTo(x,-.53);ctx.lineTo(x,-.09);ctx.stroke();
+    if(style===1){ctx.beginPath();ctx.moveTo(-.24,-.33+j*pitch);ctx.lineTo(.24,-.33+j*pitch);ctx.stroke();}
+   }
+  }
+  if(style===2){
+   for(let r=.055;r<.45;r+=pitch){
+    ctx.beginPath();for(let j=0;j<=32;j++){
+     const ang=j*Math.PI/16,x=r*Math.cos(ang),y=-.33+r*Math.sin(ang);
+     if(j)ctx.lineTo(x,y);else ctx.moveTo(x,y);
+    }ctx.stroke();
+   }
+  }
+  if(style===3){for(let j=-5;j<=5;j++){
+   const y=-.33+j*pitch*1.35;
+   ctx.beginPath();ctx.moveTo(-.24,y);ctx.lineTo(.24,y);ctx.stroke();
+  }}
+  if(style===4){for(let j=-12;j<=12;j++){
+   const x=j*pitch;ctx.beginPath();ctx.moveTo(x-.20,-.52);ctx.lineTo(x+.20,-.11);ctx.stroke();
+  }}
+  ctx.restore();
+  // Same iconic geometry and proportions as the WebGL embossed crest.
+  ctx.strokeStyle=mark;ctx.lineWidth=.038;ctx.lineCap='round';ctx.lineJoin='round';
+  for(const path of BOSS_EMBLEMS[id]){
+   ctx.beginPath();
+   for(let k=0;k<path.length;k++){
+    const x=path[k][0]*.175,y=-.328-path[k][1]*.154;
+    if(!k)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+   }
+   ctx.stroke();
+  }
+ }else{
+  // Exposed core/ruptured plate: the emblem must actually disappear.
+  shell([[-.36,-.38],[-.20,-.47],[.20,-.47],[.36,-.38],[.24,.06],[-.24,.06]],'#101a24');
+  ctx.strokeStyle=mark;ctx.lineWidth=.017;ctx.beginPath();
+  ctx.moveTo(-.25,-.35);ctx.lineTo(-.07,-.12);ctx.lineTo(.17,-.41);
+  ctx.moveTo(.25,-.30);ctx.lineTo(.05,.05);ctx.stroke();
+ }
+ for(const side of [-1,1]){
+  // Class-specific crest shapes, different heights, tips and colours.
+  const tall=.22+(id%4)*.057;
+  if(detail===0)shell([[side*.23,-.67],[side*.50,-.76-tall],[side*.40,-.67]],mark);
+  else if(detail===1)shell([[side*.22,-.69],[side*.32,-.79-tall],[side*.51,-.69]],mark);
+  else if(detail===2){ctx.strokeStyle=mark;ctx.lineWidth=.042;ctx.beginPath();ctx.moveTo(side*.27,-.66);ctx.lineTo(side*.34,-.83-tall);ctx.stroke();}
+  else if(detail===3)shell([[side*.20,-.70],[side*.36,-.86-tall],[side*.52,-.81-tall*.40],[side*.40,-.66]],mark);
+  else{ctx.strokeStyle=mark;ctx.lineWidth=.044;ctx.beginPath();ctx.moveTo(side*.25,-.69);ctx.lineTo(side*.48,-.82-tall);ctx.lineTo(side*.60,-.72-tall);ctx.stroke();}
+  shell([[side*.39,-.42],[side*.59,-.49],[side*(.72+(id%3)*.03),-.32],[side*.52,-.21]],base);
+  ctx.strokeStyle=mark;ctx.lineWidth=.019;ctx.beginPath();ctx.moveTo(side*.48,-.40);ctx.lineTo(side*.62,-.34);ctx.stroke();
+ }
+ // Five independent armour registration notches are also lost with the chest.
+ if(chestIntact)for(let bit=0;bit<5;bit++)if((id+1)&(1<<bit)){
+  ctx.fillStyle=mark;ctx.fillRect(-.27+bit*.115,.08,.07,.028);
+ }
+}
 function drawFallbackRobot(ctx,e,size,t){
+ if(e.megaBoss){drawFallbackLeviathan(ctx,e,size,t);return;}
   const S=Math.max(9,size),c=e.flash>0?[1,1,1]:e.color||[.4,.8,.9];
   const accent=`rgb(${Math.round(c[0]*220+35)},${Math.round(c[1]*220+35)},${Math.round(c[2]*220+35)})`;
   const heavy=e.boss||['brute','warden','artillery'].includes(e.type);
-  const insect=e.type==='scout'||e.type==='charger',drone=e.airborne||e.type==='drone';
+  const insect=e.type==='scout'||e.type==='charger',drone=(e.airborne&&!e.megaBoss)||e.type==='drone';
   const walk=Math.sin(Number(e.robotCycle)||0)*.10*clamp(Number(e.robotMotion)||0,0,1);
   ctx.save();ctx.scale(S,S);
   // Damage produces an instantaneous body recoil rather than a permanent shadow.
@@ -8040,6 +10239,42 @@ function drawFallbackRobot(ctx,e,size,t){
   };
   ctx.shadowBlur=0;
   if(drone){
+    if(ENDEMIC_AIR[e.type]){
+      // Stage164: complete silhouettes on Canvas, not the same legacy
+      // interceptor with an extra coloured polygon pasted on top.
+      const id=Object.keys(ENDEMIC_AIR).indexOf(e.type);
+      const outlines=[
+       [[-1.27,-.19],[-.47,-.40],[0,-.65],[.47,-.40],[1.27,-.19],[.63,.04],[.13,.18],[0,.32],[-.13,.18],[-.63,.04]],
+       [[-1.13,-.40],[-.89,-.49],[-.57,-.34],[-.36,-.41],[.36,-.41],[.57,-.34],[.89,-.49],[1.13,-.40],[.99,.21],[.52,.28],[0,.35],[-.52,.28],[-.99,.21]],
+       [[-1.10,-.18],[-.72,-.61],[-.34,-.51],[0,-.38],[.34,-.51],[.72,-.61],[1.10,-.18],[.88,.23],[.28,.30],[0,.17],[-.28,.30],[-.88,.23]],
+       [[-1.18,-.07],[-.60,-.46],[-.32,-.19],[0,-.69],[.32,-.19],[.60,-.46],[1.18,-.07],[.55,.32],[0,.40],[-.55,.32]],
+       [[-1.28,-.46],[-.93,-.54],[-.65,-.27],[-.25,-.08],[0,-.40],[.25,-.08],[.65,-.27],[.93,-.54],[1.28,-.46],[1.03,.23],[.71,.36],[0,.18],[-.71,.36],[-1.03,.23]],
+       [[-1.48,-.03],[-.98,-.44],[-.40,-.49],[0,-.30],[.40,-.49],[.98,-.44],[1.48,-.03],[1.07,.18],[.69,.36],[0,.48],[-.69,.36],[-1.07,.18]],
+       [[-1.04,-.25],[-.72,-.62],[-.48,-.51],[-.19,-.25],[0,-.74],[.19,-.25],[.48,-.51],[.72,-.62],[1.04,-.25],[.67,.19],[.21,.15],[0,.25],[-.21,.15],[-.67,.19]],
+       [[-1.36,-.38],[-1.05,-.48],[-.88,-.67],[-.57,-.29],[-.22,-.23],[0,-.55],[.22,-.23],[.57,-.29],[.88,-.67],[1.05,-.48],[1.36,-.38],[1.08,.30],[.60,.13],[0,.44],[-.60,.13],[-1.08,.30]]
+      ];
+      fill(outlines[id],'#263744',true);
+      if(id===1||id===5){
+        for(const side of [-1,1]){
+          plate(side*.74,-.06,id===5?.30:.38,.31,'#687d84');
+          plate(side*.74,-.08,.15,.09,accent);
+        }
+      }else if(id===2||id===6){
+        for(const side of [-1,1]){
+          plate(side*.66,-.12,.27,.38,'#647782');
+          plate(side*.66,-.23,.10,.13,accent);
+        }
+      }else{
+        for(const side of [-1,1])fill([
+          [side*.25,-.33],[side*.50,-.30],[side*.78,-.14],[side*.41,-.14]],'#526775',true);
+      }
+      plate(0,-.14,id===2?.48:.30,id===6?.42:.24,'#101b29');
+      plate(0,-.14,.15,.075,accent);
+      // Distinct nose/stabilizer, no generic hanging twin jet turbines.
+      if(id===3||id===6)fill([[-.11,-.31],[0,-.68],[.11,-.31]],accent,true);
+      if(id===4||id===7)for(const side of [-1,1])
+        fill([[side*.65,-.28],[side*.85,-.58],[side*.88,-.22]],accent,true);
+    }else{
     fill([[-.46,-.08],[-.95,-.37],[-.88,.12],[-.34,.28],[0,.31],[.34,.28],[.88,.12],[.95,-.37],[.46,-.08]],'#283847',true);
     if(e.type==='skyhunter'){
       fill([[-.98,-.35],[-.38,-.17],[0,-.42],[.38,-.17],[.98,-.35],[.64,-.04],[0,.29],[-.64,-.04]],'#374e5c',true);
@@ -8054,6 +10289,7 @@ function drawFallbackRobot(ctx,e,size,t){
     plate(0,.02,.58,.42,'#435965');plate(0,.09,.25,.17,'#0b1522');
     for(const k of [-1,1]){plate(k*.62,-.03,.28,.16,'#23313b');plate(k*.63,-.05,.13,.07,accent);}
     plate(0,.11,.22,.06,accent);
+    }
   }else if(insect){
     for(const side of [-1,1])for(const step of [-1,1]){
       ctx.strokeStyle='#283640';ctx.lineWidth=.085;ctx.beginPath();ctx.moveTo(side*.33,step*.05);ctx.lineTo(side*.65,step*.15+.12+walk*side);ctx.lineTo(side*.75,.37+walk*side);ctx.stroke();
@@ -8091,6 +10327,19 @@ function drawFallbackRobot(ctx,e,size,t){
       plate(.38,-.58,.12,.18,'#253541');
     }
     if(e.type==='artillery'||e.boss){for(const side of [-1,1]){plate(side*.55,-.53,.29,.25,'#25333d');plate(side*.55,-.53,.12,.09,accent);}}
+  }
+  if(e.boss)drawFallbackBossSignature(ctx,e);
+  // Stage163: distinct cheap 2D LOD silhouettes for every endemic family.
+  // Keep these overlays tiny: lower-tier Android renders the same role colours
+  // and visual hierarchy as WebGL without requiring the 3D vertex buffer.
+  if(ENDEMIC_GROUND[e.type]){
+    const keys=Object.keys(ENDEMIC_GROUND),id=keys.indexOf(e.type),n=id%4;
+    if(n===0){for(const sx of [-1,1])fill([[sx*.31,-.26],[sx*.61,-.56],[sx*.74,-.35],[sx*.44,-.05]],accent,true);}
+    else if(n===1){for(const sx of [-1,1]){plate(sx*.53,-.46,.20,.32,accent);plate(sx*.53,-.26,.12,.16,'#162a32');}}
+    else if(n===2){for(const sx of [-1,1])fill([[sx*.28,-.41],[sx*.42,-.84],[sx*.57,-.74],[sx*.54,-.32]],accent,true);}
+    else {fill([[-.43,-.18],[-.33,-.52],[.34,-.52],[.44,-.18],[.30,.20],[-.30,.20]],accent,true);}
+    const stagger=(id%3)-1;
+    plate(stagger*.15,-.21,.13,.24,'#0a1423');plate(stagger*.15,-.20,.07,.14,accent);
   }
   // A damaged power core is visible in the low-end renderer too. It flickers
   // on the body itself rather than leaving a mark on the floor after death.
@@ -8142,8 +10391,8 @@ function drawFallbackRobot(ctx,e,size,t){
   if(hpFraction<.47){
     ctx.fillStyle='rgba(255,129,55,'+(.60+.32*Math.sin(t*12+e.id))+')';ctx.beginPath();ctx.moveTo(0,-.13);ctx.lineTo(.13,.10);ctx.lineTo(-.13,.10);ctx.closePath();ctx.fill();
   }
-  if(e.elite||e.boss){
-    ctx.strokeStyle=e.boss?'#ffb89b':'#ffb969';ctx.lineWidth=.025;ctx.strokeRect(-.55,-.83,1.1,1.3);
+  if(e.elite&&!e.boss){
+    ctx.strokeStyle='#ffb969';ctx.lineWidth=.025;ctx.strokeRect(-.55,-.83,1.1,1.3);
     ctx.strokeStyle='#ffc67b';ctx.lineWidth=.036;ctx.beginPath();ctx.moveTo(-.26,-.77);ctx.lineTo(-.36,-1.06);ctx.moveTo(.26,-.77);ctx.lineTo(.36,-1.06);ctx.stroke();
     ctx.fillStyle='#ffdc89';ctx.fillRect(-.42,-1.09,.12,.055);ctx.fillRect(.3,-1.09,.12,.055);
   }
@@ -8188,7 +10437,7 @@ for(let sy=0;sy<Math.min(h,Math.ceil(horizon)-3);sy+=roofStepY){
   const wz=p.z+Math.cos(p.yaw)*distanceToRoof+Math.sin(p.yaw)*side*distanceToRoof;
   let ix=Math.floor(wx),iz=Math.floor(wz);if(isWall(wx,wz))continue;
   let adj=0;for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]])if(!isWall(ix+dx+.5,iz+dz+.5))adj++;
-  if(adj>2&&(ix+iz+sectorStyle)%4===0)continue;
+  if(g.sector!==100&&adj>2&&(ix+iz+sectorStyle)%4===0)continue;
   const u=wx-ix,v=wz-iz,edge=u<.08||v<.08||u>.92||v>.92;
   const cloud=(ix*19+iz*31)%11;
   let fade=clamp(1-distanceToRoof/34,.03,.88);
@@ -8357,6 +10606,102 @@ function proj(p3){
  if(sx< -25||sx>w+25||sy< -30||sy>h+30)return null;
  return{x:sx,y:sy,d:f};
 }
+// Stage140: Canvas backup draws the SAME eight high deck guardrails and
+// fragmented 36m halo as the WebGL world. No per-frame 3D mesh, just at
+// most ~50 clipped lines within 32m, so software mode stays lightweight.
+if(g.sector===100){
+ const c=Math.floor(mapSize/2)+.5;
+ const rail=(x0,y0,z0,x1,y1,z1,glow=false)=>{
+   const a=proj({x:x0,y:y0,z:z0}),b=proj({x:x1,y:y1,z:z1});
+   if(!a||!b||a.d>38||b.d>38)return;
+   C.strokeStyle=glow?'rgba(127,237,243,.68)':'rgba(111,138,151,.76)';
+   C.lineWidth=glow?2.1:2.7;C.beginPath();C.moveTo(a.x,a.y);
+   C.lineTo(b.x,b.y);C.stroke();
+ };
+ for(const s of FINAL_SKY_ISLANDS){
+   const x=c+s.dx,z=c+s.dz,a=s.w*.5,b=s.h*.5,y=s.y;
+   // Rail gaps match the existing real AABBs; no painted solid fake wall.
+   rail(x-a,y+.78,z-b,x-1.35,y+.78,z-b);
+   rail(x+1.35,y+.78,z-b,x+a,y+.78,z-b);
+   rail(x-a,y+.72,z+b,x+a,y+.72,z+b);
+   for(const q of [-1,1]){
+     const X=x+q*(a-.42),Z=z-b+.62;
+     rail(X,y+.1,Z,X,y+3.15,Z);
+     rail(X-.17,y+3.18,Z,X+.17,y+3.18,Z,true);
+   }
+ }
+ for(let k=0;k<8;k++){
+   const a=k*Math.PI/4,x=c+Math.cos(a)*34,z=c+Math.sin(a)*34;
+   if(k%2===0)rail(x-4.8,35.86,z,x+4.8,35.86,z,true);
+   else rail(x,35.86,z-4.8,x,35.86,z+4.8,true);
+ }
+}
+// Stage141: actual dense ground and sky AABBs become visible in Canvas,
+// without introducing separate fake barriers or raycasting 400 props/frame.
+// The near-view cap is intentional for Android with low-rate Canvas fallback.
+if(g.sector===100||stage162Converted(g.sector)){
+ const cands=[],maxView=touchOnly||save.settings.quality===0?29:39;
+ for(const sp of (g.sector===100?finalArenaPropBoxes():stage162HighProps(g.sector))){
+  const b=sp.box,mx=(b[0]+b[3])*.5,mz=(b[2]+b[5])*.5;
+  const distance=hypot(mx-p.x,mz-p.z);
+  if(distance>maxView ||(sp.kind==='edge'&&distance>21))continue;
+  const facing=(mx-p.x)*Math.sin(p.yaw)+(mz-p.z)*Math.cos(p.yaw);
+  if(facing<-.5)continue;
+  cands.push({sp,distance});
+ }
+ cands.sort((a,b)=>a.distance-b.distance);
+ const capped=cands.slice(0,touchOnly||save.settings.quality===0?58:95);
+ capped.sort((a,b)=>b.distance-a.distance);
+ for(const {sp,distance} of capped){
+  const b=sp.box;
+  const col=sp.kind==='edge'?'rgba(99,214,225,.72)':
+   sp.kind==='reactor'?'rgba(65,162,182,.92)':
+   sp.kind==='cargo'?'rgba(51,77,96,.97)':
+   sp.kind==='girder'?'rgba(69,93,117,.94)':
+   sp.kind==='bulkhead'?'rgba(60,79,99,.96)':'rgba(76,100,119,.94)';
+  const shade=sp.kind==='edge'?'rgba(95,229,237,.7)':'rgba(45,68,89,.97)';
+  const stroke=sp.kind==='edge'?'rgba(176,250,250,.84)':'rgba(141,190,202,.64)';
+  const projectFace=p3=>{
+   // Off-screen face corners must NOT make an on-screen obstacle invisible.
+   // Clip the resulting polygon in Canvas instead of discarding the face.
+   const dx=p3.x-p.x,dz=p3.z-p.z,
+     forward=dx*Math.sin(p.yaw)+dz*Math.cos(p.yaw),
+     sideways=-dx*Math.cos(p.yaw)+dz*Math.sin(p.yaw);
+   if(forward<=.10)return null;
+   return {x:clamp(w/2+sideways/forward*focal,-w*3,w*4),
+     y:clamp(horizon-(p3.y-eyeHeight)*focal/forward,-h*3,h*4)};
+  };
+  const paint=(corners,color)=>{
+   const q=corners.map(p3=>projectFace(p3));if(q.some(x=>!x))return;
+   // Screen-space shade is only the render side of the actual six-faced AABB.
+   // No forbidden extra collision volumes or false occlusion proxies.
+   C.fillStyle=color;C.beginPath();C.moveTo(q[0].x,q[0].y);
+   for(let i=1;i<q.length;i++)C.lineTo(q[i].x,q[i].y);
+   C.closePath();C.fill();
+   if(distance<30){C.strokeStyle=stroke;C.lineWidth=1;
+     C.stroke();}
+  };
+  const faceX=p.x<b[0]?b[0]:b[3];
+  const faceZ=p.z<b[2]?b[2]:b[5];
+  paint([{x:faceX,y:b[1],z:b[2]},{x:faceX,y:b[1],z:b[5]},
+         {x:faceX,y:b[4],z:b[5]},{x:faceX,y:b[4],z:b[2]}],shade);
+  paint([{x:b[0],y:b[1],z:faceZ},{x:b[3],y:b[1],z:faceZ},
+         {x:b[3],y:b[4],z:faceZ},{x:b[0],y:b[4],z:faceZ}],col);
+  if((p.feetY||0)+1.5>b[4]){
+   paint([{x:b[0],y:b[4],z:b[2]},{x:b[3],y:b[4],z:b[2]},
+          {x:b[3],y:b[4],z:b[5]},{x:b[0],y:b[4],z:b[5]}],
+         (sp.kind==='cargo'||sp.kind==='deck'||sp.kind==='skyway')?'rgba(102,131,141,.97)':'rgba(118,161,170,.84)');
+  }
+  if(sp.kind==='cargo'&&distance<16){
+   // Restrained industrial marking, not a glowing magical billboard.
+   const a=proj({x:b[0]+.16,y:b[4]-.31,z:faceZ-.008}),
+      d=proj({x:b[3]-.16,y:b[4]-.31,z:faceZ-.008});
+   if(a&&d){C.strokeStyle='rgba(177,202,198,.62)';C.lineWidth=1.6;
+    C.beginPath();C.moveTo(a.x,a.y);C.lineTo(d.x,d.y);C.stroke();}
+  }
+ }
+
+}
 // Low-cost perspective representation of the suspended catwalk in the
 // software renderer. Ground passage remains visible underneath it.
 // Stage105: draw ALL actual suspended deck plates in software Canvas,
@@ -8367,11 +10712,11 @@ function proj(p3){
 // cells; no per-frame mesh generation or external image assets.
 if(deckCells?.length){
  const c=Math.floor(mapSize/2),half=sectorStyle===15?7:5,polys=[];
- const px=Math.floor(p.x),pz=Math.floor(p.z),range=22;
+ const px=Math.floor(p.x),pz=Math.floor(p.z),range=g.sector===100?27:22;
  for(let zz=Math.max(1,pz-range);zz<Math.min(mapSize-1,pz+range+1);zz++)
  for(let xx=Math.max(1,px-range);xx<Math.min(mapSize-1,px+range+1);xx++){
   const deckY=deckAtCell(xx,zz);if(!(deckY>0))continue;
-  const dist=hypot(xx+.5-p.x,zz+.5-p.z);if(dist>22)continue;
+  const dist=hypot(xx+.5-p.x,zz+.5-p.z);if(dist>(g.sector===100?27:22))continue;
   const above=(p.feetY||0)>deckY-.28;
   const altitude=deckY+(above?.01:-.17);
   const pts=[proj({x:xx,y:altitude,z:zz}),proj({x:xx+1,y:altitude,z:zz}),
@@ -8442,7 +10787,7 @@ for(const b of (g.projectiles||[])){
   if(tip){q.x=q.x*(1-fade)+tip.x*fade;q.y=q.y*(1-fade)+tip.y*fade;}
  }
  let rr=clamp(b.rad*focal/q.d,2,22);C.save();C.shadowBlur=22;C.shadowColor=`rgb(${b.w.color.map(c=>Math.round(c*255)).join(',')})`;
- C.fillStyle='#f4ffff';C.beginPath();C.arc(q.x,q.y,rr,0,TAU);C.fill();C.restore();
+ C.fillStyle=b.w.phase?'#72ff91':'#f4ffff';C.beginPath();C.arc(q.x,q.y,rr,0,TAU);C.fill();C.restore();
 }
 for(const f of (g.impactFx||[])){
  const q=proj(f);if(!q)continue;
@@ -8451,12 +10796,13 @@ for(const f of (g.impactFx||[])){
  C.beginPath();C.arc(q.x,q.y,r,0,TAU);C.stroke();C.restore();
 }
 for(const e of g.enemies)if(!e.dead&&e.telegraph>0&&e.lockTarget){
- const a=proj({x:e.x,y:1.1,z:e.z}),b=proj({x:e.lockTarget.x,y:.13,z:e.lockTarget.z});
+ const fromY=enemyVisualFloor(e),targetY=Number.isFinite(e.lockTarget.feetY)?e.lockTarget.feetY:floorHeight(e.lockTarget.x,e.lockTarget.z);
+ const a=proj({x:e.x,y:fromY+1.1,z:e.z}),b=proj({x:e.lockTarget.x,y:targetY+.13,z:e.lockTarget.z});
  if(a&&b){C.save();C.strokeStyle='#ff477b';C.shadowBlur=18;C.shadowColor='#ff235d';C.globalAlpha=.62+.28*Math.sin(g.t*21);C.lineWidth=2.1;C.beginPath();C.moveTo(a.x,a.y);C.lineTo(b.x,b.y);C.stroke();C.beginPath();C.arc(b.x,b.y,Math.min(24,10*focal/b.d),0,TAU);C.stroke();C.restore();}
  }
 // Third boss phase: explicit ground-wave warning in the software renderer.
-for(const e of g.enemies)if(!e.dead&&e.boss&&e.ultWarn>0){
- const q=proj({x:e.x,y:.065+(e.feetY||0),z:e.z});
+for(const e of g.enemies)if(!e.dead&&e.boss&&!e.megaBoss&&!e.airborne&&e.ultWarn>0){
+ const q=proj({x:e.x,y:.065+enemyVisualFloor(e),z:e.z});
  if(!q)continue;
  const r=clamp(5.15*focal/q.d,8,Math.min(w,h)*1.7);
  const alpha=.44+.32*Math.sin(g.t*14);
@@ -8469,7 +10815,7 @@ const items=[];for(const sh of (g.robotDebris||[]))if(sh.life>.1)items.push({typ
  // The software silhouette of a huge boss must be visibly as tall as its
  // actual body collider. A 4.6m boss drawn as a 2.6m icon looked as if it
  // should fit under beams that correctly blocked its full 3D counterpart.
- const standing=!e.airborne&&e.type!=='scout'&&e.type!=='charger',
+ const standing=(e.megaBoss||!e.airborne)&&e.type!=='scout'&&e.type!=='charger',
   height=standing?enemyBodyHeight(e):0,
   feet=Number.isFinite(e.feetY)?e.feetY:floorHeight(e.x,e.z);
  items.push({type:'enemy',obj:e,x:e.x,z:e.z,
@@ -8509,7 +10855,14 @@ C.save();C.translate(x,y);let shadow='rgba(30,244,255,.7)',core='#88ffff';if(ite
  C.beginPath();C.moveTo(0,-sz*.5);C.lineTo(sz*.5,sz*.32);C.lineTo(-sz*.42,sz*.36);C.closePath();C.fill();C.stroke();
 }else if(item.type==='enemy'){drawFallbackRobot(C,ob,sz,g.t);}
  else if(item.type==='operator'){drawFallbackOperator(C,ob,sz);}
-else if(item.type==='portal'){C.shadowColor='#63eeff';C.shadowBlur=30;C.strokeStyle='#74eeff';C.lineWidth=Math.max(3,sz*.042);C.rotate(g.t*.75);C.strokeRect(-sz*.3,-sz*.43,sz*.6,sz*.86);C.rotate(-g.t*1.5);C.beginPath();C.ellipse(0,0,sz*.43,sz*.48,.2,0,TAU);C.stroke();C.fillStyle='#45dfff55';C.fillRect(-sz*.13,-sz*.26,sz*.26,sz*.52)}else if(item.type==='bullet'||item.type==='particle'){let rgb=(ob.col||[.6,1,1]).map(c=>Math.round(c*255));C.shadowColor=`rgb(${rgb.join(',')})`;C.shadowBlur=Math.max(10,sz);C.fillStyle=C.shadowColor;C.beginPath();C.arc(0,0,Math.max(2,sz*.45),0,TAU);C.fill()}else{C.shadowColor='#6feaff';C.shadowBlur=15;C.rotate(g.t*2);C.fillStyle=ob.type==='heal'?'#ff638c':ob.type==='energy'?'#67edff':'#ffc976';C.beginPath();C.moveTo(0,-sz*.5);C.lineTo(sz*.32,0);C.lineTo(0,sz*.5);C.lineTo(-sz*.32,0);C.closePath();C.fill()}C.restore()}
+else if(item.type==='portal'){C.shadowColor='#63eeff';C.shadowBlur=30;C.strokeStyle='#74eeff';C.lineWidth=Math.max(3,sz*.042);C.rotate(g.t*.75);C.strokeRect(-sz*.3,-sz*.43,sz*.6,sz*.86);C.rotate(-g.t*1.5);C.beginPath();C.ellipse(0,0,sz*.43,sz*.48,.2,0,TAU);C.stroke();C.fillStyle='#45dfff55';C.fillRect(-sz*.13,-sz*.26,sz*.26,sz*.52)}else if(item.type==='bullet'||item.type==='particle'){
+ let rgb=(ob.col||[.6,1,1]).map(c=>Math.round(c*255));C.shadowColor=`rgb(${rgb.join(',')})`;
+ if(ob.fxDust){const life=clamp(ob.life/Math.max(.01,ob.maxLife||.5),0,1);
+  C.shadowBlur=0;C.globalAlpha=life*.80;C.fillStyle=C.shadowColor;
+  const side=clamp((ob.fxSize||.052)*focal/Math.max(.2,forward)*.7,1.5,11);
+  C.fillRect(-side*.5,-side*.5,side,side);
+ }else{C.shadowBlur=Math.max(10,sz);C.fillStyle=C.shadowColor;C.beginPath();C.arc(0,0,Math.max(2,sz*.45),0,TAU);C.fill();}}
+else{C.shadowColor='#6feaff';C.shadowBlur=15;C.rotate(g.t*2);C.fillStyle=ob.type==='heal'?'#ff638c':ob.type==='energy'?'#67edff':'#ffc976';C.beginPath();C.moveTo(0,-sz*.5);C.lineTo(sz*.32,0);C.lineTo(0,sz*.5);C.lineTo(-sz*.32,0);C.closePath();C.fill()}C.restore()}
 }
 
 
@@ -8523,9 +10876,53 @@ const weapons=[
  {name:'ТРИАДА · ШТУРМОВАЯ ВИНТОВКА',short:'ТРИАДА',icon:'≋',damage:24,rate:.52,heat:22,range:39,shots:1,spread:.016,color:[.58,1,.32],mode:'hitscan',burst:3,burstGap:.085,recoil:.38},
  {name:'ИОННЫЙ ИЗЛУЧАТЕЛЬ',short:'ИОННЫЙ',icon:'✦',damage:42,rate:.37,heat:16,range:40,shots:1,spread:.014,color:[.25,.75,1],mode:'projectile',speed:24,blast:1.15,ionStun:.75,recoil:.39},
  {name:'ГРОМ · ГРАНАТОМЁТ',short:'ГРОМ',icon:'⬡',damage:105,rate:1.35,heat:33,range:38,shots:1,spread:.022,color:[1,.58,.19],mode:'projectile',speed:12.3,blast:4.1,gravity:3.5,recoil:1.08},
- {name:'КРИО-ЛУЧ',short:'КРИО',icon:'❄',damage:34,rate:.23,heat:11,range:25,shots:1,spread:.007,color:[.55,.96,1],mode:'hitscan',freeze:1.45,recoil:.19}
+ {name:'КРИО-ЛУЧ',short:'КРИО',icon:'❄',damage:34,rate:.23,heat:11,range:25,shots:1,spread:.007,color:[.55,.96,1],mode:'hitscan',freeze:1.45,recoil:.19},
+ // Premium mobility weapon: a non-damaging ballistic green sphere.
+ {name:'ФАЗОВАЯ СФЕРА',short:'ФАЗА',icon:'◉',damage:0,rate:2.50,heat:29,range:125,shots:1,spread:0,color:[.21,1,.43],mode:'projectile',speed:13.2,gravity:12.8,phase:true,recoil:.37}
 ];
 const enemies={scout:{name:'СКАРАБЕЙ',hp:43,speed:1.38,damage:7,range:1.2,color:[.5,1,.88],radius:.42,score:45},shooter:{name:'ТУРЕЛЬ',hp:75,speed:.64,damage:9,range:11,color:[.92,.37,.95],radius:.52,score:85},brute:{name:'КОЛОСС',hp:165,speed:.55,damage:17,range:1.4,color:[1,.52,.3],radius:.69,score:180},sniper:{name:'ПРИЗРАК',hp:70,speed:.92,damage:21,range:17,color:[1,.24,.48],radius:.47,score:140},charger:{name:'ТОРНАДО',hp:78,speed:1.73,damage:11,range:1.35,color:[.95,.81,.29],radius:.47,score:90},medic:{name:'РЕГЕНЕРАТОР',hp:85,speed:.79,damage:7,range:9,color:[.34,1,.52],radius:.5,score:140},warden:{name:'СТРАЖ БАРЬЕРА',hp:175,speed:.58,damage:11,range:9,color:[.27,.67,1],radius:.68,score:230},artillery:{name:'АРТИЛЛЕРИСТ',hp:125,speed:.55,damage:16,range:12,color:[1,.53,.23],radius:.61,score:190},raider:{name:'КВАНТОВЫЙ РЕЙДЕР',hp:100,speed:1.48,damage:12,range:1.5,color:[.75,.31,1],radius:.53,score:175},drone:{name:'НЕБЕСНЫЙ ПЕРЕХВАТЧИК',hp:94,speed:1.26,damage:13,range:12,color:[.30,.81,1],radius:.48,score:170},skyhunter:{name:'ФАЗОВЫЙ ОХОТНИК',hp:125,speed:1.47,damage:16,range:14,color:[.80,.38,1],radius:.55,score:230},skyguard:{name:'НЕБЕСНЫЙ СТРАЖ',hp:220,speed:.91,damage:22,range:16,color:[1,.54,.26],radius:.70,score:365},stormray:{name:'ГРОЗОВОЙ СКАТ',hp:150,speed:1.77,damage:19,range:17,color:[.31,1,.79],radius:.59,score:290}};
+// Stage163: ten geographical ground endemics plus eight genuinely aerial
+// endemic families. Their rigs are baked at startup, never regenerated in AI.
+// `role` selects the established movement/attack contract; art remains unique.
+const ENDEMIC_GROUND=Object.freeze({
+ dockrat:{role:'scout',name:'ПАЛУБНЫЙ КЛЕЩ',hp:48,speed:1.45,damage:8,range:1.3,radius:.43,color:[.92,.71,.27],score:60},
+ riveter:{role:'shooter',name:'КЛЁПАЛЬЩИК',hp:83,speed:.66,damage:10,range:11,radius:.53,color:[.30,.84,.77],score:95},
+ rammer:{role:'charger',name:'ТАРАН СБОРОЧНОГО ЦЕХА',hp:96,speed:1.6,damage:12,range:1.5,radius:.50,color:[1,.48,.25],score:120},
+ forgeguard:{role:'warden',name:'ЛИТЕЙНЫЙ ЧАСОВОЙ',hp:150,speed:.59,damage:12,range:10,radius:.63,color:[.99,.60,.21],score:185},
+ railstalker:{role:'sniper',name:'РЕЛЬСОВЫЙ ДОЗОРНЫЙ',hp:78,speed:.94,damage:17,range:17,radius:.48,color:[.54,.80,1],score:160},
+ sapper:{role:'artillery',name:'САПЁР РЕАКТОРА',hp:117,speed:.62,damage:14,range:13,radius:.59,color:[.89,.48,.28],score:190},
+ bastion:{role:'brute',name:'ПАЛУБНЫЙ БАСТИОН',hp:174,speed:.57,damage:18,range:1.5,radius:.68,color:[.39,.82,1],score:215},
+ vaultkeeper:{role:'warden',name:'ХРАНИТЕЛЬ ШЛЮЗА',hp:185,speed:.55,damage:14,range:11,radius:.67,color:[.59,.94,.68],score:235},
+ voidrunner:{role:'raider',name:'ПРОВОДНИК ПУСТОТЫ',hp:105,speed:1.45,damage:14,range:1.6,radius:.52,color:[.81,.43,1],score:215},
+ eclipseguard:{role:'sniper',name:'ЭКЛИПС-СТРАЖ',hp:123,speed:.92,damage:20,range:18,radius:.54,color:[1,.52,.77],score:270}
+});
+const ENDEMIC_AIR=Object.freeze({
+ kestrel:{name:'КЕСТРЕЛЬ-ПЕРЕХВАТЧИК',hp:87,speed:1.38,damage:11,range:15,radius:.48,color:[.33,.94,1],score:185,offset:.65,amplitude:.36,vertical:3.6,fire:1.88,pattern:0},
+ cinderwing:{name:'ЖАР-КРЫЛО',hp:141,speed:1.05,damage:13,range:17,radius:.63,color:[1,.50,.20],score:235,offset:2.1,amplitude:.48,vertical:2.6,fire:2.85,pattern:6},
+ aegisfly:{name:'ЭГИДА НЕБА',hp:189,speed:.96,damage:14,range:17,radius:.66,color:[.37,.72,1],score:300,offset:1.55,amplitude:.26,vertical:2.8,fire:2.40,pattern:0},
+ prismray:{name:'ПРИЗМАТИЧЕСКИЙ СКАТ',hp:100,speed:1.26,damage:17,range:19,radius:.50,color:[.75,.56,1],score:235,offset:2.35,amplitude:.18,vertical:4.1,fire:2.95,pattern:0},
+ sickle:{name:'СЕРП-ОХОТНИК',hp:109,speed:1.62,damage:14,range:16,radius:.49,color:[.45,1,.68],score:255,offset:.35,amplitude:.73,vertical:5.1,fire:1.65,pattern:10},
+ mantaray:{name:'МАНТА ПЕРЕГРУЗКИ',hp:183,speed:1.17,damage:15,range:17,radius:.66,color:[.33,.88,.85],score:315,offset:1.85,amplitude:.45,vertical:3.2,fire:2.55,pattern:9},
+ zenith:{name:'ЗЕНИТНЫЙ СНАЙПЕР',hp:123,speed:1.35,damage:19,range:21,radius:.52,color:[.72,.84,1],score:320,offset:2.7,amplitude:.20,vertical:4.6,fire:3.05,pattern:0},
+ nightjar:{name:'НОЧНОЙ ГРИФОН',hp:167,speed:1.58,damage:19,range:19,radius:.58,color:[1,.45,.78],score:360,offset:.85,amplitude:.70,vertical:4.7,fire:2.05,pattern:10}
+});
+const ENDEMIC_BLOCKS=Object.freeze([
+ Object.freeze({range:'01–10',ground:'dockrat',air:null}),
+ Object.freeze({range:'11–20',ground:'riveter',air:null}),
+ Object.freeze({range:'21–30',ground:'rammer',air:'kestrel'}),
+ Object.freeze({range:'31–40',ground:'forgeguard',air:'cinderwing'}),
+ Object.freeze({range:'41–50',ground:'railstalker',air:'aegisfly'}),
+ Object.freeze({range:'51–60',ground:'sapper',air:'prismray'}),
+ Object.freeze({range:'61–70',ground:'bastion',air:'sickle'}),
+ Object.freeze({range:'71–80',ground:'vaultkeeper',air:'mantaray'}),
+ Object.freeze({range:'81–90',ground:'voidrunner',air:'zenith'}),
+ Object.freeze({range:'91–100',ground:'eclipseguard',air:'nightjar'})
+]);
+for(const [type,p] of Object.entries(ENDEMIC_GROUND))enemies[type]={...p};
+for(const [type,p] of Object.entries(ENDEMIC_AIR))enemies[type]={...p,airborne:true};
+function endemicBlock(level){return ENDEMIC_BLOCKS[Math.max(0,Math.min(9,Math.floor((level-1)/10)))];}
+function enemyBehaviorRole(type){return ENDEMIC_GROUND[type]?.role||type;}
+
 const bossNames=['ПОЛИГОННЫЙ ЖНЕЦ','ЛЕВИАФАН РАЗЛОМА','МАТКА УЛЬЯ','ХРОНО-СТРАЖ','ПРОТОКОЛЬНЫЙ ТИТАН','АПОСТОЛ ПУСТОТЫ','РАСКОЛОТАЯ СИНГУЛЯРНОСТЬ','ВЕЧНЫЙ АРХОНТ'];
 const upgrades=[{id:'damage',icon:'✹',name:'Критический резонанс',desc:'Урон всех орудий +18% к предыдущему значению.',fn:g=>g.p.damage*=1.18},{id:'health',icon:'♥',name:'Бронеконтур',desc:'Макс. прочность +30, лечение 30.',fn:g=>{g.p.maxhp+=30;g.p.hp=Math.min(g.p.maxhp,g.p.hp+30)}},{id:'rapid',icon:'ϟ',name:'Разогнанный затвор',desc:'Базовая скорострельность +15%. При перегреве эффективность ограничена охлаждением.',fn:g=>g.p.rate/=1.15},{id:'capacitor',icon:'◇',name:'Квантовая батарея',desc:'Макс. энергия +25 и восстановление +18% к предыдущему значению.',fn:g=>{g.p.maxEnergy+=25;g.p.energy=g.p.maxEnergy;g.p.regen*=1.18}},{id:'armor',icon:'⬡',name:'Композитные бронеплиты',desc:'Броня +30, защита корпуса и восстановление брони.',fn:g=>{g.p.maxArmor+=30;g.p.armor+=30;g.p.armorTier=Math.min(4,(g.p.armorTier||0)+1);g.p.armorRegen=(g.p.armorRegen||2.6)+.65;}},{id:'pierce',icon:'➳',name:'Сквозной заряд',desc:'Шанс критического попадания +7 процентных пунктов.',fn:g=>g.p.crit+=.07},{id:'cool',icon:'❄',name:'Сверхохлаждение',desc:'Нагрев оружия −20% к предыдущему значению.',fn:g=>g.p.heatMod*=.8},{id:'dash',icon:'➤',name:'Фазовый след',desc:'Энергозатраты рывка −23%, скорость +8%.',fn:g=>{g.p.dashCost*=.77;g.p.speed*=1.08}},{id:'magnet',icon:'◉',name:'Магнит материи',desc:'Радиус сбора трофеев увеличен.',fn:g=>g.p.magnet+=1.3},{id:'lifesteal',icon:'✚',name:'Вампир-наниты',desc:'Восстановление 3 HP за убийство.',fn:g=>g.p.vamp+=3},{id:'shock',icon:'✺',name:'Сверхимпульс',desc:'Импульс наносит на 40% больше урона.',fn:g=>g.p.shock*=1.4},{id:'energyshield',icon:'✧',name:'Нестабильная броня',desc:'Длительность барьера +25% к предыдущему значению.',fn:g=>g.p.shieldDuration*=1.25},{id:'bullet',icon:'☄',name:'Усиленные снаряды',desc:'Скорость пуль врагов −12% к предыдущему значению.',fn:g=>g.p.slowBullets*=.88},{id:'repair',icon:'⚕',name:'Полевой ремонт',desc:'Восстановить 60 HP немедленно.',fn:g=>g.p.hp=Math.min(g.p.maxhp,g.p.hp+60)},{id:'fieldarmor',icon:'⚒',name:'Экстренная бронеподдержка',desc:'Немедленно восстановить 35% прочности физического костюма и 25 единиц энергобарьера.',fn:g=>{const p=g.p;p.bodyArmor=Math.min(p.bodyArmorMax||0,(p.bodyArmor||0)+(p.bodyArmorMax||0)*.35);p.armor=Math.min(p.maxArmor,p.armor+25)}},{id:'crit',icon:'✦',name:'Слабые точки',desc:'Критический урон: +25 процентных пунктов к обычному урону (×1,75 → ×2,00).',fn:g=>g.p.critDamage+=.25},{id:'walk',icon:'⇶',name:'Лёгкий экзоскелет',desc:'Скорость движения +16% к предыдущему значению.',fn:g=>g.p.speed*=1.16},{id:'regen',icon:'❖',name:'Самосборка',desc:'Постепенно восстанавливает HP.',fn:g=>g.p.healRegen+=.45},{id:'fieldkit',icon:'⚒',name:'Полевой инженер',desc:'Ремонт и заряд от станций +35%, восстановление брони +20%.',fn:g=>{g.p.devicePower=(g.p.devicePower||1)*1.35;g.p.armorRegen=(g.p.armorRegen||2.6)*1.2;}},{id:'super',icon:'◎',name:'Перегрузка',desc:'Урон +12% к предыдущему значению, энергия +15.',fn:g=>{g.p.damage*=1.12;g.p.maxEnergy+=15;g.p.energy+=15}}];
 // Multiplicative permanent bonuses have intentionally restrained per-rank
@@ -8534,19 +10931,27 @@ const PERM_COMPOUND={health:1.08,damage:1.04,barrier:1.09,regen:1.04,capacity:1.
 // Purchase ranks are clamped by normalizePerms before reaching gameplay.
 // Keep this pure formula independently testable by the economy audit tools.
 const permanentStat=(base,multiplier,level)=>base*Math.pow(multiplier,Math.max(0,Math.floor(Number(level)||0)));
-function newPlayer(){const suit=equippedArmorStats(),hp=permanentStat(100,PERM_COMPOUND.health,save.perms[0]),barrier=permanentStat(30,PERM_COMPOUND.barrier,save.perms[2]),energy=permanentStat(100,PERM_COMPOUND.capacity,save.perms[4]);return{x:spawnX,z:spawnZ,yaw:1.2,pitch:0,hp,maxhp:hp,armor:barrier,maxArmor:barrier,armorTier:Math.min(4,Math.floor(save.perms[2]/2)),armorDelay:0,armorRegen:2.6,bodyArmorType:suit.id,bodyArmorMax:suit.maxDurability,bodyArmor:suit.maxDurability,bodyArmorReduction:suit.reduction,bodyArmorWear:suit.wear,energy,maxEnergy:energy,regen:permanentStat(16,PERM_COMPOUND.regen,save.perms[3]),damage:permanentStat(1,PERM_COMPOUND.damage,save.perms[1]),speed:3.05,rate:1,heatMod:1,heat:0,heatLock:0,cooldown:0,weapon:0,crit:.06,critDamage:1.75,shield:0,shieldDuration:permanentStat(3.5,PERM_COMPOUND.shieldDuration,save.perms[11]),abilityCooldowns:{dash:0,pulse:0,shield:0,heal:0},dashCost:25,dashRange:DASH_DISTANCE_BASE+save.perms[5]*DASH_UPGRADE_STEP,magnet:1.1,vamp:0,shock:1,slowBullets:1,healRegen:0,recoil:0,shotGlow:0,equipAnim:0,iframes:0,flying:false,flightUnlocked:armorGrantsFlight(suit),walk:0,shots:0,aimAssist:true,devicePower:1,feetY:0,vy:0,grounded:true}}
-function freshGame(){const p=newPlayer();return{state:'playing',sector:1,p,appliedPerms:[...save.perms],score:0,kills:0,target:0,spawned:0,waveDelay:0,enemies:[],bullets:[],particles:[],tracers:[],scorch:[],decals:[],impactFx:[],projectiles:[],burstQueue:[],loot:[],nodes:[],nodesDestroyed:0,t:0,sectorTime:0,portalReady:false,boss:null,upgrades:{},idCounter:0,combo:0,comboAt:0,helpTime:0,totalCredits:0,mission:null,arenaEvent:null,devices:[],robotDebris:[]}}
-function normalizeCheckpointWeapon(p){const w=Number(p.weapon);p.weapon=Number.isInteger(w)&&w>=0&&w<weapons.length?w:0;}
+function newPlayer(){const suit=equippedArmorStats(),pack=typeof jetpackEquipped==='function'?jetpackEquipped():-1,hp=permanentStat(100,PERM_COMPOUND.health,save.perms[0]),barrier=permanentStat(30,PERM_COMPOUND.barrier,save.perms[2]),energy=permanentStat(100,PERM_COMPOUND.capacity,save.perms[4]);return{x:spawnX,z:spawnZ,yaw:1.2,pitch:0,hp,maxhp:hp,armor:barrier,maxArmor:barrier,armorTier:Math.min(4,Math.floor(save.perms[2]/2)),armorDelay:0,armorRegen:2.6,bodyArmorType:suit.id,bodyArmorMax:suit.maxDurability,bodyArmor:suit.maxDurability,bodyArmorReduction:suit.reduction,bodyArmorWear:suit.wear,energy,maxEnergy:energy,regen:permanentStat(16,PERM_COMPOUND.regen,save.perms[3]),damage:permanentStat(1,PERM_COMPOUND.damage,save.perms[1]),speed:3.05,rate:1,heatMod:1,heat:0,heatLock:0,cooldown:0,weapon:0,crit:.06,critDamage:1.75,shield:0,shieldDuration:permanentStat(3.5,PERM_COMPOUND.shieldDuration,save.perms[11]),abilityCooldowns:{dash:0,pulse:0,shield:0,heal:0},dashCost:25,dashRange:DASH_DISTANCE_BASE+save.perms[5]*DASH_UPGRADE_STEP,magnet:1.1,vamp:0,shock:1,slowBullets:1,healRegen:0,recoil:0,shotGlow:0,equipAnim:0,iframes:0,flying:false,jetpackType:pack,jetpackHover:false,jetpackLocked:false,flightUnlocked:armorGrantsFlight(suit)||pack>=0,walk:0,shots:0,aimAssist:true,devicePower:1,feetY:0,vy:0,grounded:true}}
+function freshGame(){const p=newPlayer();return{state:'playing',sector:1,p,appliedPerms:[...save.perms],score:0,kills:0,target:0,spawned:0,waveDelay:0,enemies:[],bullets:[],particles:[],tracers:[],scorch:[],decals:[],impactFx:[],projectiles:[],burstQueue:[],loot:[],nodes:[],nodesDestroyed:0,t:0,sectorTime:0,portalReady:false,boss:null,upgrades:{},idCounter:0,combo:0,comboAt:0,helpTime:0,totalCredits:0,mission:null,arenaEvent:null,devices:[],robotDebris:[],finalGuardState:null,bossEncounter:null,deferredEnemyRestores:[],deferredRestoreClock:0}}
+function normalizeCheckpointWeapon(p){const w=Number(p.weapon);p.weapon=Number.isInteger(w)&&w>=0&&w<weapons.length&&(w!==PHASE_WEAPON_INDEX||save.phaseWeaponOwned)?w:0;}
 function startGame(resume=false,chosenStage=null){
+ if(!saveBranchCurrent())return false;
  if(resume&&!checkpointShapeOK(save.checkpoint)){alert('Контрольная точка повреждена. Экспортируй резервную копию прогресса или выбери новый уровень.');return false;}
 
  const selected=chosenStage===null?1:Math.floor(Number(chosenStage));
  if(!resume){
    if(!developerStageAccessible(selected)){showCampaignMap();return;}
+   const prior={checkpoint:save.checkpoint,lastSelected:save.campaign.lastSelected,runs:save.runs,record:save.campaign.records[selected]};
    save.checkpoint=null;save.campaign.lastSelected=selected;save.runs++;
-   const rec=save.campaign.records[selected]||{};
+   const rec=prior.record||{};
    save.campaign.records[selected]={...rec,attempts:(Number(rec.attempts)||0)+1};
-   persist();
+   if(!persist()&&saveConflict&&!devMode){
+    // A storage event may not have arrived yet. Keep the local recovery branch
+    // intact if the conflict is discovered during the new-attempt commit.
+    save.checkpoint=prior.checkpoint;save.runs=prior.runs;save.campaign.lastSelected=prior.lastSelected;
+    if(prior.record===undefined)delete save.campaign.records[selected];else save.campaign.records[selected]=prior.record;
+    return false;
+   }
  }
  let g=freshGame(),ck=resume?save.checkpoint:null;
  if(!ck)g.sector=selected;
@@ -8554,12 +10959,45 @@ function startGame(resume=false,chosenStage=null){
  if(ck){g.sector=clamp(Number(ck.sector)||1,1,CAMPAIGN_MAX_LEVEL);if(ck.player)Object.assign(g.p,ck.player);g.score=ck.score||0;g.kills=ck.kills||0;g.upgrades=ck.upgrades||{};}
  normalizeCheckpointWeapon(g.p);
  game=g;
-$('gun').dataset.gun=String(g.p.weapon);$('gun').style.setProperty('--weapon-glow',`rgb(${weapons[g.p.weapon].color.map(v=>Math.round(v*255)).join(',')})`);enterSector(g.sector);if(ck?.version>=3)restoreLiveCheckpoint(ck);else if(ck?.player){Object.assign(g.p,ck.player);if(!Number.isFinite(g.p.x)||!Number.isFinite(g.p.z)||collide(g.p.x,g.p.z,.3)||worldSolidBodyCollision(g.p.x,g.p.z,.23,Number(g.p.feetY)||0,PLAYER_SOLID_HEIGHT)){g.p.x=spawnX;g.p.z=spawnZ;g.p.feetY=floorHeight(spawnX,spawnZ);g.p.vy=0;g.p.grounded=true;g.p.flying=false;}}normalizeCheckpointWeapon(g.p);$('gun').dataset.gun=String(g.p.weapon);$('gun').style.setProperty('--weapon-glow',`rgb(${weapons[g.p.weapon].color.map(v=>Math.round(v*255)).join(',')})`);g.p.flightUnlocked=newPlayer().flightUnlocked;g.p.bodyArmorWear=equippedArmorStats().wear;g.p.flying=!!g.p.flying&&g.p.flightUnlocked;refreshFlightButtons();if(g.state==='upgrade'){if(g.sector>=CAMPAIGN_MAX_LEVEL){save.checkpoint=null;persist();showFinalVictory();}else showUpgrade(g.pendingUpgrade);return;}saveRun();$('overlay').classList.add('hidden');$('hud').classList.add('show');$('bossWrap').style.display=g.boss?'block':'none';if(g.boss)$('bossTitle').textContent=bossNames[(Math.floor(g.sector/5)-1)%bossNames.length];lastFrame=performance.now();audioStart();toast('СЕКТОР '+g.sector+' · '+themes[sectorStyle%themes.length].name,2.8);updateHud(true)}
+$('gun').dataset.gun=String(g.p.weapon);$('gun').style.setProperty('--weapon-glow',`rgb(${weapons[g.p.weapon].color.map(v=>Math.round(v*255)).join(',')})`);enterSector(g.sector);
+// The finale was a completely different geometry and one ground boss before
+// Stage141. Loading that obsolete live-combat snapshot would skip the new
+// three-boss encounter or resurrect coordinates inside fresh obstacles.
+if(ck?.sector===100&&ck?.mapSchema!=='v34'){
+ ck={...ck,live:null};
+ Object.assign(g,{enemies:[],bullets:[],tracers:[],projectiles:[],burstQueue:[],
+  spawned:0,target:3,waveDelay:.25,boss:null,portalReady:false,sectorTime:0});
+ g.p.x=spawnX;g.p.z=spawnZ;g.p.feetY=floorHeight(spawnX,spawnZ);
+ g.p.vy=0;g.p.grounded=true;g.p.flying=false;
+}
+// Stage162: old checkpoints on newly raised maps must not restore a drone
+// inside a fresh suspended deck. Preserve earnings/equipment, restart only
+// the current encounter from the original safe spawn.
+if(ck&&stage162Converted(g.sector)&&ck.mapSchema!=='v35'){
+ ck={...ck,live:null};g.spawned=0;g.enemies=[];g.portalReady=false;
+ g.p.x=spawnX;g.p.z=spawnZ;g.p.feetY=floorHeight(spawnX,spawnZ);
+ g.p.vy=0;g.p.grounded=true;g.p.flying=false;
+}
+if(ck?.version>=3)restoreLiveCheckpoint(ck);
+ if(ck){
+  // Do not turn missing or corrupt evidence into a perfect score on resume.
+  const evidence=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
+  const live=ck.live;
+  g.rewardDamageKnown=ck.rewardSchema===1&&!!live&&live.rewardDamageKnown!==false&&evidence(live.rewardDamage);
+  g.rewardTimeKnown=!!live&&live.rewardTimeKnown!==false&&evidence(live.sectorTime);
+  if(!evidence(g.rewardDamage))g.rewardDamage=0;
+  if(!evidence(g.sectorTime))g.sectorTime=0;
+  if(ck.rewardSchema!==1&&live)g.legacyEconomyEncounter=true;
+  if(!live&&ck.state==='upgrade')g.state='upgrade';
+ }if(ck?.version<3&&ck?.player){Object.assign(g.p,ck.player);if(!Number.isFinite(g.p.x)||!Number.isFinite(g.p.z)||collide(g.p.x,g.p.z,.3)||worldSolidBodyCollision(g.p.x,g.p.z,.23,Number(g.p.feetY)||0,PLAYER_SOLID_HEIGHT)){g.p.x=spawnX;g.p.z=spawnZ;g.p.feetY=floorHeight(spawnX,spawnZ);g.p.vy=0;g.p.grounded=true;g.p.flying=false;}}normalizeCheckpointWeapon(g.p);$('gun').dataset.gun=String(g.p.weapon);$('gun').style.setProperty('--weapon-glow',`rgb(${weapons[g.p.weapon].color.map(v=>Math.round(v*255)).join(',')})`);g.p.jetpackType=jetpackEquipped();g.p.flightUnlocked=newPlayer().flightUnlocked;
+if(g.sector===100&&g.p.jetpackType<0&&!g.p.flightUnlocked){
+ g.p.finalArenaFlight=true;g.p.flightUnlocked=true;
+}else g.p.finalArenaFlight=false;if(g.p.jetpackType<0||g.p.jetpackType!==ck?.player?.jetpackType){g.p.jetpackHover=false;g.p.jetpackLocked=false;}if(g.p.jetpackType>=0&&g.p.jetpackType<2)g.p.flying=false;g.p.bodyArmorWear=equippedArmorStats().wear;g.p.flying=!!g.p.flying&&g.p.flightUnlocked;refreshFlightButtons();if(g.state==='upgrade'){if(g.sector>=CAMPAIGN_MAX_LEVEL){save.checkpoint=null;persist();showFinalVictory();}else showUpgrade(g.pendingUpgrade);return;}saveRun();$('overlay').classList.add('hidden');$('hud').classList.add('show');$('bossWrap').style.display=g.boss?'block':'none';if(g.boss)$('bossTitle').textContent=g.boss.megaBoss?'КОЛОСС НЕБЕСНОГО РАЗЛОМА':bossNames[(Math.floor(g.sector/5)-1)%bossNames.length];lastFrame=performance.now();audioStart();toast('СЕКТОР '+g.sector+' · '+themes[sectorStyle%themes.length].name,2.8);updateHud(true)}
 // Stage transition is a field resupply, not a reset to full equipment. Earned
 // suit plates and repair stations matter, but a long run must not inevitably
 // degrade into a one-hit death after a dozen otherwise successful missions.
 const SECTOR_RESUPPLY={hp:.20,barrier:.28,suit:.34,postBossSuit:.12};
-function enterSector(n){const g=game,previous=g.sector;g.sector=n;g.sectorTime=0;g.spawned=0;g.enemies=[];g.bullets=[];g.particles=[];g.tracers=[];g.scorch=[];g.decals=[];decalDirty=true;g.impactFx=[];g.nodes=[];g.nodesDestroyed=0;g.projectiles=[];g.burstQueue=[];g.loot=[];g.devices=[];g.robotDebris=[];g.portalReady=false;g.boss=null;g.waveDelay=1.3;g.p.x=spawnX;g.p.z=spawnZ;
+function enterSector(n){if(typeof closeSectorMap==='function')closeSectorMap(false);if(typeof cityNavigationLeave==='function')cityNavigationLeave();if(typeof tacticalNavigationLeave==='function')tacticalNavigationLeave();if(typeof groundChassisLeave==='function')groundChassisLeave();if(typeof campaignSceneGeometryLeave==='function')campaignSceneGeometryLeave();const g=game,previous=g.sector;g.aiNoise=null;g.mission=null;g.arenaEvent=null;g.sector=n;g.sectorTime=0;g.rewardDamage=0;g.rewardDamageKnown=true;g.rewardTimeKnown=true;g.rewardResult=null;g.legacyEconomyEncounter=false;g.pendingUpgrade=null;g.spawned=0;g.enemies=[];g.bullets=[];g.particles=[];g.tracers=[];g.scorch=[];g.decals=[];decalDirty=true;g.impactFx=[];g.nodes=[];g.nodesDestroyed=0;g.projectiles=[];g.burstQueue=[];g.loot=[];g.devices=[];g.robotDebris=[];g.portalReady=false;g.boss=null;g.deferredEnemyRestores=[];g.deferredRestoreClock=0;g.finalGuardState=n===100?{initialized:false,initialCount:0,reinforcements:0,timer:10.5}:null;g.bossEncounter=null;g.waveDelay=1.3;g.p.x=spawnX;g.p.z=spawnZ;
  if(n!==previous){
   g.p.hp=Math.min(g.p.maxhp,g.p.hp+g.p.maxhp*SECTOR_RESUPPLY.hp);
   g.p.armor=Math.min(g.p.maxArmor,g.p.armor+g.p.maxArmor*SECTOR_RESUPPLY.barrier);
@@ -8570,7 +11008,12 @@ function enterSector(n){const g=game,previous=g.sector;g.sector=n;g.sectorTime=0
   g.p.armor=clamp(g.p.armor,0,g.p.maxArmor);
   g.p.bodyArmor=clamp(g.p.bodyArmor||0,0,g.p.bodyArmorMax||0);
  }
- g.p.energy=g.p.maxEnergy;g.p.heat=0;buildMap(n);if(typeof stageName==='function')sectorArchitecture=stageName(n);g.p.x=spawnX;g.p.z=spawnZ;g.p.feetY=floorHeight(spawnX,spawnZ);g.p.vy=0;g.p.grounded=true;g.p.flying=false;g.p.abilityCooldowns={dash:0,pulse:0,shield:0,heal:0};g.p.yaw=chooseEntranceYaw();refreshFlightButtons();spawnPowerNodes(n);startMission(g);initDevices(g);closeArsenal();g.target=n%5===0?1:Math.min(30,7+Math.floor(n*1.2));$('sectorText').textContent=String(n).padStart(2,'0')+' · '+sectorArchitecture; $('zoneText').textContent=sectorArchitecture;$('bossWrap').style.display='none';$('killText').textContent='УНИЧТОЖЕНО 0 / '+g.target;}
+ g.p.energy=g.p.maxEnergy;g.p.heat=0;buildMap(n);if(typeof stageName==='function')sectorArchitecture=stageName(n);g.p.x=spawnX;g.p.z=spawnZ;g.p.feetY=floorHeight(spawnX,spawnZ);g.p.vy=0;g.p.grounded=true;g.p.flying=false;g.p.abilityCooldowns={dash:0,pulse:0,shield:0,heal:0};g.p.yaw=chooseEntranceYaw();
+ g.p.finalArenaFlight=n===100&&!g.p.flightUnlocked&&g.p.jetpackType<0;
+ if(g.p.finalArenaFlight)g.p.flightUnlocked=true;
+ g.p.finalFlightLocked=false;g.p.blastVX=0;g.p.blastVZ=0;g.p.blastLift=0;
+ refreshFlightButtons();spawnPowerNodes(n);startMission(g);if(n===100&&g.arenaEvent){g.arenaEvent.countdown=1e8;}
+ initDevices(g);closeArsenal();g.target=n===100?3:n%5===0?1:Math.min(30,7+Math.floor(n*1.2));$('sectorText').textContent=String(n).padStart(2,'0')+' · '+sectorArchitecture; $('zoneText').textContent=sectorArchitecture;$('bossWrap').style.display='none';$('killText').textContent='УНИЧТОЖЕНО 0 / '+g.target;}
 function chooseEntranceYaw(){
   // Face a genuine corridor instead of the nearest blank wall. This also makes
   // the entry shot look more like a new level, not a fixed grey corner.
@@ -8591,6 +11034,8 @@ function chooseEntranceYaw(){
 // Persistent armory: each gun has its own 20-level research paths.
 // Penetration is the unmitigated fraction of damage, NOT railgun target count.
 const WEAPON_MAX_LEVEL=20;
+const PHASE_WEAPON_INDEX=10,PHASE_WEAPON_PRICE=420,PHASE_SPEED_GROWTH=1.04;
+function phaseWeaponAvailable(){return !!save.phaseWeaponOwned||!!(typeof mpMatch!=='undefined'&&mpMatch?.active);}
 // Stage 22 balance constants: all shop, tooltip and combat formulas below use
 // the same values. Percent reductions for precision/rate are multiplicative;
 // penetration adds percentage POINTS, never 'percent of a percent'.
@@ -8601,6 +11046,23 @@ const ECONOMY_BALANCE={
  armorDurabilityPerLevel:.08,legacyArmorStep:.0045,
  armorUpgradeBase:18,armorUpgradePriceShare:.005
 };
+// Campaign-only jetpack equipment. PvP deliberately keeps its equal baseline
+// equipment/flight system and does not inherit single-player purchases.
+const JETPACK_CATALOG=[
+ {name:'Реактивный ранец',price:2400,drain:9.6,acceleration:22.5,maxRise:6.0,
+  detail:'Удерживай Space / ТЯГА. Плавное ускорение вверх; падение не останавливается мгновенно.'},
+ {name:'Улучшенный реактивный ранец',price:4200,drain:3.2,acceleration:31.25,maxRise:8.8,
+  detail:'Более сильная тяга. Клавиша H / ПАРЕНИЕ удерживает медленное снижение после разгона.'},
+ {name:'Гравитационный ранец',price:6000,drain:16/15,acceleration:0,maxRise:0,
+  detail:'Творческий полёт: V / двойной Space или кнопка ПОЛЁТ; Space вверх, Shift вниз.'}
+];
+const JETPACK_RESTART_FUEL=18;
+function jetpackEquipped(){const v=save.jetpacks?.equipped;return Number.isInteger(v)&&v>=0&&v<JETPACK_CATALOG.length&&save.jetpacks.owned?.[v]===true?v:-1;}
+function equipJetpack(id){
+ if(!Number.isInteger(id)||id<0||!save.jetpacks?.owned?.[id])return false;
+ save.jetpacks.equipped=id;save.bodyArmor.equipped=-1;return true;
+}
+function equippedFlightKind(){return jetpackEquipped();}
 const FLIGHT_MOD_MAX_LEVEL=20;
 const FLIGHT_HORIZONTAL_GROWTH=1.05,FLIGHT_VERTICAL_GROWTH=1.05;
 const GUN_PATHS=[
@@ -8613,7 +11075,8 @@ const GUN_PATHS=[
  ['power','penetration','precision'],     // triad
  ['power','penetration','blast'],         // ion launcher
  ['power','penetration','blast'],         // grenade launcher
- ['power','penetration','freeze']         // cryo beam
+ ['power','penetration','freeze'],        // cryo beam
+ ['velocity']                          // phase orb: speed = travel reach, no damage
 ];
 const GUN_PATH_LABELS={
  power:['Ударный модуль','Урон ×1,055 за уровень (+5,5% к предыдущему)'],
@@ -8622,14 +11085,20 @@ const GUN_PATH_LABELS={
  precision:['Стабилизация','Разброс ×0,968 за уровень (−3,2%)'],
  rate:['Механизм перезарядки','Интервал между залпами ×0,978 (−2,2%); нагрев −2,5% за LVL — проверено при перегреве'],
  blast:['Радиус взрыва','Радиус ×1,032 за уровень (+3,2% к предыдущему)'],
- freeze:['Криоконтур','Заморозка ×1,06 за уровень (+6% к предыдущему)']
+ freeze:['Криоконтур','Заморозка ×1,06 за уровень (+6% к предыдущему)'],
+ velocity:['Фазовый ускоритель','Начальная скорость зелёной сферы ×1,04 за уровень (+4%); полёт по дуге, дальше точка телепортации']
 };
-const GUN_BASE_PENETRATION=[.20,.13,.67,.16,.27,.12,.26,.43,.24,.38];
+const GUN_BASE_PENETRATION=[.20,.13,.67,.16,.27,.12,.26,.43,.24,.38,0];
 // A gun's research price depends on combat role, not its arbitrary position
 // in the inventory. Close-range and control weapons should not cost twice as
 // much as stronger long-range weapons solely because their index is larger.
-const GUN_RESEARCH_BASE_PRICE=[42,53,64,64,72,55,70,78,82,60];
+const GUN_RESEARCH_BASE_PRICE=[39,49,60,60,68,51,65,73,77,56,128];
 function normalizeLoadoutSave(){
+ const raw=save.jetpacks;
+ const owned=Array.from({length:JETPACK_CATALOG.length},(_,i)=>raw?.owned?.[i]===true);
+ const selected=Number(raw?.equipped);
+ save.jetpacks={owned,equipped:Number.isInteger(selected)&&selected>=0&&selected<owned.length&&owned[selected]?selected:-1};
+ save.phaseWeaponOwned=save.phaseWeaponOwned===true;
  if(!save.weaponMods||typeof save.weaponMods!=='object'||Array.isArray(save.weaponMods))save.weaponMods={};
  for(let i=0;i<weapons.length;i++){
   const entry=save.weaponMods[i];
@@ -8648,6 +11117,7 @@ function normalizeLoadoutSave(){
  let equipped=Number(save.bodyArmor.equipped);
  if(!Number.isInteger(equipped)||!(equipped in save.bodyArmor.owned))equipped=-1;
  save.bodyArmor.equipped=equipped;
+ if(save.jetpacks.equipped>=0)save.bodyArmor.equipped=-1;
  if(!save.bodyArmor.flightMods||typeof save.bodyArmor.flightMods!=='object'||Array.isArray(save.bodyArmor.flightMods))save.bodyArmor.flightMods={};
  for(const key of Object.keys(save.bodyArmor.flightMods)){
   const id=Number(key),entry=save.bodyArmor.flightMods[key];
@@ -8660,11 +11130,12 @@ function normalizeLoadoutSave(){
 function gunPathLevel(index,path){return clamp(Math.floor(Number(save.weaponMods?.[index]?.[path])||0),0,WEAPON_MAX_LEVEL);}
 function gunPrice(index,path){
  const lv=gunPathLevel(index,path),factor=path==='power'?1.30:path==='penetration'?1.20:path==='blast'?1.16:1;
- return Math.round(GUN_RESEARCH_BASE_PRICE[index]*factor*(1+lv*.22+lv*lv*.022));
+ return stage214Premium(Math.round(GUN_RESEARCH_BASE_PRICE[index]*factor*(1+lv*.22+lv*lv*.022)),lv,8,19,.40);
 }
 function combatWeapon(index){
  const b=weapons[index],up=id=>gunPathLevel(index,id),w={...b};
- w.damage=b.damage*Math.pow(ECONOMY_BALANCE.gunPower,up('power'));
+ w.damage=b.phase?0:b.damage*Math.pow(ECONOMY_BALANCE.gunPower,up('power'));
+ if(b.phase)w.speed=b.speed*Math.pow(PHASE_SPEED_GROWTH,up('velocity'));
  // All 20 research ranks must improve the stat. Railgun starts at 67%:
  // 1.8 pp/level would hit the 94% cap at rank 15, wasting five purchases.
  const penetrationStep=index===2?ECONOMY_BALANCE.railgunPenetrationPoints:ECONOMY_BALANCE.gunPenetrationPoints;
@@ -8692,11 +11163,12 @@ const GUN_TACTICS=[
  'Триада: три быстрых выстрела в очереди, хороший средний и дальний бой.',
  'Ионный излучатель: быстрый заряд с небольшим взрывом и электрошоком роботов.',
  'Гром: тяжёлая граната летит по дуге и создаёт самый широкий базовый взрыв.',
- 'Крио-луч: быстрый точный выстрел, временно обездвиживающий роботов.'
+ 'Крио-луч: быстрый точный выстрел, временно обездвиживающий роботов.',
+ 'Фазовая сфера: зелёный шар по баллистической дуге, нулевой урон; при контакте мгновенный перенос в физически свободную точку рядом с поверхностью. Без опоры игрок падает.'
 ];
 function gunNumericStats(index){
  const w=combatWeapon(index);
- const parts=[`Урон ${Math.round(w.damage*10)/10}${w.shots>1?' × '+w.shots+' дробин':''}`,
+ const parts=[w.phase?'Без урона · телепортация':`Урон ${Math.round(w.damage*10)/10}${w.shots>1?' × '+w.shots+' дробин':''}`,
   `Дальность ${w.range} м`,`Задержка ${w.rate.toFixed(3)} с`,
   `Нагрев ${w.heat.toFixed(1)}`,`Пробиваемость ${Math.round(w.penetration*100)}%`];
  if(w.spread)parts.push(`Разброс ${(w.spread*180/Math.PI).toFixed(2)}°`);
@@ -8712,27 +11184,27 @@ function gunNumericStats(index){
 // energy barrier. None is available to a new player until purchased.
 const BODY_ARMOR_CATALOG=[
  {name:'Патрульный жилет',price:45,durability:65,reduction:.13,color:[.23,.43,.51]},
- {name:'Усиленный композит',price:200,durability:90,reduction:.19,color:[.28,.47,.59]},
- {name:'Керамический дозор',price:400,durability:125,reduction:.25,color:[.57,.64,.66]},
- {name:'Титановый каркас',price:700,durability:165,reduction:.32,color:[.43,.57,.65]},
- {name:'Вольфрамовый бастион',price:1050,durability:210,reduction:.38,color:[.30,.39,.44]},
- {name:'Экзопанцирь «Атлас»',price:1500,durability:260,reduction:.45,color:[.57,.53,.42]},
- {name:'Гравитон-X',price:2000,durability:315,reduction:.51,color:[.39,.53,.78]},
- {name:'Фазовая мантия',price:3400,durability:375,reduction:.57,color:[.62,.41,.82]},
- {name:'Адамантовый корпус',price:4900,durability:455,reduction:.64,color:[.67,.73,.79]},
- {name:'Вакуумный бастион',price:6900,durability:535,reduction:.70,color:[.31,.39,.64]},
- {name:'Архонтов панцирь',price:9900,durability:655,reduction:.76,color:[.94,.70,.31]},
- {name:'Сингулярный экзокостюм',price:13900,durability:840,reduction:.81,color:[.43,.94,.92]},
+ {name:'Усиленный композит',price:150,durability:90,reduction:.19,color:[.28,.47,.59]},
+ {name:'Керамический дозор',price:290,durability:125,reduction:.25,color:[.57,.64,.66]},
+ {name:'Титановый каркас',price:510,durability:165,reduction:.32,color:[.43,.57,.65]},
+ {name:'Вольфрамовый бастион',price:820,durability:210,reduction:.38,color:[.30,.39,.44]},
+ {name:'Экзопанцирь «Атлас»',price:1230,durability:260,reduction:.45,color:[.57,.53,.42]},
+ {name:'Гравитон-X',price:1800,durability:315,reduction:.51,color:[.39,.53,.78]},
+ {name:'Фазовая мантия',price:2750,durability:375,reduction:.57,color:[.62,.41,.82]},
+ {name:'Адамантовый корпус',price:4100,durability:455,reduction:.64,color:[.67,.73,.79]},
+ {name:'Вакуумный бастион',price:5900,durability:535,reduction:.70,color:[.31,.39,.64]},
+ {name:'Архонтов панцирь',price:8500,durability:655,reduction:.76,color:[.94,.70,.31]},
+ {name:'Сингулярный экзокостюм',price:12500,durability:840,reduction:.81,color:[.43,.94,.92]},
  // Endgame plating trades high upfront cost for a stronger reduction AND a
  // lower durability cost per absorbed hit. Near-100% reduction is real, but
  // the suit still wears down and must be repaired by sector transitions.
- {name:'Квантовый рубеж',price:19500,durability:1250,reduction:.915,armorStep:.00275,maxReduction:.970,wear:.72,color:[.33,.58,.88]},
- {name:'Сфера нулевого импульса',price:27000,durability:2100,reduction:.955,armorStep:.00190,maxReduction:.993,wear:.35,color:[.65,.43,.95]},
- {name:'Оболочка горизонта',price:38000,durability:3600,reduction:.994,armorStep:.00020,maxReduction:.998,wear:.50,color:[.88,.52,.72]},
+ {name:'Квантовый рубеж',price:17300,durability:1250,reduction:.915,armorStep:.00275,maxReduction:.970,wear:.72,color:[.33,.58,.88]},
+ {name:'Сфера нулевого импульса',price:24500,durability:2100,reduction:.955,armorStep:.00190,maxReduction:.993,wear:.35,color:[.65,.43,.95]},
+ {name:'Оболочка горизонта',price:34000,durability:3600,reduction:.994,armorStep:.00020,maxReduction:.998,wear:.50,color:[.88,.52,.72]},
  // Compounding 8% durability on the previous tier made its maxed version
  // outperform this more expensive base tier in both lifetime and reduction.
  // A lighter wear coefficient preserves a real, non-dominated final choice.
- {name:'Сингулярность Ω',price:55000,durability:5600,reduction:.9945,armorStep:.00025,maxReduction:.9995,wear:.16,color:[.97,.88,.50]}
+ {name:'Сингулярность Ω',price:49000,durability:5600,reduction:.9945,armorStep:.00025,maxReduction:.9995,wear:.16,color:[.97,.88,.50]}
 ];
 function armorProgress(id,level=0){
  const b=BODY_ARMOR_CATALOG[id],lv=clamp(Number(level)||0,0,20);
@@ -8745,7 +11217,7 @@ function armorProgress(id,level=0){
 function flightResearchLevel(id,axis){return clamp(Math.floor(Number(save.bodyArmor?.flightMods?.[id]?.[axis])||0),0,FLIGHT_MOD_MAX_LEVEL);}
 function flightResearchPrice(id,axis){
  const lv=flightResearchLevel(id,axis),base=BODY_ARMOR_CATALOG[id];
- return Math.round((45+Math.sqrt(base.price)*3.5)*(1+lv*.19+lv*lv*.018));
+ return Math.round((43+Math.sqrt(base.price)*3.2)*(1+lv*.18+lv*lv*.017));
 }
 function flightSpeedMultiplier(axis,level=flightResearchLevel(save.bodyArmor?.equipped,axis)){
  return Math.pow(axis==='vertical'?FLIGHT_VERTICAL_GROWTH:FLIGHT_HORIZONTAL_GROWTH,level);
@@ -8765,43 +11237,176 @@ function armorGrantsFlight(suit=equippedArmorStats()){
 function armorUpgradePrice(id){
  const lv=save.bodyArmor?.owned?.[id]||0;
  const b=BODY_ARMOR_CATALOG[id];
- return Math.round((ECONOMY_BALANCE.armorUpgradeBase+b.price*ECONOMY_BALANCE.armorUpgradePriceShare)*(1+lv*.12+lv*lv*.012));
+ return stage214Premium(Math.round((ECONOMY_BALANCE.armorUpgradeBase+b.price*ECONOMY_BALANCE.armorUpgradePriceShare)*(1+lv*.12+lv*lv*.012)),lv,10,19,.25);
 }
 // A hint, not a gate: skilled players can use lighter equipment, and players
 // who struggle are free to buy the next tier sooner.
 function recommendedArmorId(level){
- const milestones=[[1,0],[10,4],[20,7],[40,10],[60,12],[80,14],[100,15]];
- for(let i=1;i<milestones.length;i++)if(level<=milestones[i][0]){
-  const [a,x]=milestones[i-1],[b,y]=milestones[i];
-  return clamp(Math.round(x+(y-x)*(level-a)/(b-a)),0,BODY_ARMOR_CATALOG.length-1);
- }
- return BODY_ARMOR_CATALOG.length-1;
+ // The hangar recommends only deliberate milestones, not EVERY intervening
+ // suit. Buying 16 suits in sequence would steal the funds for gun research.
+ const milestones=[[1,0],[11,3],[20,6],[40,10],[60,12],[80,14],[98,15]];
+ let target=0;
+ for(const [sector,id] of milestones){if(level>=sector)target=id;else break;}
+ return target;
 }
 normalizeLoadoutSave();
+// Stage214 candidate: static campaign economy; generated from Phase B.
+const STAGE214_CONFIGS=[{"level":1,"maxCredits":120,"damageAllowance":25,"timeAllowance":90,"hp":1,"damage":1,"bossHP":1,"bossDamage":1},{"level":2,"maxCredits":185,"damageAllowance":25,"timeAllowance":110,"hp":1,"damage":1.0015,"bossHP":1,"bossDamage":1},{"level":3,"maxCredits":250,"damageAllowance":30,"timeAllowance":140,"hp":1,"damage":1.003,"bossHP":1,"bossDamage":1},{"level":4,"maxCredits":305,"damageAllowance":25,"timeAllowance":140,"hp":1,"damage":1.0045,"bossHP":1,"bossDamage":1},{"level":5,"maxCredits":410,"damageAllowance":65,"timeAllowance":150,"hp":1.0719,"damage":1.0061,"bossHP":1.0588,"bossDamage":1},{"level":6,"maxCredits":405,"damageAllowance":30,"timeAllowance":100,"hp":1.0798,"damage":1.0076,"bossHP":1,"bossDamage":1},{"level":7,"maxCredits":495,"damageAllowance":40,"timeAllowance":140,"hp":1.0902,"damage":1.0091,"bossHP":1,"bossDamage":1},{"level":8,"maxCredits":570,"damageAllowance":35,"timeAllowance":150,"hp":1.0858,"damage":1.0106,"bossHP":1,"bossDamage":1},{"level":9,"maxCredits":625,"damageAllowance":35,"timeAllowance":180,"hp":1.0482,"damage":1.0121,"bossHP":1,"bossDamage":1},{"level":10,"maxCredits":800,"damageAllowance":80,"timeAllowance":180,"hp":1.016,"damage":1.0136,"bossHP":0.9916,"bossDamage":0.7852},{"level":11,"maxCredits":770,"damageAllowance":45,"timeAllowance":150,"hp":1.01,"damage":1.0152,"bossHP":1,"bossDamage":1},{"level":12,"maxCredits":865,"damageAllowance":50,"timeAllowance":190,"hp":1.0021,"damage":1.0152,"bossHP":1,"bossDamage":1},{"level":13,"maxCredits":955,"damageAllowance":50,"timeAllowance":240,"hp":0.9852,"damage":1.0167,"bossHP":1,"bossDamage":1},{"level":14,"maxCredits":995,"damageAllowance":50,"timeAllowance":190,"hp":0.9673,"damage":1.0156,"bossHP":1,"bossDamage":1},{"level":15,"maxCredits":1230,"damageAllowance":90,"timeAllowance":210,"hp":0.9646,"damage":1.0109,"bossHP":0.8608,"bossDamage":0.5942},{"level":16,"maxCredits":1180,"damageAllowance":60,"timeAllowance":220,"hp":0.9615,"damage":1.0186,"bossHP":1,"bossDamage":1},{"level":17,"maxCredits":1300,"damageAllowance":65,"timeAllowance":250,"hp":0.9599,"damage":1.0055,"bossHP":1,"bossDamage":1},{"level":18,"maxCredits":1260,"damageAllowance":65,"timeAllowance":230,"hp":0.9533,"damage":0.9728,"bossHP":1,"bossDamage":1},{"level":19,"maxCredits":1345,"damageAllowance":55,"timeAllowance":250,"hp":0.9454,"damage":0.9347,"bossHP":1,"bossDamage":1},{"level":20,"maxCredits":1410,"damageAllowance":100,"timeAllowance":220,"hp":0.9401,"damage":0.8921,"bossHP":0.7942,"bossDamage":0.52},{"level":21,"maxCredits":1295,"damageAllowance":65,"timeAllowance":240,"hp":0.9333,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":22,"maxCredits":1420,"damageAllowance":60,"timeAllowance":250,"hp":0.9262,"damage":0.7441,"bossHP":1,"bossDamage":1},{"level":23,"maxCredits":1510,"damageAllowance":65,"timeAllowance":320,"hp":0.9182,"damage":0.7244,"bossHP":1,"bossDamage":1},{"level":24,"maxCredits":1540,"damageAllowance":65,"timeAllowance":270,"hp":0.9097,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":25,"maxCredits":1810,"damageAllowance":120,"timeAllowance":250,"hp":0.9045,"damage":0.72,"bossHP":0.7541,"bossDamage":0.52},{"level":26,"maxCredits":1715,"damageAllowance":65,"timeAllowance":250,"hp":0.9005,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":27,"maxCredits":1820,"damageAllowance":70,"timeAllowance":290,"hp":0.9026,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":28,"maxCredits":1870,"damageAllowance":70,"timeAllowance":280,"hp":0.9026,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":29,"maxCredits":1895,"damageAllowance":65,"timeAllowance":270,"hp":0.9026,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":30,"maxCredits":2260,"damageAllowance":140,"timeAllowance":270,"hp":0.9026,"damage":0.72,"bossHP":0.7709,"bossDamage":0.52},{"level":31,"maxCredits":2045,"damageAllowance":75,"timeAllowance":270,"hp":0.9025,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":32,"maxCredits":2210,"damageAllowance":70,"timeAllowance":280,"hp":0.9025,"damage":0.7206,"bossHP":1,"bossDamage":1},{"level":33,"maxCredits":2360,"damageAllowance":80,"timeAllowance":360,"hp":0.9021,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":34,"maxCredits":2310,"damageAllowance":80,"timeAllowance":300,"hp":0.9,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":35,"maxCredits":2715,"damageAllowance":165,"timeAllowance":300,"hp":0.9004,"damage":0.72,"bossHP":0.7825,"bossDamage":0.52},{"level":36,"maxCredits":2450,"damageAllowance":85,"timeAllowance":300,"hp":0.9052,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":37,"maxCredits":2655,"damageAllowance":80,"timeAllowance":300,"hp":0.9146,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":38,"maxCredits":2615,"damageAllowance":80,"timeAllowance":300,"hp":0.9273,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":39,"maxCredits":2635,"damageAllowance":90,"timeAllowance":320,"hp":0.9414,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":40,"maxCredits":3080,"damageAllowance":190,"timeAllowance":310,"hp":0.9602,"damage":0.72,"bossHP":0.8195,"bossDamage":0.52},{"level":41,"maxCredits":2785,"damageAllowance":100,"timeAllowance":260,"hp":0.983,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":42,"maxCredits":3010,"damageAllowance":95,"timeAllowance":260,"hp":1.008,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":43,"maxCredits":3105,"damageAllowance":105,"timeAllowance":340,"hp":1.0338,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":44,"maxCredits":3030,"damageAllowance":105,"timeAllowance":300,"hp":1.0566,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":45,"maxCredits":3520,"damageAllowance":225,"timeAllowance":330,"hp":1.0826,"damage":0.72,"bossHP":0.8422,"bossDamage":0.52},{"level":46,"maxCredits":3385,"damageAllowance":105,"timeAllowance":310,"hp":1.1219,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":47,"maxCredits":3555,"damageAllowance":100,"timeAllowance":280,"hp":1.1629,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":48,"maxCredits":3480,"damageAllowance":110,"timeAllowance":330,"hp":1.2067,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":49,"maxCredits":3505,"damageAllowance":105,"timeAllowance":300,"hp":1.2497,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":50,"maxCredits":4080,"damageAllowance":255,"timeAllowance":340,"hp":1.2924,"damage":0.72,"bossHP":0.9004,"bossDamage":0.52},{"level":51,"maxCredits":3775,"damageAllowance":115,"timeAllowance":280,"hp":1.3353,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":52,"maxCredits":3925,"damageAllowance":115,"timeAllowance":310,"hp":1.3762,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":53,"maxCredits":4090,"damageAllowance":115,"timeAllowance":380,"hp":1.4075,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":54,"maxCredits":3880,"damageAllowance":120,"timeAllowance":300,"hp":1.4345,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":55,"maxCredits":4560,"damageAllowance":290,"timeAllowance":360,"hp":1.4571,"damage":0.72,"bossHP":0.9422,"bossDamage":0.52},{"level":56,"maxCredits":4255,"damageAllowance":110,"timeAllowance":310,"hp":1.4798,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":57,"maxCredits":4425,"damageAllowance":125,"timeAllowance":330,"hp":1.4997,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":58,"maxCredits":4360,"damageAllowance":110,"timeAllowance":310,"hp":1.5197,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":59,"maxCredits":4400,"damageAllowance":130,"timeAllowance":340,"hp":1.5381,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":60,"maxCredits":5135,"damageAllowance":330,"timeAllowance":370,"hp":1.5532,"damage":0.72,"bossHP":0.991,"bossDamage":0.52},{"level":61,"maxCredits":4570,"damageAllowance":135,"timeAllowance":290,"hp":1.5684,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":62,"maxCredits":4785,"damageAllowance":130,"timeAllowance":320,"hp":1.5832,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":63,"maxCredits":4920,"damageAllowance":135,"timeAllowance":380,"hp":1.6079,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":64,"maxCredits":4965,"damageAllowance":140,"timeAllowance":320,"hp":1.6327,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":65,"maxCredits":5705,"damageAllowance":370,"timeAllowance":370,"hp":1.6576,"damage":0.72,"bossHP":0.9575,"bossDamage":0.52},{"level":66,"maxCredits":5295,"damageAllowance":145,"timeAllowance":330,"hp":1.6829,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":67,"maxCredits":5540,"damageAllowance":140,"timeAllowance":330,"hp":1.7082,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":68,"maxCredits":5390,"damageAllowance":140,"timeAllowance":330,"hp":1.7343,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":69,"maxCredits":5545,"damageAllowance":150,"timeAllowance":360,"hp":1.7615,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":70,"maxCredits":6255,"damageAllowance":405,"timeAllowance":320,"hp":1.7772,"damage":0.72,"bossHP":0.862,"bossDamage":0.52},{"level":71,"maxCredits":5680,"damageAllowance":140,"timeAllowance":310,"hp":1.7946,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":72,"maxCredits":5750,"damageAllowance":145,"timeAllowance":340,"hp":1.8121,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":73,"maxCredits":6010,"damageAllowance":130,"timeAllowance":370,"hp":1.8315,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":74,"maxCredits":5860,"damageAllowance":145,"timeAllowance":330,"hp":1.8643,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":75,"maxCredits":6675,"damageAllowance":440,"timeAllowance":320,"hp":1.9019,"damage":0.72,"bossHP":0.8081,"bossDamage":0.52},{"level":76,"maxCredits":6240,"damageAllowance":150,"timeAllowance":350,"hp":1.9418,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":77,"maxCredits":6600,"damageAllowance":150,"timeAllowance":360,"hp":1.9988,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":78,"maxCredits":6455,"damageAllowance":140,"timeAllowance":330,"hp":2.0705,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":79,"maxCredits":6365,"damageAllowance":155,"timeAllowance":380,"hp":2.1401,"damage":0.7201,"bossHP":1,"bossDamage":1},{"level":80,"maxCredits":7315,"damageAllowance":485,"timeAllowance":350,"hp":2.2047,"damage":0.72,"bossHP":0.8878,"bossDamage":0.52},{"level":81,"maxCredits":6530,"damageAllowance":165,"timeAllowance":280,"hp":2.2538,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":82,"maxCredits":7065,"damageAllowance":170,"timeAllowance":320,"hp":2.2953,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":83,"maxCredits":7205,"damageAllowance":145,"timeAllowance":360,"hp":2.3314,"damage":0.7232,"bossHP":1,"bossDamage":1},{"level":84,"maxCredits":7080,"damageAllowance":175,"timeAllowance":320,"hp":2.35,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":85,"maxCredits":8030,"damageAllowance":545,"timeAllowance":340,"hp":2.35,"damage":0.7263,"bossHP":0.8938,"bossDamage":0.52},{"level":86,"maxCredits":7460,"damageAllowance":175,"timeAllowance":320,"hp":2.35,"damage":0.7224,"bossHP":1,"bossDamage":1},{"level":87,"maxCredits":7970,"damageAllowance":180,"timeAllowance":330,"hp":2.35,"damage":0.7293,"bossHP":1,"bossDamage":1},{"level":88,"maxCredits":7575,"damageAllowance":180,"timeAllowance":320,"hp":2.35,"damage":0.7272,"bossHP":1,"bossDamage":1},{"level":89,"maxCredits":7630,"damageAllowance":180,"timeAllowance":350,"hp":2.35,"damage":0.72,"bossHP":1,"bossDamage":1},{"level":90,"maxCredits":8430,"damageAllowance":595,"timeAllowance":330,"hp":2.35,"damage":0.7428,"bossHP":0.9227,"bossDamage":0.52},{"level":91,"maxCredits":7615,"damageAllowance":185,"timeAllowance":260,"hp":2.35,"damage":0.7436,"bossHP":1,"bossDamage":1},{"level":92,"maxCredits":8055,"damageAllowance":210,"timeAllowance":330,"hp":2.35,"damage":0.7501,"bossHP":1,"bossDamage":1},{"level":93,"maxCredits":8190,"damageAllowance":210,"timeAllowance":370,"hp":2.35,"damage":0.7484,"bossHP":1,"bossDamage":1},{"level":94,"maxCredits":8005,"damageAllowance":210,"timeAllowance":320,"hp":2.35,"damage":0.7409,"bossHP":1,"bossDamage":1},{"level":95,"maxCredits":9240,"damageAllowance":680,"timeAllowance":350,"hp":2.35,"damage":0.7678,"bossHP":0.938,"bossDamage":0.52},{"level":96,"maxCredits":8615,"damageAllowance":225,"timeAllowance":320,"hp":2.35,"damage":0.769,"bossHP":1,"bossDamage":1},{"level":97,"maxCredits":8875,"damageAllowance":230,"timeAllowance":320,"hp":2.35,"damage":0.7793,"bossHP":1,"bossDamage":1},{"level":98,"maxCredits":8500,"damageAllowance":210,"timeAllowance":280,"hp":2.35,"damage":0.7857,"bossHP":1,"bossDamage":1},{"level":99,"maxCredits":8465,"damageAllowance":230,"timeAllowance":340,"hp":2.35,"damage":0.7644,"bossHP":1,"bossDamage":1},{"level":100,"maxCredits":18165,"damageAllowance":635,"timeAllowance":1080,"hp":2.35,"damage":0.7886,"bossHP":1.097,"bossDamage":1}];
+function stage214BonusFactor(value,allowance){
+ if(!Number.isFinite(value)||value<0||!Number.isFinite(allowance)||allowance<=0)return 0;
+ const x=Math.max(0,Math.min(1,(value/allowance-1)/2));
+ return 1-x*x*(3-2*x);
+}
+function stage214WeightedDamage(hpLoss,barrierLoss,suitAbsorption){
+ if(![hpLoss,barrierLoss,suitAbsorption].every(v=>Number.isFinite(v)&&v>=0))throw new RangeError('invalid damage components');
+ // Measure absorbed impact, not the wear multiplier of an owned suit.
+ return hpLoss+.45*barrierLoss+.30*suitAbsorption;
+}
+function stage214Reward(config,damage,time){
+ const {maxCredits:N,damageAllowance:D0,timeAllowance:T0}=config;
+ if(!Number.isSafeInteger(N)||N<0||!Number.isFinite(D0)||D0<=0||!Number.isFinite(T0)||T0<=0)throw new RangeError('invalid level configuration');
+ // Integer partitions sum exactly to N; all bonuses are integer floors.
+ const victory=Math.floor(N*.5),damageMax=Math.floor(N*.3),timeMax=N-victory-damageMax;
+ const damageBonus=Math.floor(damageMax*stage214BonusFactor(damage,D0)+1e-9);
+ const timeBonus=Math.floor(timeMax*stage214BonusFactor(time,T0)+1e-9);
+ return {maxCredits:N,victory,damageMax,timeMax,damageBonus,timeBonus,total:victory+damageBonus+timeBonus};
+}
+const REWARD_LEDGER_VERSION=1, RECOVERY_MAX=.12, RECOVERY_START=.25;
+const rewardInteger=(v,max)=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0?Math.min(v,max):0;
+function normalizeRewardRecord(record,config,legacyCompleted=false){
+ const N=config.maxCredits;if(!Number.isSafeInteger(N)||N<=0)throw new RangeError('bad N');
+ if(record?.version!==REWARD_LEDGER_VERSION){return {version:REWARD_LEDGER_VERSION,credited:legacyCompleted?Math.floor(N*.5):0,bestWin:0,bestRecovery:0,legacyFloor:!!legacyCompleted};}
+ const bestWin=rewardInteger(record.bestWin,N),bestRecovery=rewardInteger(record.bestRecovery,Math.floor(N*RECOVERY_MAX));
+ const legacyFloor=record.legacyFloor===true;
+ const credited=Math.max(rewardInteger(record.credited,N),bestWin,bestRecovery,legacyFloor?Math.floor(N*.5):0);
+ return {version:REWARD_LEDGER_VERSION,credited,bestWin,bestRecovery,legacyFloor};
+}
+function stage214Settlement(config,record,event,legacyCompleted=false){
+ const previous=normalizeRewardRecord(record,config,legacyCompleted),next={...previous};
+ const N=config.maxCredits;let breakdown=null,entitlement=0;
+ if(event?.kind==='victory'){
+  // Legacy checkpoint without damage evidence earns no unverified damage bonus.
+  // A fresh replay has full normal eligibility. Known time is retained.
+  breakdown=stage214Reward(config,event.damage,event.time);
+  if(event.damageKnown===false){breakdown={...breakdown,damageBonus:0,total:breakdown.victory+breakdown.timeBonus};}
+  if(event.timeKnown===false){breakdown={...breakdown,timeBonus:0,total:breakdown.victory+breakdown.damageBonus};}
+  entitlement=breakdown.total;next.bestWin=Math.max(next.bestWin,entitlement);
+ }else if(event?.kind==='defeat'){
+  if(!Number.isFinite(event.progress)||event.progress<0||event.progress>1)throw new RangeError('bad mission progress');
+  // Progress of required objectives, not score, kills from another level or
+  // unlimited reinforcements. Highest recovery entitlement only, no repeated farm.
+  const x=Math.max(0,(event.progress-RECOVERY_START)/(1-RECOVERY_START));
+  entitlement=Math.floor(Math.floor(N*RECOVERY_MAX)*x);
+  next.bestRecovery=Math.max(next.bestRecovery,entitlement);
+ }else throw new RangeError('unknown settlement kind');
+ next.credited=Math.max(next.credited,entitlement);
+ return {record:next,entitlement,delta:next.credited-previous.credited,previouslyCredited:previous.credited,breakdown};
+}
+
+function stage214Config(level){return STAGE214_CONFIGS[clamp(Math.floor(Number(level)||1),1,100)-1];}
+function stage214Campaign(g){return !!g&&!g.preview&&!(typeof mpMatch!=='undefined'&&mpMatch?.active)&&!(typeof mpMatchStarting!=='undefined'&&mpMatchStarting);}
+function stage214Premium(base,rank,start,end,extra){return Math.round(base*(1+extra*clamp((rank-start)/(end-start),0,1)**2));}
+function stage214ScaleActor(g,e){
+ if(!stage214Campaign(g)||g.legacyEconomyEncounter||e.economyScale===1)return e;
+ const c=stage214Config(g.sector),h=e.boss?c.bossHP:c.hp,d=e.boss?c.bossDamage:c.damage;
+ for(const k of ['hp','maxhp','protection','maxProtection'])if(Number.isFinite(e[k]))e[k]*=h;
+ e.damage*=d;e.economyScale=1;return e;
+}
+// The telegraphed floor wave has its own historical base damage, independent
+// from the boss projectile value. Apply the calibrated boss factor once.
+function stage214BossWaveDamage(g,e){
+ const base=16+Math.min(22,g.sector*.45);
+ return stage214Campaign(g)&&!g.legacyEconomyEncounter&&e.economyScale===1?base*stage214Config(g.sector).bossDamage:base;
+}
+function stage214Progress(g){
+ if(g.portalReady)return 1;
+ if(g.sector%5===0){
+  const s=g.bossEncounter;
+  if(s?.initialized){const total=Math.max(1,(Number(s.initialHeavy)||1)+(Number(s.initialGuards)||0));
+   const active=[...g.enemies,...(g.deferredEnemyRestores||[])].filter(e=>!e.dead&&(e.bossCoreGuard||(e.boss&&!e.legacyBoss&&!e.bossWaveUnit)));
+   return clamp((Math.max(0,total-active.length)+active.reduce((v,e)=>v+(e.maxhp>0?clamp(1-e.hp/e.maxhp,0,1):0),0))/total,0,1);}
+  return 0;
+ }
+ const combat=clamp((Number(g.spawned)||0)-[...g.enemies,...(g.deferredEnemyRestores||[])].filter(e=>!e.dead).length,0,g.target)/Math.max(1,g.target);
+ const m=g.mission;const parts=[combat];
+ if(m?.required>0)parts.push(clamp((Number(m.done)||0)/m.required,0,1));
+ if(m?.type==='holdout'||m?.type==='containment'){
+  const total=m.type==='holdout'?Math.min(62,32+g.sector*.45):Math.min(34,20+g.sector*.12);
+  parts.push(clamp(1-(Number(m.surviveRemaining)||0)/total,0,1));
+ }
+ return parts.reduce((a,b)=>a+b,0)/parts.length;
+}
+function stage214Settle(g,kind){
+ if(!stage214Campaign(g))return null;
+ const c=stage214Config(g.sector),p=save.campaign,rec=p.records[g.sector]||{};
+ const legacy=g.sector<=p.completedThrough||Number(rec.wins)>0;
+ const event=kind==='victory'?{kind,damage:g.rewardDamage,damageKnown:g.rewardDamageKnown!==false,time:g.sectorTime,timeKnown:g.rewardTimeKnown!==false}:{kind,progress:stage214Progress(g)};
+ const txn=stage214Settlement(c,rec.rewardLedger,event,legacy);
+ p.records[g.sector]={...rec,rewardLedger:txn.record};
+ save.credits=Math.max(0,Number(save.credits)||0)+txn.delta;
+ return {kind,level:g.sector,damage:event.damage??0,damageKnown:g.rewardDamageKnown!==false,timeKnown:g.rewardTimeKnown!==false,time:g.sectorTime,progress:event.progress??1,...txn};
+}
+function stage214BriefHTML(level){
+ const c=stage214Config(level);
+ return `<div>Максимум: <b>${c.maxCredits.toLocaleString('ru-RU')} ◈</b> · Без штрафа за урон: ${c.damageAllowance} · За время: ${c.timeAllowance} с.</div><div class="smalltext">50% — победа, 30% — защита, 20% — скорость. Взвешенный урон: корпус + 45% потерь энергобарьера + 30% поглощённого костюмом. Сфера не штрафуется.</div>`;
+}
+function stage214AttemptHTML(g){
+ if(!stage214Campaign(g))return '';
+ const c=stage214Config(g.sector),p=save.campaign,rec=p.records[g.sector]||{};
+ const event={kind:'victory',damage:g.rewardDamage,time:g.sectorTime,damageKnown:g.rewardDamageKnown!==false,timeKnown:g.rewardTimeKnown!==false};
+ const result=stage214Settlement(c,rec.rewardLedger,event,g.sector<=p.completedThrough||Number(rec.wins)>0);
+ const fmt=v=>Math.round(v).toLocaleString('ru-RU');
+ return `<div class="note" id="campaignRewardEstimate"><b>ОЦЕНКА НАГРАДЫ ПРИ ПОБЕДЕ СЕЙЧАС: ${fmt(result.entitlement)} / ${fmt(c.maxCredits)} ◈</b><br>Урон: ${event.damageKnown?fmt(event.damage)+' / '+fmt(c.damageAllowance):'нет данных'} · Время: ${event.timeKnown?fmt(event.time)+' / '+fmt(c.timeAllowance)+' с':'нет данных'}<br>Доплата после победы: +${fmt(result.delta)} ◈. Пороговые значения указаны для полного бонуса; оценка ещё может измениться.</div>`;
+}
+function stage214RewardHTML(g){
+ const c=stage214Config(g.sector),r=g.rewardResult,b=r?.breakdown;
+ if(!b)return '<div class="note">Победа сохранена в предыдущей версии. Повторного начисления нет. Новая система оценки действует со следующей миссии.</div>';
+ const fmt=v=>Math.round(v).toLocaleString('ru-RU');
+ return `<div class="missionWinBanner">КРЕДИТЫ: +${fmt(r.delta)} ◈ · РЕЗУЛЬТАТ ${fmt(b.total)} / ${fmt(c.maxCredits)}</div>
+ <div class="quickstats"><div><b>${fmt(b.victory)}</b><span>ЗА ПОБЕДУ</span></div><div><b>${fmt(b.damageBonus)} / ${fmt(b.damageMax)}</b><span>ЗА ЗАЩИТУ</span></div><div><b>${fmt(b.timeBonus)} / ${fmt(b.timeMax)}</b><span>ЗА ВРЕМЯ</span></div></div>
+ <div class="note">Взвешенный урон: ${r.damageKnown?fmt(r.damage)+' / '+fmt(c.damageAllowance):'нет данных старой версии'} · Время: ${r.timeKnown===false?'нет достоверных данных':fmt(r.time)+' / '+fmt(c.timeAllowance)+' с (игровое время)'}.<br>Ранее зачтено: ${fmt(r.previouslyCredited)} ◈. Повторная победа доплачивает только улучшение рекорда. Баланс: ${fmt(save.credits)} ◈.</div>`;
+}
 
 // BFS flow-field for enemy navigation. Updated <2 Hz; no per-enemy A*.
 // Authoritative revision for the shared ground flow-field. Navigation tile,
 // edge, balcony and roof caches also observe reactor destruction in Stage91.
 let navFieldDestroyed=-1,navFieldWorldCount=-1,navFieldEquipment=null,
  navFieldMap=null,navFieldHeights=null,navFieldWorld=null;
-function rebuildNavigation(){
+// Stage205: reuse only the exact previously built field, on the same
+// game and static-world revision. Explicit rebuilds remain unconditional.
+const navFieldStamps=new WeakMap();
+function navFieldCurrent(){
+ const s=game&&navFieldStamps.get(game);
+ return !!(s&&navField&&s.field===navField&&s.size===mapSize&&
+  navFieldMap===mapCells&&navFieldHeights===heightCells&&navFieldWorld===worldSolidGrid&&
+  s.decks===deckCells&&s.gl===glReady&&navFieldWorldCount===worldSolidCount&&
+  navFieldDestroyed===(Number(game?.nodesDestroyed)||0)&&navFieldEquipment===worldEquipmentGrid());
+}
+function rebuildNavigation(reuse=false){
   if(!game)return;
   const sz=mapSize,px=clamp(Math.floor(game.p.x),0,sz-1),pz=clamp(Math.floor(game.p.z),0,sz-1);
+  if(reuse&&navFieldCurrent()&&navFieldStamps.get(game).px===px&&navFieldStamps.get(game).pz===pz){
+   navClock=.65;return;
+  }
   const val=new Int16Array(sz*sz);val.fill(32767);
   const qx=new Int16Array(sz*sz),qz=new Int16Array(sz*sz);
   let head=0,tail=0;val[pz*sz+px]=0;qx[tail]=px;qz[tail++]=pz;
+  withGroundNavStandingMemo(()=>{
   while(head<tail){const x=qx[head],z=qz[head++],d=val[z*sz+x]+1;
     for(const [dx,dz] of [[0,1],[0,-1],[1,0],[-1,0]]){
       const X=x+dx,Z=z+dz;
       if(X<1||Z<1||X>=sz-1||Z>=sz-1||mapCells[Z][X])continue;
-      if(!enemyNavEdge(x,z,X,Z))continue;
-      const ix=Z*sz+X;if(d>=val[ix])continue;
+      // A visited cell at equal or lower cost cannot improve this BFS.
+      // Check its distance BEFORE the expensive cached geometry query.
+      const ix=Z*sz+X;if(d>=val[ix]||!enemyNavEdge(x,z,X,Z))continue;
       val[ix]=d;qx[tail]=X;qz[tail++]=Z;
     }
   }
+  });
   navField=val;navClock=.65;navFieldDestroyed=Number(game?.nodesDestroyed)||0;
   navFieldWorldCount=worldSolidCount;navFieldEquipment=worldEquipmentGrid();
   navFieldMap=mapCells;navFieldHeights=heightCells;navFieldWorld=worldSolidGrid;
+  navFieldStamps.set(game,{field:val,size:sz,px,pz,decks:deckCells,gl:glReady});
 }
 // Stage50: upper balconies have their own stair entrances. A ground-only
 // flow-field towards the player's X/Z tile sends bots into a sheer edge;
@@ -8849,11 +11454,9 @@ let upperDeckNavMap=null,upperDeckNavDecks=null,upperDeckNavWorld=null,
 const upperDeckStandardProfile=Object.freeze({radius:.22,height:1.68,key:'22:168'});
 function upperDeckProfile(e){
  if(!e)return upperDeckStandardProfile;
- // The boss movement call uses e.radius*.50 (ordinary walkers *.45);
- // its radius can slightly exceed the nominal enemyBodyRadius() cap.
- // A route must clear the *larger* actual movement circle.
- const nominal=Number(e.radius)||.48;
- const movementRadius=Math.max(enemyBodyRadius(e),nominal*(e.boss?.50:.45));
+ // Use the same physical circle as the live mover; round up only for
+ // cache reuse, never below the actual body size.
+ const movementRadius=enemyBodyRadius(e);
  const radius=Math.max(.22,Math.ceil(movementRadius*100-1e-8)/100);
  const height=Math.max(1.68,Math.ceil(enemyBodyHeight(e)*100-1e-8)/100);
  return {radius,height,key:Math.round(radius*100)+':'+Math.round(height*100)};
@@ -8876,7 +11479,7 @@ function upperDeckEdgeClear(x,z,X,Z,y,profile=upperDeckStandardProfile){
     Math.abs(x-X)+Math.abs(z-Z)!==1||
     mapCells[z]?.[x]!==0||mapCells[Z]?.[X]!==0||
     Math.abs(deckAtCell(x,z)-y)>.05||Math.abs(deckAtCell(X,Z)-y)>.05)return false;
- if(!(glReady&&worldSolidCount)&&!game?.nodes?.length&&
+ if(!worldSolidCount&&!game?.nodes?.length&&
     !game?.devices?.length&&!game?.mission?.caches?.length&&profile.radius<=.5&&
     floorHeightAtCell(x,z)<=y+.004&&floorHeightAtCell(X,Z)<=y+.004&&
     deckAtCell(x,z)<=y+.004&&deckAtCell(X,Z)<=y+.004)return true;
@@ -9109,6 +11712,20 @@ function roofEscapeHeading(e,p){
  return {dx:(waypoint.x-e.x)/d,dz:(waypoint.z-e.z)/d};
 }
 function enemyHeading(e,p){
+  // Stage160: bridge sentries defend the bridge, instead of wandering down
+  // onto the street in pursuit of an unreachable ground-level player.
+  // Room sentries are allowed a slightly wider defensive perimeter.
+  if(e.guardPostId&&e.guardHome){
+   const home=e.guardHome,away=hypot(e.x-home.x,e.z-home.z),
+    playerAbove=Math.abs((p.feetY||0)-home.y),
+    playerRange=hypot(p.x-home.x,p.z-home.z);
+   const leash=e.guardBridge?3.8:6.5;
+   if(away>leash||playerAbove>5.5||playerRange>(e.guardBridge?10:14)){
+    if(away>.48)return {dx:(home.x-e.x)/away,dz:(home.z-e.z)/away};
+    return {dx:0,dz:0};
+   }
+  }
+  if(typeof cityTrafficHeading==='function'){const traffic=cityTrafficHeading(e,p);if(traffic)return traffic;}
   const roofHeading=roofEscapeHeading(e,p);
   if(roofHeading)return roofHeading;
   if(!e.airborne&&bridgeSpecs.length && p.feetY>BRIDGE_Y-.38 && (e.feetY||0)<BRIDGE_Y-.30){
@@ -9132,13 +11749,33 @@ function enemyHeading(e,p){
   }
   const balconyHeading=balconyRouteHeading(e,p);
   if(balconyHeading)return balconyHeading;
+  if(typeof cityArrivalHeading==='function'){
+   const arrival=cityArrivalHeading(e,p);if(arrival)return arrival;
+  }
   let d=hypot(p.x-e.x,p.z-e.z)||1;
-  if(enemyDirectRoute(e,p))return {dx:(p.x-e.x)/d,dz:(p.z-e.z)/d};
+  // While a verified long route/portal leg is active, avoid sweeping the
+  // entire city again every movement frame. The short waypoint is always
+  // checked by cityLocalHeading, including world/goal revision checks.
+  let cityTried=false;
+  if(game?.sector===100&&!e.airborne&&typeof cityNavStates!=='undefined'&&
+    (cityNavLegs.has(e)||cityNavStates.get(e)?.long)&&d>13){
+   cityTried=true;const local=cityLocalHeading(e,p);if(local)return local;
+  }
+  if(enemyDirectRoute(e,p)){
+   if(game?.sector===100&&!e.airborne&&typeof cityNavForget==='function'){
+    cityNavForget(e);cityNavLegs.delete(e);
+   }
+   return {dx:(p.x-e.x)/d,dz:(p.z-e.z)/d};
+  }
+  if(!cityTried&&typeof cityLocalHeading==='function'){
+   const local=cityLocalHeading(e,p);if(local)return local;
+  }
   const profile=upperDeckProfile(e);
   // The ordinary flow stays shared and fast; only bodies larger/taller than
   // its actual .24m/1.68m probes need a different physical route.
   const largeGround=!e.airborne&&(profile.radius>.245||profile.height>1.68);
-  const chosenField=largeGround?groundChassisField(e,p):navField;
+  const chosenField=largeGround?groundChassisField(e,p):
+   p.aiMemory?(typeof tacticalMemoryField==='function'?tacticalMemoryField(p):null):navField;
   if(!chosenField)return {dx:(p.x-e.x)/d,dz:(p.z-e.z)/d};
   const x=Math.floor(e.x),z=Math.floor(e.z),sz=mapSize;
   if(x<1||z<1||x>=sz-1||z>=sz-1)return {dx:0,dz:0};
@@ -9166,6 +11803,12 @@ function enemyHeading(e,p){
 // profile-specific field using the SAME physical 3D AABBs as movement.
 // Keep the old scout field (including its cheap Canvas path) untouched.
 let groundChassisRevision=null,groundChassisCache=new Map(),groundChassisEdges=new Map();
+function groundChassisLeave(){
+ groundChassisRevision=null;groundChassisCache.clear();groundChassisEdges.clear();
+}
+function groundChassisPrune(){
+ if(groundChassisRevision&&groundChassisRevision[0]!==game)groundChassisLeave();
+}
 function groundChassisEdge(x,z,X,Z,profile,edges){
  const n=mapSize;
  if(x<1||z<1||X<1||Z<1||x>=n-1||z>=n-1||X>=n-1||Z>=n-1||
@@ -9343,11 +11986,455 @@ function randFloor(minDist=7,bodyRadius=.48,bodyHeight=1.9){
  }
  return best;
 }
+// Stage158 — One-time interior garrisons for all sixteen accessible ship-city
+// buildings. Reinforcements use ONLY ground positions, never these interiors.
+// Use the exact standing surfaces and full-height solids used by combat.
+function finalGarrisonBuildings(){
+ const c=FINAL_ARENA_SIZE/2;
+ const main=FINAL_CITY_TOWERS.map((b,i)=>({id:b.id,x:c+b.dx,z:c+b.dz,
+  w:b.w,d:b.d,floors:b.role==='citadel'?[12,6,18,0]:[6,12,0],
+  type:['scout','shooter','charger','scout','shooter'][i%5]}));
+ return [...main,
+  {id:'N-TRANSIT',x:c,z:c-34,w:12,d:14,floors:[4,0],type:'scout'},
+  {id:'S-TRANSIT',x:c,z:c+34,w:12,d:14,floors:[4,0],type:'charger'},
+  {id:'WEST-EXCHANGE',x:c-17,z:c+9,w:8,d:8,floors:[0],type:'scout'},
+  {id:'EAST-EXCHANGE',x:c+17,z:c-7,w:8,d:8,floors:[0],type:'charger'},
+  {id:'WEST-REPAIR',x:c-16,z:c-4,w:7,d:10,floors:[3,0],type:'scout'},
+  {id:'EAST-CONTROL',x:c+24,z:c-5,w:6,d:8,floors:[4,0],type:'scout'}];
+}
+function finalGuardPlacement(building,type,slot){
+ const prop=enemies[type]||enemies.scout,radius=Number(prop.radius)||.48;
+ const physical={radius,boss:false,airborne:false,elite:false,type};
+ const r=Math.max(.48,enemyBodyRadius(physical),enemyCrowdRadius(physical));
+ const h=Math.max(enemyBodyHeight(physical)+.08,1.9);
+ // Walk the actual interior footprint, not an abstract building centre:
+ // there are stairs, shaft cores, doors, consoles and partial deck plates.
+ const coords=[];
+ for(let dz=-building.d/2+1.15;dz<=building.d/2-1.15;dz+=.9)
+ for(let dx=-building.w/2+1.15;dx<=building.w/2-1.15;dx+=.9){
+  const x=building.x+dx,z=building.z+dz;
+  const ring=Math.abs(dx)+Math.abs(dz);
+  const priority=Math.abs(ring-((building.w+building.d)/4-1.15))+.08*Math.abs(dx-dz);
+  coords.push({x,z,priority});
+ }
+ coords.sort((a,b)=>a.priority-b.priority);
+ for(const y of building.floors){
+  for(const p of coords){
+   if(y>0){
+    const support=worldSolidStandingSupport(p.x,p.z,r,y+.025);
+    if(support===null||Math.abs(support-y)>.10)continue;
+   }else if(Math.abs(floorHeight(p.x,p.z))>.1)continue;
+   if(!enemySpawnSpaceClear(p.x,p.z,r,h,y))continue;
+   const plan=worldActorMovePlan(p.x,p.z,r,y,true,true);
+   if(!plan||!plan.grounded||Math.abs(plan.feet-y)>.05)continue;
+   return {x:p.x,z:p.z,feetY:y};
+  }
+ }
+ return null;
+}
+function finalSurfaceSpawn(r,h){
+ const g=game,c=FINAL_ARENA_SIZE/2,buildings=finalGarrisonBuildings();
+ const insideBuilding=(x,z)=>buildings.some(b=>
+  Math.abs(x-b.x)<b.w/2+1.0&&Math.abs(z-b.z)<b.d/2+1.0);
+ // A ground reinforcement never spawns on a gallery, rooftop or INSIDE a
+ // building. Scan several outdoor rings before asking the player to retry.
+ const phase=(((g.bossEncounter?.reinforcements??g.finalGuardState?.reinforcements)||0)*.754877666)%1;
+ for(let i=0;i<160;i++){
+  const angle=2*Math.PI*((i*.61803398875+phase)%1),dist=14+(i%7)*3.55;
+  const x=c+Math.cos(angle)*dist,z=c+Math.sin(angle)*dist;
+  if(insideBuilding(x,z)||Math.hypot(x-g.p.x,z-g.p.z)<11)continue;
+  if(Math.abs(floorHeight(x,z))>.05)continue;
+  if(!enemySpawnSpaceClear(x,z,r,h,0))continue;
+  const plan=worldActorMovePlan(x,z,r,0,true,true);
+  if(plan&&plan.grounded&&Math.abs(plan.feet)<.05)return {x,z,feetY:0};
+ }
+ return null;
+}
+function finalInitialGarrison(){
+ const g=game,state=g.finalGuardState;
+ if(!state||state.initialized)return 0;
+ state.initialized=true; // Never re-seed a cleared building on later waves.
+ let count=0;
+ for(const [i,b] of finalGarrisonBuildings().entries()){
+  const pos=finalGuardPlacement(b,b.type,i);
+  if(!pos)continue; // Physical occupancy is more important than a quota.
+  const robot=spawnEnemy(b.type,false,false,{place:pos});
+  if(!robot)continue;
+  robot.buildingGuard=b.id;robot.guardHome={x:pos.x,z:pos.z,y:pos.feetY};
+  robot.guardAwake=false;robot.finalReinforcement=false;
+  robot.attack=1.2+(i%4)*.3;count++;
+ }
+ state.initialCount=count;
+ // Reserved at the beginning of the encounter. Posts are persistent even
+ // when their guard is not currently an active simulated entity.
+ state.posts=finalDefenceManifest();state.postClock=0;
+ return count;
+}
+// Stage160 — authored two-robot defensive assignments for EVERY floor/room
+// and each actual public high bridge. Distant posts are represented by small
+// persistent descriptors; they materialize before contact, rather than
+// creating ~160 animated robots at once on low-end Android hardware.
+// Cleared posts NEVER respawn. Each pair has independent persistent state.
+function finalDefencePosts(){
+ const c=FINAL_ARENA_SIZE/2,sites=[];
+ for(const b of finalGarrisonBuildings()){
+  const major=FINAL_CITY_TOWERS.find(t=>t.id===b.id);
+  const floors=major?Array.from({length:major.levels},(_,i)=>i*6):
+   b.id.includes('TRANSIT')?[0,4]:b.id==='WEST-REPAIR'?[0,3]:
+   b.id==='EAST-CONTROL'?[0,4]:[0];
+  for(const [level,y] of floors.entries()){
+   const side=level%2===0?-1:1;
+   sites.push({id:'ROOM:'+b.id+':'+level,place:'room',building:b.id,
+    x:b.x,z:b.z+side*(b.d/2-(major?1.45:1.55)),y,
+    w:b.w,d:b.d,side,major:!!major});
+  }
+ }
+ // Only genuine physical bridges, no decorative crane booms or fake lanes.
+ // Pairs stand along each walkway, not shoulder-to-shoulder across a narrow deck.
+ for(const sign of [-1,1]){
+  const z=c+sign*34;
+  for(const y of [12,24])sites.push({id:'BRIDGE:'+(sign<0?'N':'S')+':'+y,
+   place:'bridge',x:c,z,y,axis:'x',span:15,width:y===12?2.7:3.35});
+  const x=c+sign*34;
+  for(const zOff of [-18,18])sites.push({id:'BRIDGE:'+(sign<0?'W':'E')+':'+zOff,
+   place:'bridge',x,z:c+zOff,y:18,axis:'z',span:10,width:3.2});
+ }
+ for(const b of FINAL_CITY_TOWERS.filter(t=>t.role==='citadel')){
+  const x=c+b.dx,z=c+b.dz+(b.dz<0?1:-1)*(b.d/2+1.70);
+  sites.push({id:'BRIDGE:LOOKOUT:'+b.id,place:'bridge',x,z,y:18,
+   axis:'z',span:3.65,width:4.3});
+ }
+ // The repair-sky-link and two public terminal roof links are narrower.
+ // Station the pair along their lengths so no robot seals the walkway.
+ sites.push({id:'BRIDGE:REPAIR',place:'bridge',x:c-23.25,z:c-.03,
+  y:6,axis:'x',span:6.5,width:1.02});
+ for(const sign of [-1,1])sites.push({id:'BRIDGE:TRANSIT:'+(sign<0?'N':'S'),
+  place:'bridge',x:c+1.0,z:c+sign*(34+8.7),y:8,
+  axis:'z',span:3.1,width:1.32});
+ return sites;
+}
+function finalDefenceManifest(){
+ const result=[];
+ for(const site of finalDefencePosts())for(let slot=0;slot<2;slot++){
+  const type=site.place==='bridge'?(slot?'shooter':'scout'):
+   (slot?'shooter':site.y>0?'scout':'charger');
+  result.push({...site,postId:site.id+':'+slot,slot,type,status:'pending',actorId:0});
+ }
+ return result;
+}
+function finalPostPlace(site){
+ const prop=enemies[site.type]||enemies.scout;
+ const e={type:site.type,radius:prop.radius||.48,boss:false,airborne:false,elite:false};
+ const r=Math.max(.48,enemyBodyRadius(e),enemyCrowdRadius(e)),h=Math.max(1.9,enemyBodyHeight(e)+.08);
+ const picks=[];
+ if(site.place==='room'){
+  // Favour the enclosed room behind its physical 3.8m doorway. Keep both
+  // robots on opposite sides of the doorway and avoid solid furniture.
+  const side=site.side||1;
+  for(const ax of [site.slot===0?-1.1:1.1,site.slot===0?-1.8:1.8,
+    site.slot===0?-.65:.65,site.slot===0?-2.4:2.4]){
+   for(const az of [0,-.42,.42,-.85,.85,1.2,-1.2])
+    picks.push({x:site.x+ax,z:site.z+side*az});
+  }
+  // Smaller auxiliary rooms have irregular furniture; use a disciplined
+  // in-footprint fallback, always on THIS floor and never in the stairwell.
+  if(!site.major)for(const dx of [-2.0,-1.2,1.2,2.0])
+   for(const dz of [-2.0,-1.2,1.2,2.0])picks.push({x:site.x+dx,z:site.z+dz});
+ }else{
+  const d=site.axis==='x'?'x':'z',n=d==='x'?'z':'x';
+  const forward=site.slot===0?-1:1;
+  for(const shift of [2.1,3.1,1.25,4.1,0,5.0])
+   for(const lateral of [0,.55,-.55]){
+    const p={x:site.x,z:site.z};p[d]+=forward*Math.min(shift,site.span/2-.55);p[n]+=lateral;
+    picks.push(p);
+   }
+ }
+ for(const p of picks){
+  if(site.place==='room'&&(
+   Math.abs(p.x-site.x)>site.w/2-1.0||
+   Math.abs(p.z-(site.z-site.side*(site.d/2-(site.major?1.45:1.55))))>site.d/2-.55))continue;
+  if(site.y>0){
+   const support=worldSolidStandingSupport(p.x,p.z,r,site.y+.025);
+   if(support===null||Math.abs(support-site.y)>.08)continue;
+  }else if(Math.abs(floorHeight(p.x,p.z))>.1)continue;
+  if(!enemySpawnSpaceClear(p.x,p.z,r,h,site.y))continue;
+  const plan=worldActorMovePlan(p.x,p.z,r,site.y,true,true);
+  if(!plan||!plan.grounded||Math.abs(plan.feet-site.y)>.08)continue;
+  return {...p,feetY:site.y};
+ }
+ return null;
+}
+function finalActivateDefencePosts(dt,onlySnapshots=false){
+ const g=game,s=g?.finalGuardState;
+ if(!s?.initialized||!Array.isArray(s.posts)||g.portalReady)return;
+ s.postClock=(s.postClock||0)-dt;
+ if(s.postClock>0)return;
+ s.postClock=.28;
+ // Rematerialisation of a killed post is forbidden. The only legal
+ // transition for a live actor no longer in the world is to "cleared".
+ const actorMap=new Map(g.enemies.filter(e=>!e.dead).map(e=>[e.id,e]));
+ const deferredIds=new Set((g.deferredEnemyRestores||[]).filter(e=>!e.dead).map(e=>e.id));
+ for(const post of s.posts)if(post.status==='live'){
+  const actor=actorMap.get(post.actorId);
+  if(!actor){if(deferredIds.has(post.actorId))continue;post.status='cleared';post.actorId=0;continue;}
+  // Stream out a living guard only when far beyond combat range. Store its
+  // damage and individual identity so revisiting the room NEVER heals it.
+  const horizontal=Math.hypot(actor.x-g.p.x,actor.z-g.p.z);
+  const vertical=Math.abs((actor.feetY||0)-(g.p.feetY||0));
+  if(horizontal>24||vertical>7.5){
+   post.snapshot={id:actor.id,hp:actor.hp,protection:actor.protection,
+    attack:actor.attack,elite:actor.elite,stun:actor.stun,
+    guardAwake:actor.guardAwake};
+   post.status='pending';post.actorId=0;
+   g.enemies=g.enemies.filter(e=>e!==actor);
+  }
+ }
+ const baseActive=g.enemies.filter(e=>!e.dead&&!e.boss&&!e.finalReinforcement).length;
+ // Stage171: garrison and temporary waves share ONE on-screen actor budget.
+ // Reserving the final two slots for a physical post pair prevents >26
+ // small robots on a phone and keeps a crowded room safely retryable.
+ const activeSmall=g.enemies.filter(e=>!e.dead&&!e.boss).length;
+ const budget=Math.max(0,Math.min(24-baseActive,26-activeSmall));
+ if(!budget)return;
+ const p=g.p;
+ const nearby=s.posts.filter(post=>{
+  if(post.status!=='pending'||(onlySnapshots&&!post.snapshot))return false;
+  const dy=Math.abs(post.y-(p.feetY||0));
+  const d=Math.hypot(post.x-p.x,post.z-p.z);
+  return d<17&&dy<5.0;
+ }).sort((a,b)=>(Math.hypot(a.x-p.x,a.z-p.z)+Math.abs(a.y-(p.feetY||0))*.65)-(Math.hypot(b.x-p.x,b.z-p.z)+Math.abs(b.y-(p.feetY||0))*.65));
+ let spawned=0;
+ for(const post of nearby){
+  if(spawned>=Math.min(4,budget))break; // no burst spawning / frame spikes
+  const place=finalPostPlace(post);
+  if(!place)continue; // actual collision may temporarily block the slot
+  const robot=spawnEnemy(post.type,false,false,{place});
+  if(!robot)continue;
+  robot.buildingGuard=post.building||post.id;
+  robot.guardHome={x:place.x,z:place.z,y:place.feetY};
+  robot.guardPostId=post.postId;
+  if(post.snapshot){
+   robot.id=post.snapshot.id;
+   robot.hp=Math.min(robot.maxhp,post.snapshot.hp);
+   robot.protection=Math.min(robot.maxProtection||0,post.snapshot.protection||0);
+   robot.attack=Math.max(0,post.snapshot.attack||0);
+   robot.stun=Math.max(0,post.snapshot.stun||0);
+   robot.guardAwake=!!post.snapshot.guardAwake;
+   post.snapshot=null;
+  }else robot.guardAwake=false;
+  robot.finalReinforcement=false;
+  post.status='live';post.actorId=robot.id;
+  spawned++;
+ }
+}
+// Stage171: persistent commander-driven reinforcement controller for ALL
+// 20 boss sectors. The state is serialised separately from g.spawned/target:
+// reinforcements do not mutate fixed campaign objective counters.
+function bossEncounterPendingSurvivors(g){
+ if(!g||g.sector!==100)return 0;
+ // Only *previously materialised* guards with a saved positive HP count.
+ // Virgin virtual posts are not robots and do not need to be hunted.
+ return (g.finalGuardState?.posts||[]).filter(p=>p.status==='pending'&&p.snapshot&&p.snapshot.hp>0).length;
+}
+function bossEncounterCommandersAlive(g){
+ if(!g||g.sector%5!==0)return false;
+ return [...g.enemies,...(g.deferredEnemyRestores||[])].some(e=>!e.dead&&(e.megaBoss||e.megaMinion||
+  e.bossCoreGuard||(e.boss&&!e.legacyBoss)));
+}
+function bossEncounterState(g){
+ if(!g||g.sector%5!==0)return null;
+ if(!g.bossEncounter)g.bossEncounter={version:1,initialized:false,timer:9.5,
+  reinforcements:0,legacyBosses:0,initialHeavy:g.sector===100?3:1,
+  initialGuards:0,stopped:false};
+ return g.bossEncounter;
+}
+function restoreBossEncounter(g){
+ const fromOldSave=!g.bossEncounter;
+ const s=bossEncounterState(g);if(!s)return;
+ // Stage170 snapshots predate the core-guard flag. Treat up to two already
+ // living regular helpers as original lieutenants without changing their HP,
+ // identities or positions. Never resurrect a defeated enemy or add a new
+ // enemy to the old checkpoint during migration.
+ if(fromOldSave&&g.sector<100&&g.spawned>=g.target){
+  for(const e of [...g.enemies,...(g.deferredEnemyRestores||[])].filter(e=>!e.dead&&!e.boss&&!e.bossWaveUnit).slice(0,2)){
+   e.bossCoreGuard=true;s.initialGuards++;
+  }
+ }
+ if(!Number.isFinite(s.timer)||s.timer<0)s.timer=1.5;
+ s.version=1;s.initialHeavy=g.sector===100?3:1;
+ // Old checkpoints may have defeated commanders or old helpers: preserve
+ // their individual death state and never turn helpers into new bosses.
+ if(g.spawned>=g.target&&g.target>0)s.initialized=true;
+ if(s.initialized)s.stopped=!bossEncounterCommandersAlive(g);
+}
+function bossSmallReinforcementType(g,s){
+ // Avoid accidentally summoning heavyweight endemic robots in a 'small' wave.
+ const pool=g.sector<25?['scout','shooter','charger','scout']:
+  g.sector<65?['scout','shooter','charger','raider','scout']:
+  ['scout','shooter','charger','raider','medic','scout'];
+ return pool[s.reinforcements%pool.length];
+}
+function bossAirReinforcementType(g,s,initial=false){
+ // Boss sectors use the same flying robot families as the rest of the
+ // campaign. Early sectors have drones; later sectors introduce their own
+ // endemic flyers. Never promote airborne enemies into core commanders.
+ const endemic=typeof endemicBlock==='function'?endemicBlock(g.sector)?.air:null;
+ const pool=endemic?[endemic,'drone',endemic,'skyhunter','skyguard','stormray']:
+  ['drone','skyhunter','drone','skyguard','stormray'];
+ return pool[initial?0:Math.floor(s.reinforcements/3)%pool.length];
+}
+function bossStartAirEscort(g){
+ // All authored boss arenas have generous ceiling clearance, but keep the
+ // low-deck safety contract for future levels and migrated map variants.
+ if(typeof ceilingHeight!=='function'||ceilingHeight()<7.4)return null;
+ const s=bossEncounterState(g);
+ if(!s)return null;
+ const e=spawnEnemy(bossAirReinforcementType(g,s,true),false,false);
+ if(e&&!e.airborne)throw new Error('Boss aerial escort must be airborne');
+ if(e){e.bossWaveUnit=true;e.bossAirEscort=true;
+  e.finalReinforcement=true;e.guardAwake=true;}
+ // A physically blocked optional escort may be summoned on a later wave;
+ // it must never block commander spawning, a checkpoint, or victory.
+ return e;
+}
+function bossLegacyReinforcement(g,s){
+ if(g.sector<=5||!bossEncounterCommandersAlive(g))return false;
+ const cap=s.initialHeavy||1;
+ if([...g.enemies,...(g.deferredEnemyRestores||[])].filter(e=>!e.dead&&e.boss).length>=cap)return false;
+ // Never spawn a returnee from the current sector or sector 100.
+ const earlier=Math.floor(g.sector/5)-1;
+ const former=Math.floor(Math.random()*earlier); // [0, earlier-1]
+ const old=spawnEnemy('boss',true,false,{silent:true,legacyBoss:true,deferEconomyScale:true});
+ if(!old)return false;
+ const name=bossNames[former%bossNames.length];
+ Object.assign(old,{legacyBoss:true,bossCoreCommander:false,megaBoss:false,
+  megaMinion:false,variant:former%bossNames.length,bossSkin:former,
+  legacyName:name,finalReinforcement:true,
+  maxhp:Math.max(320,Math.round(old.maxhp*.29)),damage:old.damage*.62,
+  score:Math.round(old.score*.6)});
+ old.hp=old.maxhp;
+ old.maxProtection=Math.round((old.maxProtection||0)*.28);
+ old.protection=old.maxProtection;
+ old.attack=Math.max(.5,old.attack);stage214ScaleActor(g,old);
+ s.legacyBosses++;
+ toast('⚠ ВЕРНУЛСЯ БОСС ПРЕЖНЕГО СЕКТОРА · '+name,2);
+ return true;
+}
+function bossReinforcementWave(dt){
+ const g=game,s=bossEncounterState(g);
+ if(!s?.initialized||g.portalReady||s.stopped)return;
+ if(!bossEncounterCommandersAlive(g)){
+  s.stopped=true;return;
+ }
+ s.timer-=dt;
+ if(s.timer>0)return;
+ // Fixed intervals; a failed physical spawn is retried, never teleported
+ // into walls, roofs or an occupied player/robot volume.
+ const active=g.enemies.filter(e=>!e.dead);
+ const activeSmall=active.filter(e=>!e.boss).length;
+ const activeWaves=active.filter(e=>e.bossWaveUnit).length;
+ const activeAir=active.filter(e=>e.airborne&&!e.boss).length;
+ // Flyers and walkers share the same small/wave budgets. Aerial caps keep
+ // mobile combat and the finale's streamable surface posts responsive.
+ // Preserve 4 headroom slots so 2-person defensive posts can activate.
+ const smallCap=g.sector===100?20:Math.min(8,5+Math.floor(g.sector/25));
+ const waveCap=g.sector===100?4:5;
+ const airCap=g.sector===100?3:2;
+ if(activeWaves>=waveCap){s.timer=2.5;return;}
+ // Legacy bosses use the heavyweight slots, not the small-robot cap. Even
+ // when an arena is full of ordinary guards, a vacant heavyweight slot
+ // remains eligible for its rare 4% roll (still subject to global waveCap).
+ if(g.sector>5&&Math.random()<.04&&bossLegacyReinforcement(g,s)){
+  s.reinforcements++;s.timer=10.5;return;
+ }
+ if(activeSmall>=smallCap){s.timer=2.5;return;}
+ // Every third wave may supply air cover, including the 100th sector.
+ // If the flying slots are full, fall back to a ground robot rather than
+ // wasting a wave or keeping the mission artificially unfinished.
+ const fly=typeof ceilingHeight==='function'&&ceilingHeight()>=7.4&&
+  s.reinforcements%3===1&&activeAir<airCap;
+ const type=fly?bossAirReinforcementType(g,s):bossSmallReinforcementType(g,s);
+ const e=spawnEnemy(type,false,false,g.sector===100&&!fly?{groundOnly:true}:null);
+ if(!e){s.timer=2.3;return;}
+ if(fly&&!e.airborne)throw new Error('Boss flying wave converted unexpectedly');
+ e.bossWaveUnit=true;e.finalReinforcement=true;e.guardAwake=true;
+ s.reinforcements++;
+ s.timer=Math.max(8.5,13.4-g.sector*.031);
+}
+function bossStartRegularGuards(g){
+ const s=bossEncounterState(g);if(!s)return;
+ if(s.initialized)return;
+ s.initialized=true;s.timer=9.5;s.initialHeavy=1;
+ // A pair of *initial* lieutenants, unlike replaceable reinforcements,
+ // keeps the factory active after the commander falls. If physically
+ // blocked at spawn, do not invent an unsafe location.
+ for(const type of ['scout','shooter']){
+  const helper=spawnEnemy(type,false,false);
+  if(helper){helper.bossCoreGuard=true;helper.guardAwake=true;s.initialGuards++;}
+ }
+ // One genuine minor flying robot is present right at the start; further
+ // flyers arrive in timed waves. Neither is an original lieutenant.
+ bossStartAirEscort(g);
+}
+function finalSurfaceWave(dt){
+ // Keep this API as a compatibility bridge for old diagnostic suites.
+ bossReinforcementWave(dt);
+}
 // Stage95 — choose a spawn by the FINAL physical silhouette, not a generic
 // scout radius. Bosses, heavy frames and every fifth elite otherwise appear
 // partly inside a wall/metal chassis despite safe-scanning for a smaller bot.
-function spawnEnemy(type,boss=false,forceElite=false){
- const g=game,air=!boss&&['drone','skyhunter','skyguard','stormray'].includes(type);
+// Low decks cannot support meaningful aerial combat. Keep wave slots intact.
+function stage163EnemyPool(level,high=ceilingHeight()>=7.4){
+ const block=endemicBlock(level),k=block.ground;
+ // Eight terrestrial entries / 8–11 aerial on high maps. Low maps use
+ // strictly terrestrial enemies, preserving low-deck combat from Stage161.
+ const base=['scout','scout','shooter','charger'];
+ if(level>=11)base.push('medic','shooter');
+ if(level>=21)base.push('brute','sniper');
+ if(level>=36)base.push('raider','warden');
+ if(level>=56)base.push('artillery');
+ const pool=[...base,k,k,k,k,k];
+ if(high){
+  if(block.air)pool.push(block.air,block.air,block.air,block.air,block.air,
+   'drone','skyhunter','skyguard','stormray');
+  else pool.push('drone','drone','drone','skyhunter');
+ }
+ return pool;
+}
+function enemyTypeForCeiling(type){
+ if(ceilingHeight()>=7.4)return type;
+ return ({drone:'shooter',skyhunter:'artillery',skyguard:'warden',stormray:'sniper',
+  kestrel:'shooter',cinderwing:'artillery',aegisfly:'warden',prismray:'sniper',
+  sickle:'charger',mantaray:'warden',zenith:'sniper',nightjar:'shooter'})[type]||type;
+}
+function normalizeLowDeckEnemy(e){
+ if(e.boss)return;
+ const type=enemyTypeForCeiling(e.type);
+ if(type===e.type)return;
+ const prop=enemies[type];
+ Object.assign(e,{type,airborne:false,feetY:floorHeight(e.x,e.z),radius:prop.radius*(e.elite?1.13:1),speed:prop.speed*(1+game.sector*.015)*(e.elite?1.12:1),range:prop.range,color:prop.color,vy:0});
+}
+// Stage175: deterministic per-sector damage, specialized by enemy combat role.
+// No player-inventory/credit-dependent difficulty adjustment: mastery matters.
+// Large telegraphed threats ramp a little faster; swarms and support classes
+// ease beginners in. Every faction, endemic and airborne type is covered.
+function campaignEnemyDamageMultiplier(type,sector,boss=false){
+ const maxSector=typeof CAMPAIGN_MAX_LEVEL==='number'?CAMPAIGN_MAX_LEVEL:100;
+ const n=clamp(Math.floor(Number(sector)||1),1,maxSector);
+ const t=(n-1)/Math.max(1,maxSector-1),baseline=1+(n-1)*.055;
+ if(boss)return baseline*(1+.025*t);
+ const air=!!enemies[type]?.airborne||['drone','skyhunter','skyguard','stormray'].includes(type);
+ if(air)return baseline*(.95+.10*t);
+ const role=typeof enemyBehaviorRole==='function'?enemyBehaviorRole(type):((typeof ENDEMIC_GROUND!=='undefined'&&ENDEMIC_GROUND[type]?.role)||type);
+ const weights={scout:[.95,1.04],shooter:[.98,1.035],brute:[.98,1.055],
+  sniper:[.93,1.075],charger:[.95,1.065],medic:[.89,.99],
+  warden:[.97,1.065],artillery:[.94,1.07],raider:[.96,1.065]};
+ const [first,last]=weights[role]||[.97,1.04];
+ return baseline*(first+(last-first)*t);
+}
+function spawnEnemy(type,boss=false,forceElite=false,options=null){
+ if(!boss)type=enemyTypeForCeiling(type);
+ const g=game,air=!boss&&(!!enemies[type]?.airborne||['drone','skyhunter','skyguard','stormray'].includes(type));
  const prop=boss?{name:bossNames[((g.sector/5)|0)-1>=0?(((g.sector/5)|0)-1)%bossNames.length:0],
   hp:430+g.sector*55,speed:.58,damage:17+g.sector*1.2,range:14,
   color:[1,.25,.62],radius:1.03,score:1300}:enemies[type]||enemies.scout;
@@ -9364,17 +12451,95 @@ function spawnEnemy(type,boss=false,forceElite=false){
  const spawnHeight=Math.max(enemyBodyHeight(physical)+.08,
   boss?3.1:air?flightHeight+.18:
    ['brute','warden','artillery'].includes(type)?2.2:1.9);
- const p=(!boss&&!air&&typeof balconySpecs!=='undefined'&&balconySpecs.length&&Math.random()<.36?
-  randBalconySpawn(6,spawnRadius,spawnHeight):null)||
-  randFloor(boss?11:6,spawnRadius,spawnHeight);
+ const explicit=options?.place;
+ const p=explicit?
+  (enemySpawnSpaceClear(explicit.x,explicit.z,spawnRadius,spawnHeight,explicit.feetY)?explicit:null):
+  options?.groundOnly?finalSurfaceSpawn(spawnRadius,spawnHeight):
+  (!boss&&!air&&typeof balconySpecs!=='undefined'&&balconySpecs.length&&Math.random()<.36?
+   randBalconySpawn(6,spawnRadius,spawnHeight):null)||
+   randFloor(boss?11:6,spawnRadius,spawnHeight);
  if(!p)return null;
- let scale=1+Math.max(0,g.sector-1)*.055;let obj={id:++g.idCounter,x:p.x,z:p.z,feetY:Number.isFinite(p.feetY)?p.feetY:floorHeight(p.x,p.z),type:boss?'boss':type,boss,airborne:air,elite,orbit:Math.random()<.5?-1:1,telegraph:0,lockTarget:null,variant:boss?((Math.floor(g.sector/5)-1)%bossNames.length):0,hp:prop.hp*scale,maxhp:prop.hp*scale,speed:prop.speed*(1+g.sector*.015),damage:prop.damage*scale,range:prop.range,color:boss?themes[sectorStyle%themes.length].accent:prop.color,radius,score:prop.score,attack:rand(.3,1.7),spawn:0,flash:0,bossPhase:0,trail:0,charge:0,stun:0,dead:false,robotYaw:Math.atan2(g.p.x-p.x,g.p.z-p.z),robotEyeYaw:Math.atan2(g.p.x-p.x,g.p.z-p.z),robotCycle:Math.random()*6.283,robotMotion:0,robotTurn:0,robotLean:0,robotStrafe:0,robotReverse:0,robotInertia:0,robotAttackState:0,robotDamageHeat:0};if(obj.airborne)obj.feetY=floorHeight(p.x,p.z)+.13;if(obj.elite){obj.hp*=2.1;obj.maxhp=obj.hp;obj.damage*=1.28;obj.speed*=1.12;obj.score*=2.5;obj.color=[Math.min(1,prop.color[0]*.6+.42),Math.min(1,prop.color[1]*.58+.23),Math.min(1,prop.color[2]*.6+.48)];}const armorKind=boss?'boss':type;
+ // A balcony/roof search returns its verified support altitude. Never replace
+ // it with terrain below the platform when constructing a flying actor.
+ const spawnFeet=(Number.isFinite(p.feetY)?p.feetY:floorHeight(p.x,p.z))+(air?.13:0);
+ if(air&&(spawnFeet+enemyBodyHeight(physical)>ceilingHeight()-.015||
+   !enemySpawnSpaceClear(p.x,p.z,spawnRadius,enemyBodyHeight(physical),spawnFeet)))return null;
+ let scale=1+Math.max(0,g.sector-1)*.055;let obj={id:++g.idCounter,x:p.x,z:p.z,feetY:spawnFeet,type:boss?'boss':type,boss,airborne:air,elite,orbit:Math.random()<.5?-1:1,telegraph:0,lockTarget:null,variant:boss?((Math.floor(g.sector/5)-1)%bossNames.length):0,bossSkin:boss?Math.max(0,Math.min(18,Math.floor(g.sector/5)-1)):-1,hp:prop.hp*scale,maxhp:prop.hp*scale,speed:prop.speed*(1+g.sector*.015),damage:prop.damage*campaignEnemyDamageMultiplier(type,g.sector,boss),range:prop.range,color:boss?themes[sectorStyle%themes.length].accent:prop.color,radius,score:prop.score,attack:rand(.3,1.7),spawn:0,flash:0,bossPhase:0,trail:0,charge:0,stun:0,dead:false,robotYaw:Math.atan2(g.p.x-p.x,g.p.z-p.z),robotEyeYaw:Math.atan2(g.p.x-p.x,g.p.z-p.z),robotCycle:Math.random()*6.283,robotMotion:0,robotTurn:0,robotLean:0,robotStrafe:0,robotReverse:0,robotInertia:0,robotAttackState:0,robotDamageHeat:0};if(obj.elite){obj.hp*=2.1;obj.maxhp=obj.hp;obj.damage*=1.28;obj.speed*=1.12;obj.score*=2.5;obj.color=[Math.min(1,prop.color[0]*.6+.42),Math.min(1,prop.color[1]*.58+.23),Math.min(1,prop.color[2]*.6+.48)];}const armorKind=boss?'boss':type;
  const armorClasses={boss:[Math.round(obj.maxhp*.80),.74],brute:[145,.56],warden:[200,.69],artillery:[110,.48],skyguard:[145,.56]};
  const armorSpec=armorClasses[armorKind]||(obj.elite?[Math.round(obj.maxhp*.43),.42]:null);
  if(armorSpec){obj.protection=Math.round(armorSpec[0]*(boss?1:scale));obj.maxProtection=obj.protection;obj.protectionRating=armorSpec[1];}
  else {obj.protection=0;obj.maxProtection=0;obj.protectionRating=0;}
- g.enemies.push(obj);if(boss){g.boss=obj;$('bossTitle').textContent=prop.name;$('bossWrap').style.display='block';toast('☠ БОСС: '+prop.name,2.6);sound(85,.28,'sawtooth',.22)}return obj}
-function spawnWave(dt){const g=game;if(g.spawned>=g.target||g.portalReady)return;g.waveDelay-=dt;if(g.waveDelay>0)return;if(g.sector%5===0){if(!spawnEnemy('boss',true)){g.waveDelay=.75;return;}g.spawned=1;return}let active=g.enemies.filter(x=>!x.dead).length;if(active>=Math.min(6+g.sector*.4,14)){g.waveDelay=.6;return}let pool=['scout','scout','scout','shooter','charger'];if(g.sector>2)pool.push('brute');if(g.sector>3)pool.push('sniper','medic');if(g.sector>5)pool.push('warden');if(g.sector>8)pool.push('artillery');if(g.sector>11)pool.push('drone');if(g.sector>=14)pool.push('skyhunter');if(g.sector>=20)pool.push('skyguard');if(g.sector>=26)pool.push('stormray');if(sectorStyle>=14&&g.sector>=20)pool.push('skyhunter','stormray');if(g.sector>=8)pool.push('raider');// Radio interception is an actual TWO-PHASE operation: do not summon
+ if(!options?.deferEconomyScale)stage214ScaleActor(g,obj);g.enemies.push(obj);if(boss&&!options?.legacyBoss&&(!g.boss||g.sector!==100)){g.boss=obj;if(!options?.silent){if(typeof syncBossHud==='function')syncBossHud(g);toast('☠ БОСС: '+prop.name,2.6);sound(85,.28,'sawtooth',.22)}}return obj}
+// Stage173: the two ground lieutenants of the finale are assigned real
+// collision-tested places BEFORE spawning. Previously a safely spawned boss
+// was teleported to an unchecked hard-coded point after its hull validation.
+// The original locations remain first choice; only obstructed positions move.
+function finalGroundLieutenantPlace(spec){
+ const hull={type:'boss',boss:true,airborne:false,elite:false,radius:1.03};
+ const radius=Math.max(.84,enemyBodyRadius(hull),enemyCrowdRadius(hull));
+ const height=Math.max(3.1,enemyBodyHeight(hull)+.08);
+ for(const d of [0,1.5,2.5,3.5,5,7,9,12]){
+  for(let k=0;k<(d===0?1:32);k++){
+   const a=k*TAU/32,x=spec.x+Math.cos(a)*d,z=spec.z+Math.sin(a)*d;
+   if(x<2||z<2||x>mapSize-2||z>mapSize-2)continue;
+   const feet=floorHeight(x,z);
+   if(Math.abs(feet)>.15||!enemySpawnSpaceClear(x,z,radius,height,feet))continue;
+   const plan=worldActorMovePlan(x,z,radius,feet,true,true);
+   if(plan?.grounded&&Math.abs(plan.feet-feet)<.10)return {x,z,feetY:feet};
+  }
+ }
+ return null;
+}
+function spawnWave(dt){const g=game;
+ if(g.deferredEnemyRestores?.length){retryDeferredEnemyRestores(dt);if(g.deferredEnemyRestores.length)return;}
+ if(g.portalReady)return;
+ if(g.sector===100&&g.spawned>=3){finalActivateDefencePosts(dt,!bossEncounterCommandersAlive(g));finalSurfaceWave(dt);return;}
+ if(g.sector%5===0&&g.spawned>=g.target){bossReinforcementWave(dt);return;}
+ if(g.spawned>=g.target)return;
+ g.waveDelay-=dt;if(g.waveDelay>0)return;if(g.sector===100){
+  const king=spawnEnemy('boss',true,false,{silent:true,deferEconomyScale:true});
+  if(!king){g.waveDelay=.75;return;}
+  const c=Math.floor(mapSize/2)+.5;
+  Object.assign(king,{megaBoss:true,airborne:true,radius:5.5,
+   x:c+17,z:c+5,feetY:19,speed:5.15,damage:48,attack:2.2,
+   color:[1,.44,.13],maxhp:Math.min(39000,king.maxhp*1.05)});
+  king.hp=king.maxhp;
+  king.protection=Math.min(20000,king.protection);king.maxProtection=king.protection;stage214ScaleActor(g,king);
+  // Stage159: the three-boss finale is an ATOMIC spawn transaction. If a
+  // crowded map temporarily prevents either ground lieutenant from spawning,
+  // never commit a two-boss encounter: missionFinished requires all three.
+  // Roll back only this attempt, preserve the fixed target, and retry.
+  const staged=[king];
+  // Legacy bosses from sectors 20 and 60 guard the actual ground approach.
+  const guardianSpecs=[{variant:3,x:c-22,z:c-8,name:'ХРОНО-СТРАЖ'},
+   // Stage150: move the Titan 2m west from the old trapped Stage140 pocket.
+   {variant:4,x:c+20,z:c+12,name:'ПРОТОКОЛЬНЫЙ ТИТАН'}];
+  for(const spec of guardianSpecs){
+   const site=finalGroundLieutenantPlace(spec);
+   const ally=site?spawnEnemy('boss',true,false,{silent:true,place:site,deferEconomyScale:true}):null;
+   if(!ally){
+    const stagedIds=new Set(staged.map(e=>e.id));
+    g.enemies=g.enemies.filter(e=>!stagedIds.has(e.id));
+    g.boss=null;g.spawned=0;g.target=3;g.waveDelay=1.0;
+    $('bossWrap').style.display='none';
+    return;
+   }
+   staged.push(ally);
+   Object.assign(ally,{megaMinion:true,variant:spec.variant,bossSkin:spec.variant===3?3:11,
+    hp:Math.max(2500,ally.maxhp*.23),damage:Math.min(44,ally.damage*.17),
+    attack:2.4,legacyName:spec.name});
+   ally.maxhp=ally.hp;
+   ally.protection*=.22;ally.maxProtection=ally.protection;stage214ScaleActor(g,ally);
+  }
+  g.boss=king;g.spawned=3;g.target=3;
+  const stationed=finalInitialGarrison();
+  const encounter=bossEncounterState(g);encounter.initialized=true;encounter.timer=10.5;encounter.initialHeavy=3;
+  bossStartAirEscort(g);
+  if(typeof syncBossHud==='function')syncBossHud(g);
+  toast('☠ ФИНАЛ · '+(g.finalGuardState?.posts?.length/2||0)+' ПАР ОХРАНЫ · ПОДКРЕПЛЕНИЯ С ЗЕМЛИ И ВОЗДУХА',3);
+  return;
+ }
+ if(g.sector%5===0){if(!spawnEnemy('boss',true)){g.waveDelay=.75;return;}g.spawned=1;bossStartRegularGuards(g);return}let active=g.enemies.filter(x=>!x.dead).length;if(active>=Math.min(6+g.sector*.4,14)){g.waveDelay=.6;return}const pool=stage163EnemyPool(g.sector);// Radio interception is an actual TWO-PHASE operation: do not summon
  // its marked commander before the physical battery stations are linked.
  // Reserve the final wave slot while scanning, even if every other enemy
  // has already been killed. This prevents a late-game objective soft-lock.
@@ -9384,7 +12549,7 @@ function spawnWave(dt){const g=game;if(g.spawned>=g.target||g.portalReady)return
  if(waitingSignal&&g.spawned>=g.target-1){g.waveDelay=.6;return;}
  let isHunt=['hunt','signal'].includes(g.mission?.type)&&!g.mission.sentinelId&&
   !g.mission.commanderKilled&&!waitingSignal&&g.spawned>=Math.floor(g.target*.48);
- let e=spawnEnemy(isHunt?(g.sector>8?'warden':'brute'):pick(pool),false,isHunt);if(!e){g.waveDelay=.75;return;}if(isHunt){e.elite=true;e.maxhp*=2.45;e.hp=e.maxhp;e.damage*=1.35;e.score*=3;e.color=[1,.64,.22];e.maxProtection=Math.max(e.maxProtection||0,Math.round(e.maxhp*.45));e.protection=e.maxProtection;e.protectionRating=Math.max(e.protectionRating||0,.44);g.mission.sentinelId=e.id;toast('♜ КОМАНДИР ОБНАРУЖЕН · ПОВЫШЕННАЯ УГРОЗА',2.4)}g.spawned++;g.waveDelay=rand(.42,.95)*Math.pow(.98,g.sector);}
+ let e=spawnEnemy(isHunt?(g.sector>8?'warden':'brute'):pick(pool),false,isHunt,isHunt?{deferEconomyScale:true}:null);if(!e){g.waveDelay=.75;return;}if(isHunt){e.elite=true;e.maxhp*=2.45;e.hp=e.maxhp;e.damage*=1.35;e.score*=3;e.color=[1,.64,.22];e.maxProtection=Math.max(e.maxProtection||0,Math.round(e.maxhp*.45));e.protection=e.maxProtection;e.protectionRating=Math.max(e.protectionRating||0,.44);stage214ScaleActor(g,e);g.mission.sentinelId=e.id;toast('♜ КОМАНДИР ОБНАРУЖЕН · ПОВЫШЕННАЯ УГРОЗА',2.4)}g.spawned++;g.waveDelay=rand(.42,.95)*Math.pow(.98,g.sector);}
 // A capped, short-lived debris system: no enduring robot shadow / corpse decals.
 function spawnRobotArmorDebris(e,count=3,lethal=false){
  const g=game;if(!g)return;
@@ -9462,16 +12627,23 @@ function updateRobotDebris(dt){
  g.robotDebris=out;
 }
 
-function awardKill(e){const g=game;spawnRobotArmorDebris(e,e.boss?15:e.elite?9:6,true);g.kills++;g.combo++;g.comboAt=g.t;g.score+=e.score*(1+Math.min(g.combo,15)*.06)|0;g.p.hp=Math.min(g.p.maxhp,g.p.hp+g.p.vamp);save.kills++;if(e.elite){toast('★ ЭЛИТА УНИЧТОЖЕНА · БОНУС ОЧКОВ',1.2);}if(Math.random()<.34||e.boss||e.elite){let type=e.boss?'heal':Math.random()<.20?'heal':Math.random()<.65?'energy':'credits';{const drop=worldLootSpawn(e,type,16);if(drop)g.loot.push(drop);}}
+function awardKill(e){const g=game;
+ if(e.boss&&typeof syncBossHud==='function')syncBossHud(g);
+ if(g?.sector===100&&e.guardPostId&&g.finalGuardState?.posts){
+  const post=g.finalGuardState.posts.find(p=>p.postId===e.guardPostId);
+  if(post){post.status='cleared';post.actorId=0;}
+ }spawnRobotArmorDebris(e,e.boss?15:e.elite?9:6,true);g.kills++;g.combo++;g.comboAt=g.t;g.score+=e.score*(1+Math.min(g.combo,15)*.06)|0;g.p.hp=Math.min(g.p.maxhp,g.p.hp+g.p.vamp);save.kills++;if(e.elite){toast('★ ЭЛИТА УНИЧТОЖЕНА · БОНУС ОЧКОВ',1.2);}if(Math.random()<.34||e.boss||e.elite){let type=e.boss?'heal':Math.random()<.20?'heal':Math.random()<.65?'energy':'credits';{const drop=worldLootSpawn(e,type,16);if(drop)g.loot.push(drop);}}
  if(e.elite||(!e.boss&&Math.random()<.10)){const drop=worldLootSpawn(e,'plates',23,.18,-.17);if(drop)g.loot.push(drop);}
  if(['hunt','signal'].includes(g.mission?.type)&&e.id===g.mission.sentinelId){
   if(g.mission.type==='signal'){g.mission.commanderKilled=true;missionRefreshCombinedProgress(g.mission);}
   else g.mission.done=1;
   g.score+=450;toast('♜ КОМАНДИР УСТРАНЁН',1.5);}burst(e.x,1.2+(e.feetY||0),e.z,e.color,e.boss?34:11);/* Robot deaths should not leave a permanent dark floor shadow.
    Keep kill feedback via particles and loot only; reserve scorch marks for
-   weapon and environmental impacts rather than enemy disposal. */if(e.boss)for(let k=0;k<6;k++){const drop=worldLootSpawn(e,'credits',22,rand(-.8,.8),rand(-.8,.8));if(drop)g.loot.push(drop);}if(g.spawned>=g.target&&!g.enemies.some(x=>!x.dead))maybeFinishMission(g)}
+   weapon and environmental impacts rather than enemy disposal. */if(e.boss)for(let k=0;k<6;k++){const drop=worldLootSpawn(e,'credits',22,rand(-.8,.8),rand(-.8,.8));if(drop)g.loot.push(drop);}if(g.sector%5===0&&g.bossEncounter&&!bossEncounterCommandersAlive(g))g.bossEncounter.stopped=true;
+ if(g.spawned>=g.target)maybeFinishMission(g)}
 function hurtEnemy(e,damage,options={}){
  if(e.dead||!game)return;
+ if(e.buildingGuard)e.guardAwake=true;
  const crit=Math.random()<game.p.crit;
  let dm=damage*game.p.damage*(crit?game.p.critDamage:1);
  if(e.type!=='warden'&&game.enemies.some(z=>!z.dead&&z.type==='warden'&&z.stun<=0&&distance(z,e)<4.2))dm*=.72;
@@ -9489,6 +12661,10 @@ function hurtEnemy(e,damage,options={}){
  }
  const chassis=Math.max(0,dm-blocked);
  e.hp-=chassis;
+ // Impact evidence is supplied by the actual weapon/area effect, not by
+ // looking up the pilot at impact time (a projectile may have flown for seconds).
+ if(e.hp>0&&(chassis>0||blocked>0)&&typeof tacticalDamageNotice==='function')
+  tacticalDamageNotice(e,options.source,Number(game.t)||0);
  const before=maxProtection>0?prevProtection/maxProtection:prevHp/e.maxhp;
  const after=maxProtection>0?Math.max(0,e.protection)/maxProtection:e.hp/e.maxhp;
  const armorStage=v=>v>.71?0:v>.46?1:v>.29?2:3;
@@ -9506,13 +12682,13 @@ function damagePlayer(d,source=null){const p=game.p;if(game.state!=='playing')re
   return;
  }
  if(p.iframes>0)return;
- p.armorDelay=0;let amount=d;if(p.armor>0){const fraction=clamp(.72+(p.armorTier||0)*.035,.72,.86),a=Math.min(amount*fraction,p.armor);p.armor-=a;amount-=a;
+ p.armorDelay=0;let amount=d,barrierLoss=0,suitAbsorption=0,hpBefore=p.hp;if(p.armor>0){const fraction=clamp(.72+(p.armorTier||0)*.035,.72,.86),a=Math.min(amount*fraction,p.armor);p.armor-=a;amount-=a;barrierLoss=a;
  const bar=$('bars');bar.classList.add('armorHit');setTimeout(()=>bar.classList.remove('armorHit'),180);
  }
  if((p.bodyArmor||0)>0&&(p.bodyArmorReduction||0)>0){
   const reduced=amount*p.bodyArmorReduction;
   const wear=Number.isFinite(p.bodyArmorWear)&&p.bodyArmorWear>0?p.bodyArmorWear:1.12;
-  const absorbed=Math.min(reduced,p.bodyArmor/wear);
+  const absorbed=Math.min(reduced,p.bodyArmor/wear);suitAbsorption=absorbed;
   p.bodyArmor=Math.max(0,p.bodyArmor-absorbed*wear);
   amount=Math.max(0,amount-absorbed);
   if(absorbed>0){
@@ -9526,6 +12702,7 @@ function damagePlayer(d,source=null){const p=game.p;if(game.state!=='playing')re
  // wears out; a *second* mistake is still deadly, so dodging remains vital.
  if(p.hp>=p.maxhp*.80)amount=Math.min(amount,p.maxhp*.72);
  p.hp=Math.max(0,p.hp-amount);p.iframes=.35;
+ if(stage214Campaign(game))game.rewardDamage=(game.rewardDamage||0)+stage214WeightedDamage(Math.max(0,hpBefore-p.hp),barrierLoss,suitAbsorption);
  if(typeof operatorHitReaction==='function')operatorHitReaction(p,source);
  $('damageFlash').style.opacity=String(clamp(amount/75,.08,.29));setTimeout(()=>$('damageFlash').style.opacity='0',95);sound(115,.14,'sawtooth',.1);if(p.hp<=0)gameOver()}
 function burst(x,y,z,col,count=9){const g=game;for(let i=0;i<count;i++){let a=rand(0,TAU),v=rand(.4,3.5),vy=rand(-.4,2.8),life=rand(.25,.85);g.particles.push({x,y,z,vx:Math.cos(a)*v,vz:Math.sin(a)*v,vy,life,maxLife:life,a:rand(0,TAU),col})}}
@@ -9566,9 +12743,55 @@ function advanceSharedImpactFx(g,dt){
  if(g.decals){const n=g.decals.length;g.decals=g.decals.filter(d=>(d.life-=dt)>0);if(n!==g.decals.length)decalDirty=true;}
  if(g.impactFx)g.impactFx=g.impactFx.filter(f=>(f.life-=dt)>0);
 }
+// Stage135: a physically grounded, low-glow landing plume. Impact speed,
+// not elapsed airtime, controls the amount. Thus falls from higher decks are
+// stronger, while a walk down a small step creates no artificial explosion.
+// Never create dust for teleports, flight, midair player contacts or respawns.
+function landingDustStaticFloor(x,z,feet,radius){
+ const staticY=worldActorGround(x,z,radius,feet+.007);
+ return Number.isFinite(staticY)&&Math.abs(staticY-feet)<.055;
+}
+function emitLandingDust(p,impactSpeed){
+ const g=game;
+ if(!g?.particles||!p||!Number.isFinite(impactSpeed)||impactSpeed<2.8||
+  !Number.isFinite(p.x)||!Number.isFinite(p.z)||!Number.isFinite(p.feetY))return 0;
+ // The shared FX budget protects mobile GPUs without evicting combat sparks.
+ const quality=save?.settings?.quality===0 ? .54 : 1;
+ const mobile=typeof touchOnly!=='undefined'&&touchOnly ? .68 : 1;
+ const strength=clamp((impactSpeed-2.8)/13.5,0,1);
+ const total=Math.min(40,Math.max(3,Math.round((4+34*Math.pow(strength,.83))*quality*mobile)));
+ const count=Math.min(total,Math.max(0,130-g.particles.length));
+ if(!count)return 0;
+ const y=p.feetY+.044;
+ // Two restrained materials: bluish metal flakes on raised steel and warmer
+ // concrete dust at terrain height. No bright gunshot-like sparks.
+ const terrain=worldTerrainFootprint(p.x,p.z,.23);
+ const metal=p.feetY>terrain+.065;
+ const tint=metal?[.39,.50,.55]:[.45,.43,.40];
+ for(let i=0;i<count;i++){
+  const angle=TAU*((i+.43)/count)+rand(-.18,.18);
+  const radius=rand(.055,.27),speed=(.58+2.2*strength)*rand(.58,1.12);
+  const life=rand(.25,.49)+strength*.15;
+  const k=rand(.78,1.17);
+  g.particles.push({x:p.x+Math.cos(angle)*radius,y,z:p.z+Math.sin(angle)*radius,
+   vx:Math.cos(angle)*speed,vy:rand(.12,.32)+strength*.70,
+   vz:Math.sin(angle)*speed,life,maxLife:life,col:tint.map(c=>Math.min(.78,c*k)),
+   fxGravity:1.9,fxDust:true,fxBaseY:y,fxSize:rand(.036,.068)+strength*.027});
+ }
+ return count;
+}
 function advanceSharedWorldFx(g,dt){
  if(g.particles){
-  for(const b of g.particles){b.life-=dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt;b.vy-=dt*(b.fxGravity??2);}
+  for(const b of g.particles){
+   b.life-=dt;
+   b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt;b.vy-=dt*(b.fxGravity??2);
+   if(b.fxDust){
+    const drag=Math.exp(-dt*2.6);
+    b.vx*=drag;b.vz*=drag;
+    // Dust settles on the actual contact surface instead of sinking into steel.
+    if(b.y<(b.fxBaseY||0)){b.y=b.fxBaseY;b.vy=Math.max(0,b.vy);}
+   }
+  }
   g.particles=g.particles.filter(b=>b.life>0);
   if(g.particles.length>140)g.particles.splice(0,g.particles.length-140);
  }
@@ -9603,23 +12826,39 @@ const ROBOT_MESH_TOP=Object.freeze({scout:1.412,charger:1.500,shooter:2.307,
  brute:2.307,sniper:2.518,medic:2.027,warden:2.307,artillery:2.307,
  raider:2.307,boss:2.627});
 function enemyBodyHeight(e){
- const scale=e.boss?1.75:Math.max(.76,Math.min(1.31,(Number(e.radius)||.48)/.51));
+ if(e.megaBoss)return 8.9;
+ const scale=e.megaBoss?2.5:e.boss?1.75:Math.max(.76,Math.min(1.31,(Number(e.radius)||.48)/.51));
  if(e.airborne)return Math.max(2.05,2.12*scale);
- const kind=e.boss?'boss':e.type;
- const mesh=ROBOT_MESH_TOP[kind]||2.307;
+ const kind=e.boss?'boss':(typeof enemyBehaviorRole==='function'?enemyBehaviorRole(e.type):e.type);
+ const mesh=Math.max(ROBOT_MESH_TOP[kind]||2.307,e.type==='rammer'?1.75:0);
  const eliteMesh=e.boss||e.elite?
   (kind==='scout'||kind==='charger'?1.693:kind==='medic'?1.843:2.573):0;
  // Extra 6cm for the articulated/bobbing upper body; no fake ducking.
  return Math.max(1.68,(Math.max(mesh,eliteMesh)*scale)+(kind==='medic'?.19:.06));
 }
-function enemyBodyRadius(e){return Math.max(.22,Math.min(e.airborne ? .67 : .58,(Number(e.radius)||.48)*(e.airborne ? .78 : .45)));}
+// Stage182: one physical footprint for planning, sweeps and occupancy.
+// Keep the established larger boss movement radius and small-body minimum;
+// a ground actor must never use a narrower circle merely because it changes tactic.
+function enemyBodyRadius(e){
+ if(e.megaBoss)return 5.5;
+ const raw=Number(e.radius),nominal=Number.isFinite(raw)&&raw>0?raw:.48;
+ return e.airborne?Math.max(.22,Math.min(.67,nominal*.78)):
+  Math.max(.22,nominal*(e.boss?.50:.45));
+}
+function enemyMovementRadius(e,r){
+ const physical=enemyBodyRadius(e);
+ return Number.isFinite(r)&&r>physical?r:physical;
+}
 // STAGE 10 — dynamic actors are not world-mesh boxes. Give each living robot
 // a modest physical footprint, and separate crowds only when their vertical
 // body intervals overlap. This is deliberately local (maximum 14 regular
 // enemies) and does not dirty the static flow-field on every moving frame.
 function enemyCrowdRadius(e,r=0){
+ if(e?.megaBoss)return Math.max(r,5.5);
  const nominal=Math.max(.24,Number(e?.radius)||.48);
- return Math.max(r,Math.min(e?.boss?.90:.69,nominal*(e?.boss?.77:.69)));
+ // Airframes use a wider physical hull than the old crowd proxy. Both
+ // participants must contribute that same hull, regardless of who moves.
+ return Math.max(r,e?.airborne?enemyBodyRadius(e):0,Math.min(e?.boss?.90:.69,nominal*(e?.boss?.77:.69)));
 }
 function enemyCrowdAllows(e,x,z,r=0){
  const baseFeet=Number.isFinite(e.feetY)?e.feetY:floorHeight(e.x,e.z);
@@ -9628,6 +12867,7 @@ function enemyCrowdAllows(e,x,z,r=0){
  return worldActorBlockers(e,r,false,true).every(o=>worldActorPairClear(e.x,e.z,x,z,baseFeet,pose.feet,enemyBodyHeight(e),o,o.radius));
 }
 function enemyCanOccupy(e,x,z,r=enemyBodyRadius(e)){
+ r=enemyMovementRadius(e,r);
  if(!Number.isFinite(x)||!Number.isFinite(z)||collide(x,z,r))return false;
  const feet=Number.isFinite(e.feetY)?e.feetY:floorHeight(e.x,e.z);
  const pose=worldActorMovePlan(x,z,r,feet,!e.airborne,true);
@@ -9643,6 +12883,25 @@ function navStandingFeet(x,z,profile,base=null){
  const feet=base===null?worldTerrainFootprint(x,z,r):base;
  const pose=worldActorMovePlan(x,z,r,feet,true,true);
  return pose&&!worldSolidBodyCollision(x,z,r,pose.feet,profile.height)?pose.feet:null;
+}
+// Stage206: a synchronous field build shares exact canonical standing poses.
+// Never keep these values between calls: even in-place geometry changes must
+// be observed by the next cold build. Float64 preserves the original feet.
+let groundNavStandingMemo=null;
+function groundNavStandingFeet(x,z){
+ const memo=groundNavStandingMemo;
+ if(!memo)return navStandingFeet(x+.5,z+.5,groundStandardProfile);
+ const k=z*mapSize+x;
+ if(!memo.seen[k]){
+  const feet=navStandingFeet(x+.5,z+.5,groundStandardProfile);
+  memo.seen[k]=1;memo.feet[k]=feet===null?NaN:feet;
+ }
+ const feet=memo.feet[k];return Number.isNaN(feet)?null:feet;
+}
+function withGroundNavStandingMemo(fn){
+ const previous=groundNavStandingMemo;
+ groundNavStandingMemo={seen:new Uint8Array(mapSize*mapSize),feet:new Float64Array(mapSize*mapSize)};
+ try{return fn();}finally{groundNavStandingMemo=previous;}
 }
 // On a cardinal edge, each circle-vs-rectangle overlap is a single exact
 // interval. Probe every interval (and boundary), including short corner
@@ -9674,7 +12933,7 @@ function navPhysicalEdge(x,z,X,Z,profile,base=null){
   // In case the first tile was higher than a later tile, include all terrain
   // contacts, not only cells whose height differs from the first one.
   if(ground>0)add([i,0,j,i+1,0,j+1]);
-  for(const list of [glReady?worldSolidGrid[j*mapSize+i]:null,worldEquipmentCell(i,j)]){
+  for(const list of [worldSolidCount?worldSolidGrid[j*mapSize+i]:null,worldEquipmentCell(i,j)]){
    if(!list)continue;
    for(const solid of list){if(seen.has(solid)||!worldEquipmentActive(solid))continue;
     seen.add(solid);if(add(solid.box))complex=true;
@@ -9682,7 +12941,9 @@ function navPhysicalEdge(x,z,X,Z,profile,base=null){
   }
  }
  if(!complex&&base===null)return true;
- const a=navStandingFeet(ax,az,profile,base),b=navStandingFeet(ax+sx,az+sz,profile,base);
+ const standard=base===null&&profile===groundStandardProfile&&groundNavStandingMemo;
+ const a=standard?groundNavStandingFeet(Math.min(x,X),Math.min(z,Z)):navStandingFeet(ax,az,profile,base);
+ const b=standard?groundNavStandingFeet(Math.max(x,X),Math.max(z,Z)):navStandingFeet(ax+sx,az+sz,profile,base);
  if(a===null||b===null)return false;
  // No local solids, wall, deck or changing terrain: the entire corridor is
  // constant height. This matters for the large Canvas mission flood fills.
@@ -9695,13 +12956,19 @@ function navPhysicalEdge(x,z,X,Z,profile,base=null){
  }
  // Both directions must be possible from the canonical node support. This
  // is deliberately conservative for stairs that need several stacked lifts.
+ // At a given probe, identical incoming feet imply the exact same static
+ // move/collision result in either direction. Different step histories must
+ // still be evaluated separately. The memo lives only for this edge.
+ const probeIn=[],probeOut=[];
  const walk=(from,to,reverse)=>{
   let feet=from;
   for(let i=0;i<probes.length;i++){
-   const t=probes[reverse?probes.length-1-i:i];
+   const k=reverse?probes.length-1-i:i,t=probes[k];
+   if(reverse&&probeIn[k]===feet){feet=probeOut[k];continue;}
    const px=ax+sx*t,pz=az+sz*t;
    const pose=worldActorMovePlan(px,pz,r,feet,true,true);
    if(!pose||worldSolidBodyCollision(px,pz,r,pose.feet,h))return false;
+   if(!reverse){probeIn[k]=feet;probeOut[k]=pose.feet;}
    feet=pose.feet;
   }
   return Math.abs(feet-to)<.00001;
@@ -9724,7 +12991,7 @@ function enemyNavTile(x,z){
   enemyNavMaskHeights=heightCells;enemyNavMaskDecks=deckCells;enemyNavMaskGL=glReady;enemyNavMaskGame=game;
  }
  const index=z*mapSize+x;
- if(enemyNavMask[index]===0)enemyNavMask[index]=navStandingFeet(x+.5,z+.5,groundStandardProfile)===null?-1:1;
+ if(enemyNavMask[index]===0)enemyNavMask[index]=groundNavStandingFeet(x,z)===null?-1:1;
  return enemyNavMask[index]>0;
 }
 function enemyNavEdge(x,z,X,Z){
@@ -9744,6 +13011,23 @@ function enemyNavEdge(x,z,X,Z){
 // player route queries from corrupting the shared NPC ground graph.
 const playerNavProfile=Object.freeze({radius:.23,height:1.95,key:'23:195'});
 let playerNavGraph=null;
+// Stage208: the operator graph and mission/equipment indices also own a
+// previous game reference. Discard them on scene exit, not on pause.
+function campaignSceneGeometryLeave(){
+ playerNavGraph=null;
+ if(typeof worldEquipmentIndexCache!=='undefined')worldEquipmentIndexCache=null;
+ if(typeof missionWaypointGroundCache!=='undefined')missionWaypointGroundCache=null;
+ if(typeof missionGuideCache!=='undefined')missionGuideCache=null;
+ if(typeof missionSitesCache!=='undefined')missionSitesCache=null;
+ if(typeof missionUpperExitCache!=='undefined')missionUpperExitCache=null;
+}
+function campaignSceneGeometryPrune(){
+ if((playerNavGraph&&playerNavGraph.revision[0]!==game)||
+    (typeof worldEquipmentIndexCache!=='undefined'&&worldEquipmentIndexCache&&worldEquipmentIndexCache.game!==game)||
+    (typeof missionWaypointGroundCache!=='undefined'&&missionWaypointGroundCache&&missionWaypointGroundCache.game!==game)||
+    (typeof missionGuideCache!=='undefined'&&missionGuideCache&&missionGuideCache.game!==game))campaignSceneGeometryLeave();
+}
+
 function playerNavState(){
  const revision=[game,mapCells,heightCells,deckCells,glReady,worldSolidGrid,worldSolidCount,worldEquipmentGrid(),Number(game?.nodesDestroyed)||0,mapSize];
  if(!playerNavGraph||revision.some((v,i)=>v!==playerNavGraph.revision[i]))
@@ -9766,10 +13050,11 @@ function playerNavEdge(x,z,X,Z){
  }
  return graph.edges[idx]===1;
 }
-function enemyPathClear(e,tx,tz){
+function enemyPathClear(e,tx,tz,targetFeet=null){
  if(!lineClear(e.x,e.z,tx,tz))return false;
  const span=Math.hypot(tx-e.x,tz-e.z),r=enemyBodyRadius(e);
- if(!(span>.0001))return true;
+ const matches=feet=>e.airborne||!Number.isFinite(targetFeet)||Math.abs(feet-targetFeet)<=.35;
+ if(!(span>.0001))return matches(Number.isFinite(e.feetY)?e.feetY:floorHeight(e.x,e.z));
  const n=Math.max(1,Math.ceil(span/.24));
  let pose={feet:Number.isFinite(e.feetY)?e.feetY:floorHeight(e.x,e.z),grounded:!e.airborne};
  let x=e.x,z=e.z;
@@ -9779,7 +13064,7 @@ function enemyPathClear(e,tx,tz){
   pose=worldActorSweepPlan(x,z,X,Z,r,pose.feet,pose.grounded,true,enemyBodyHeight(e));
   if(!pose)return false;x=X;z=Z;
  }
- return true;
+ return matches(pose.feet);
 }
 // STAGE90 — Canvas shortcuts still have real raised terrain, even without a
 // WebGL mesh or any dynamic equipment. The cheap shortcut may be used only
@@ -9818,7 +13103,7 @@ function enemyDirectRoute(e,p){
  // robot via the *underpass* directly beneath it. Require stair/roof routing
  // until the robot has physically reached that elevation. Flying robots can
  // still use their own true 3D line-of-travel check.
- if(!e.airborne&&Number.isFinite(p.feetY)&&
+ if(game?.sector!==100&&!e.airborne&&Number.isFinite(p.feetY)&&
     p.feetY>floorHeight(p.x,p.z)+.30&&
     Math.abs(p.feetY-(Number.isFinite(e.feetY)?e.feetY:floorHeight(e.x,e.z)))>.35)return false;
  // Stage89: a Canvas scene (or a WebGL scene with zero baked mesh boxes)
@@ -9836,7 +13121,7 @@ function enemyDirectRoute(e,p){
  const hasNearbyEquipment=!!(game?.nodes?.some(n=>!n.dead&&nearPath(n))||
   game?.devices?.some(nearPath)||
   (game?.mission?.type==='recovery'&&game.mission.caches?.some(nearPath)));
- if((!glReady||!worldSolidCount)&&!isBalconySector()&&!hasNearbyEquipment&&
+ if(!worldSolidCount&&!isBalconySector()&&!hasNearbyEquipment&&
     enemyFlatShortcutSafe(e,p))return true;
  const now=Number(game?.t)||0;
  // A destroyed reactor physically disappears. Its former no-go route must
@@ -9847,55 +13132,1054 @@ function enemyDirectRoute(e,p){
  if(previousRevision&&revision.every((v,i)=>v===previousRevision[i])&&e.navSeenUntil>now&&e.navSeenX!==undefined&&e.navSeenDestroyed===destroyed&&
     e.x===e.navSeenX&&e.z===e.navSeenZ&&
     p.x===e.navGoalX&&p.z===e.navGoalZ)return !!e.navSeenClear;
- const clear=enemyPathClear(e,p.x,p.z);
+ const clear=enemyPathClear(e,p.x,p.z,p.feetY);
  e.navSeenX=e.x;e.navSeenZ=e.z;e.navGoalX=p.x;e.navGoalZ=p.z;
  e.navSeenClear=clear;e.navSeenUntil=now+.22+(e.id%5)*.017;
  e.navSeenDestroyed=destroyed;enemyDirectRevisionCache.set(e,revision);
  return clear;
 }
-function enemyMove(e,dx,dz,r=enemyBodyRadius(e)){
- const amount=Math.hypot(dx,dz);
- if(!(amount>1e-8))return;
- // Crowd avoidance must run in Canvas fallback as well as WebGL.
- // The shared mover performs continuous actor/body collision per microstep.
- const ux=dx/amount,uz=dz/amount;
- const beforeX=e.x,beforeZ=e.z;
- moveEntity(e,dx,dz,r);
- const advanced=Math.hypot(e.x-beforeX,e.z-beforeZ);
- if(advanced>=amount*.67){
-  e.navBlockedTime=Math.max(0,(e.navBlockedTime||0)-amount*.13);
-  return;
+// Stage183: each call has ONE horizontal travel budget. A partly successful
+// sweep must not grant a second full movement allowance. The weak state is
+// transient (never serialized); use attempted metres rather than frames so
+// the avoidance preference does not expire twice as fast at 120 FPS.
+const enemyAvoidanceState=new WeakMap();
+// Stage189: two ordinary walkers trying to exchange positions in a narrow
+// passage must not both repeatedly reverse. Grant one actor a temporary,
+// bounded yielding manoeuvre; all steps still use the normal swept physics.
+// Only observed ally movement intents are used; no player position or goal.
+const cityTrafficIntent=new WeakMap(),cityTrafficPair=new WeakMap(),cityTrafficCooldown=new WeakMap();
+function cityTrafficEligible(e){return game?.sector===100&&!e.airborne&&!e.boss&&!e.megaBoss&&!e.guardPostId&&
+ !e.dead&&e.hp>0&&Number.isFinite(e.feetY);}
+// Stage192: bounded right-of-way credit is awarded for an actual yielding
+// manoeuvre or a completed passage, never for motionless retries. Weak keys and game identity keep
+// fairness local to the current run; this is not part of a checkpoint.
+const cityTrafficCredit=new WeakMap();
+function cityTrafficCreditOf(a,now){
+ const c=cityTrafficCredit.get(a);return c?.game===game&&now>=c.time?c.value:0;
+}
+function cityTrafficYieldMove(pair,a,dx,dz,r){
+ const x=a.x,z=a.z;moveEntity(a,dx,dz,r);
+ const moved=Math.hypot(a.x-x,a.z-z);
+ if(moved>0){pair.effort??=new Map();pair.effort.set(a,(pair.effort.get(a)||0)+moved);}
+}
+// Keep credit local to an opposing lane. Do not change right-of-way
+// while fresh transverse intents compete at the same junction.
+function cityTrafficCrossing(e,o,ux,uz,now,members){
+ const x=(e.x+o.x)*.5,z=(e.z+o.z)*.5;
+ return game.enemies.some(a=>{
+  if(a===e||a===o||members?.includes(a)||!cityTrafficEligible(a)||Math.abs(a.feetY-e.feetY)>.12||Math.hypot(a.x-x,a.z-z)>3)return false;
+  const i=cityTrafficIntent.get(a);
+  return i?.game===game&&now>=i.time&&now-i.time<=.20&&Math.abs(i.ux*ux+i.uz*uz)<.75;
+ });
+}
+// Stage193: temporarily drain transverse traffic out of an active crossing.
+// Only an observed, opposed transverse pair on the same floor is eligible.
+const cityCrossWait=new WeakMap(),cityCrossGoal=new WeakMap();
+function cityCrossAttach(pair,now){
+ if(!pair.crossing||pair.group)return;
+ const {yield:a,pass:b,ux,uz}=pair,x=(a.x+b.x)*.5,z=(a.z+b.z)*.5;
+ // Remembered goals in the actual combat loop have a .70m stopping band.
+ // A robot parking inside the exit bay may trap the yielding queue. Leave
+ // such short approaches to the existing traffic protocol instead.
+ const goal=cityCrossGoal.get(b);
+ if(goal?.game===game&&now>=goal.time&&now-goal.time<=.20&&goal.memory&&
+    (x-goal.x)*ux+(z-goal.z)*uz<2.20+enemyCrowdRadius(a)+enemyCrowdRadius(b)+.075+.70)return;
+ const candidates=[];
+ for(const o of game.enemies){
+  if(o===a||o===b||!cityTrafficEligible(o)||cityTrafficPair.has(o)||cityDenseMember.has(o)||cityCrossGet(o,now)||Math.abs(o.feetY-a.feetY)>.12)continue;
+  const i=cityTrafficIntent.get(o);if(!i||i.game!==game||now<i.time||now-i.time>.20||Math.abs(i.ux*ux+i.uz*uz)>.35)continue;
+  const longitudinal=(o.x-x)*ux+(o.z-z)*uz,side=(o.x-x)*(-uz)+(o.z-z)*ux;
+  if(Math.abs(longitudinal)>.85||Math.abs(side)>1.6||side*(i.ux*(-uz)+i.uz*ux)>=0)continue;
+  const q=worldActorSweepPlan(o.x,o.z,x,z,enemyBodyRadius(o),o.feetY,true,true,enemyBodyHeight(o));
+  if(!q||Math.abs(q.feet-o.feetY)>.045)continue;
+  candidates.push({o,i,side});
  }
- // A thin static barrier or a living neighbour blocks our advance. Keep a
- // side for a short interval so a bot
- // doesn't alternate left/right every frame while walking alongside a rail.
- if(!(e.navBlockedTime>0))e.navAvoidSide=e.orbit===-1?-1:1;
- e.navBlockedTime=Math.min(1.4,(e.navBlockedTime||0)+.14);
- const side=e.navAvoidSide||1;
- // If the sought direction is blocked, try tangent/slanted detours. Test
- // farther than a single simulation step to avoid repeatedly hitting a post.
- let best=null;
- for(const a of [side*Math.PI/2,side*Math.PI/3,-side*Math.PI/2,
-                  -side*Math.PI/3,side*Math.PI*.8,-side*Math.PI*.8,Math.PI]){
-  const vx=ux*Math.cos(a)-uz*Math.sin(a),vz=ux*Math.sin(a)+uz*Math.cos(a);
-  const look=Math.min(.58,Math.max(.29,r*.9));
-  const can=enemyCanOccupy(e,e.x+vx*look,e.z+vz*look,r);
-  if(!can)continue;
-  // Prefer progress towards goal, but with a stable side to clear corners.
-  const score=Math.cos(a)*.46+((a>0?1:-1)===side?.23:0);
-  if(!best||score>best.score)best={vx,vz,score,a};
+ const plus=candidates.find(v=>v.side>0),minus=candidates.find(v=>v.side<0);
+ if(!plus||!minus||plus.i.ux*minus.i.ux+plus.i.uz*minus.i.uz>-.85)return;
+ const waits=[];
+ for(const v of [plus,minus]){
+  const sign=Math.sign(v.side),clear= Math.max(1.25,enemyCrowdRadius(v.o)+Math.max(enemyCrowdRadius(a),enemyCrowdRadius(b))+.45);
+  const delta=Math.max(0,clear-Math.abs(v.side));
+  const w={pair,ux:v.i.ux,uz:v.i.uz,x:v.o.x-uz*sign*delta,z:v.o.z+ux*sign*delta,feet:v.o.feetY};
+  const q=worldActorSweepPlan(v.o.x,v.o.z,w.x,w.z,enemyBodyRadius(v.o),w.feet,true,true,enemyBodyHeight(v.o));
+  if(!q||Math.abs(q.feet-w.feet)>.045)return;
+  waits.push([v.o,w]);
  }
- if(best){
-  const x=e.x,z=e.z;
-  moveEntity(e,best.vx*amount,best.vz*amount,r);
-  if(Math.hypot(e.x-x,e.z-z)>amount*.28){
-   e.navAvoidSide=best.a>=0?1:-1;
-   return;
+ pair.crossWait=waits;
+ for(const [o,w] of waits)cityCrossWait.set(o,w);
+}
+function cityCrossGet(e,now){
+ const w=cityCrossWait.get(e);if(!w)return null;
+ const p=w.pair;
+ const fresh=a=>{const i=cityTrafficIntent.get(a);return i?.game===game&&now>=i.time&&now-i.time<=.20;};
+ if(!fresh(p.yield)||!fresh(p.pass)||!cityTrafficEligible(e)||!game.enemies.includes(e)||p.game!==game||p.world!==worldSolidGrid||p.count!==worldSolidCount||p.destroyed!==(Number(game?.nodesDestroyed)||0)||now<p.start||now-p.start>14||Math.abs(e.feetY-w.feet)>.12||cityTrafficPair.get(p.yield)!==p||cityTrafficPair.get(p.pass)!==p||!cityTrafficEligible(p.yield)||!cityTrafficEligible(p.pass)||!game.enemies.includes(p.yield)||!game.enemies.includes(p.pass)){
+  cityCrossWait.delete(e);return null;
+ }
+ return w;
+}
+function cityCrossMove(e,ux,uz,amount,r,now){
+ const w=cityCrossGet(e,now);if(!w)return false;
+ if(ux*w.ux+uz*w.uz<.65){cityCrossWait.delete(e);return false;}
+ const dx=w.x-e.x,dz=w.z-e.z,d=Math.hypot(dx,dz);
+ if(d>.025){const step=Math.min(amount,d);moveEntity(e,dx/d*step,dz/d*step,r);}
+ return true;
+}
+function cityTrafficRelease(pair,now,completed=false){
+ for(const [a,w] of pair.crossWait||[])if(cityCrossWait.get(a)===w)cityCrossWait.delete(a);
+ const yielding=pair.group?.yielding||[pair.yield],passing=pair.group?.passing||[pair.pass];
+ const served=yielding.filter(a=>completed||(pair.effort?.get(a)||0)>=.20);
+ if(served.length&&!pair.credited&&pair.game===game&&!pair.crossing&&!cityTrafficCrossing(pair.yield,pair.pass,pair.ux,pair.uz,now,pair.group?.members)){
+  pair.credited=true;
+  const reward=(a,delta)=>cityTrafficCredit.set(a,{game,time:now,value:clamp(cityTrafficCreditOf(a,now)+delta,-8,8)});
+  for(const a of served)reward(a,1);
+  for(const a of passing)reward(a,-1);
+ }
+ for(const a of pair.group?.members||[pair.yield,pair.pass]){if(cityTrafficPair.get(a)===pair){cityTrafficPair.delete(a);cityTrafficCooldown.set(a,{game,until:now+.6});}}
+}
+// Stage191: extend a newly detected head-on pair to its physically connected
+// same-direction queues. A yielding queue backs out as a unit; every actor
+// still moves through the regular collision solver with its own step budget.
+function cityTrafficGroup(pair,now){
+ const {ux,uz}=pair,axis=(a,b)=>(a.x-b.x)*ux+(a.z-b.z)*uz,
+  lateral=(a,b)=>(a.x-b.x)*(-uz)+(a.z-b.z)*ux;
+ const used=new Set([pair.yield,pair.pass]);
+ const collect=(head,sign)=>{const queue=[head];
+  for(let tail=head;queue.length<8;){let next=null,best=Infinity;
+   for(const o of game.enemies){if(used.has(o)||!cityTrafficEligible(o)||cityTrafficPair.has(o)||cityDenseMember.has(o)||cityCrossGet(o,now)||Math.abs(o.feetY-head.feetY)>.12)continue;
+    const i=cityTrafficIntent.get(o);if(!i||i.game!==game||now-i.time>.20||now<i.time||sign*(i.ux*ux+i.uz*uz)<.90)continue;
+    const back=-sign*axis(o,tail),sum=enemyCrowdRadius(o)+enemyCrowdRadius(tail);
+    if(back<=0||back>sum+.65||Math.abs(lateral(o,tail))>sum*.55||back>=best)continue;
+    const q=worldActorSweepPlan(o.x,o.z,tail.x,tail.z,enemyBodyRadius(o),o.feetY,true,true,enemyBodyHeight(o));
+    if(!q||Math.abs(q.feet-o.feetY)>.045)continue;next=o;best=back;
+   }if(!next)break;used.add(next);queue.push(next);tail=next;
+  }return queue;
+ };
+ const yielding=collect(pair.yield,1),passing=collect(pair.pass,-1);
+ if(used.size<=2)return;
+ pair.group={yielding,passing,members:[...used],lane:{x:pair.pass.x,z:pair.pass.z},slots:new Map(),distance:new Map(),done:new Set()};
+ for(const a of used)cityTrafficPair.set(a,pair);
+}
+function cityTrafficGroupValid(pair,now){
+ const g=pair.group;
+ if(pair.game!==game||pair.world!==worldSolidGrid||pair.count!==worldSolidCount||pair.destroyed!==(Number(game?.nodesDestroyed)||0)||now<pair.start||now-pair.start>20)return false;
+ for(const a of g.members){
+  if(!cityTrafficEligible(a)||!game.enemies.includes(a)||Math.abs(a.feetY-pair.yield.feetY)>.12)return false;
+  // A passed member may stop requesting movement at its destination.
+  // Only exempt it from freshness while it remains beyond the whole queue.
+  if(g.passing.includes(a)&&cityTrafficGroupPassed(pair,a)){g.done.add(a);continue;}
+  if(g.done.has(a))return false;
+  const i=cityTrafficIntent.get(a),sign=g.yielding.includes(a)?1:-1;
+  if(!i||i.game!==game||now-i.time>.20||now<i.time||sign*(i.ux*pair.ux+i.uz*pair.uz)<.65)return false;
+ }
+ return true;
+}
+function cityTrafficGroupPassed(pair,a){
+ return pair.group.yielding.every(y=>(a.x-y.x)*pair.ux+(a.z-y.z)*pair.uz< -enemyCrowdRadius(a)-enemyCrowdRadius(y)-.075);
+}
+function cityTrafficGroupMove(pair,e,amount,r,now){
+ const g=pair.group;
+ if(!cityTrafficGroupValid(pair,now)){cityTrafficRelease(pair,now);return false;}
+ if(g.passing.includes(e))return false;
+ if(g.passing.every(a=>cityTrafficGroupPassed(pair,a))){cityTrafficRelease(pair,now,true);return false;}
+ const {ux,uz}=pair,feet=e.feetY,h=enemyBodyHeight(e),blockers=worldActorBlockers(e,r,false,true),
+  clearance=enemyCrowdRadius(e,r)+Math.max(...g.passing.map(a=>enemyCrowdRadius(a)))+.10,
+  lateral=(e.x-g.lane.x)*(-uz)+(e.z-g.lane.z)*ux;
+ const sweep=(x,z)=>{const q=worldActorSweepPlan(e.x,e.z,x,z,r,feet,true,true,h,blockers);return q&&Math.abs(q.feet-feet)<.045;};
+ const move=(x,z)=>{const d=Math.hypot(x-e.x,z-e.z);if(d>.015){const step=Math.min(amount,d);cityTrafficYieldMove(pair,e,(x-e.x)/d*step,(z-e.z)/d*step,r);}};
+ let slot=g.slots.get(e);
+ if(slot){if(Math.hypot(slot.x-e.x,slot.z-e.z)<=.025)return true;
+  if(sweep(slot.x,slot.z)){move(slot.x,slot.z);return true;}g.slots.delete(e);}
+ if(Math.abs(lateral)>=clearance){g.slots.set(e,{x:e.x,z:e.z});return true;}
+ for(const side of [1,-1]){const shift=side*clearance-lateral,x=e.x-uz*shift,z=e.z+ux*shift;
+  if(Math.abs(shift)<=2*clearance&&sweep(x,z)){g.slots.set(e,{x,z});move(x,z);return true;}}
+ // A blocked front member waits for its own tail to clear the retreat lane.
+ const distance=g.distance.get(e)||0;if(distance>=8){cityTrafficRelease(pair,now);return false;}
+ const step=Math.min(amount,8-distance),x=e.x-ux*step,z=e.z-uz*step;
+ if(sweep(x,z)){const ax=e.x,az=e.z;cityTrafficYieldMove(pair,e,-ux*step,-uz*step,r);g.distance.set(e,distance+Math.hypot(e.x-ax,e.z-az));}
+ return true;
+}
+function cityTrafficActive(e,ux,uz,amount,r,now){
+ const pair=cityTrafficPair.get(e);if(!pair)return false;
+ if(pair.group)return cityTrafficGroupMove(pair,e,amount,r,now);
+ const a=pair.yield,b=pair.pass,other=e===a?b:a,intent=cityTrafficIntent.get(other);
+ const forward=e===a?1:-1;
+ if(pair.game!==game||pair.world!==worldSolidGrid||pair.count!==worldSolidCount||pair.destroyed!==(Number(game?.nodesDestroyed)||0)||!cityTrafficEligible(a)||!cityTrafficEligible(b)||!game.enemies.includes(other)||
+    !intent||intent.game!==game||now-intent.time>.20||now<intent.time||now<pair.start||now-pair.start>14||
+    forward*(ux*pair.ux+uz*pair.uz)<.65||Math.abs(a.feetY-b.feetY)>.12){cityTrafficRelease(pair,now);return false;}
+ // A follower can enter the constriction after the first two actors paired.
+ // Probe at most four times per simulated second, before a passing slot is
+ // committed; transfer already-spent retreat distance to the group.
+ if(!pair.crossWait?.some(([o,w])=>cityCrossWait.get(o)===w)&&!pair.slot&&pair.distance<1.5&&now>=(pair.nextGroupProbe??pair.start+.25)){
+  pair.nextGroupProbe=now+.25;cityTrafficGroup(pair,now);
+  if(pair.group){pair.group.distance.set(a,pair.distance);return cityTrafficGroupMove(pair,e,amount,r,now);}
+ }
+ const along=(b.x-a.x)*pair.ux+(b.z-a.z)*pair.uz;
+ const cross=Math.abs((b.x-a.x)*pair.uz-(b.z-a.z)*pair.ux);
+ const clearance=enemyCrowdRadius(a)+enemyCrowdRadius(b)+.075;
+ if(along< -clearance){cityTrafficRelease(pair,now,true);return false;}
+ // The passing actor advances normally but skips its reversing detour if
+ // blocked by the yielding actor (handled after the primary step below).
+ if(e!==a)return false;
+ const feet=e.feetY,h=enemyBodyHeight(e),blockers=worldActorBlockers(e,r,false,true);
+ const sweep=(x,z)=>{const q=worldActorSweepPlan(e.x,e.z,x,z,r,feet,true,true,h,blockers);return q&&Math.abs(q.feet-feet)<.045;};
+ if(pair.slot){
+  const dx=pair.slot.x-e.x,dz=pair.slot.z-e.z,d=Math.hypot(dx,dz);
+  if(d<=.035)return true; // wait until the other actor has passed
+  if(sweep(pair.slot.x,pair.slot.z)){const step=Math.min(amount,d);cityTrafficYieldMove(pair,e,dx/d*step,dz/d*step,r);return true;}
+  pair.slot=null;
+ }
+ // Look for a real same-height passing bay on either side. The offset is
+ // relative to the other actor's current lane, not a hard-coded body size.
+ if(cross>=clearance&&along>=0){pair.slot={x:e.x,z:e.z};return true;}
+ for(const side of [1,-1]){
+  const lateral=(e.x-b.x)*(-pair.uz)+(e.z-b.z)*pair.ux;
+  const shift=side*clearance-lateral;
+  const x=e.x-pair.uz*shift,z=e.z+pair.ux*shift;
+  if(Math.abs(shift)<=2*clearance&&sweep(x,z)){
+   pair.slot={x,z};const d=Math.hypot(x-e.x,z-e.z);if(d>.035){const step=Math.min(amount,d);cityTrafficYieldMove(pair,e,(x-e.x)/d*step,(z-e.z)/d*step,r);}return true;
   }
  }
- // If this direction leads into a dead end, flip only occasionally, not
- // every frame. The shared flow-field will do the global detour.
- if(e.navBlockedTime>=1.3){e.navAvoidSide=-side;e.navBlockedTime=.35;}
+ // No passing bay yet: retreat, but never for an unbounded distance/time.
+ if(pair.distance>=6){cityTrafficRelease(pair,now);return false;}
+ const step=Math.min(amount,6-pair.distance),x=e.x-pair.ux*step,z=e.z-pair.uz*step;
+ if(!sweep(x,z)){cityTrafficRelease(pair,now);return false;}
+ const oldX=e.x,oldZ=e.z;cityTrafficYieldMove(pair,e,-pair.ux*step,-pair.uz*step,r);
+ pair.distance+=Math.hypot(e.x-oldX,e.z-oldZ);return true;
+}
+// A verified yielding slot can temporarily leave the straight goal ray.
+// Keep the underlying requested travel direction during that manoeuvre,
+// instead of letting the planner stop/turn and cancel the pair at a corner.
+// Only the caller's known same-floor goal is consulted. A changed goal or
+// a stale/dead counterpart immediately restores the ordinary planner.
+// Stage196: conservative reservation for a dense, straight, same-floor
+// junction. Only observed distinct goals are used. Reserve a complete
+// feasible schedule before moving anyone; ordinary traffic remains fallback.
+const cityDenseGoal=new WeakMap(),cityDenseMember=new WeakMap(),cityDenseScan=new WeakMap(),cityDenseHeavy=new WeakMap(),cityDenseActive=new WeakMap();
+function cityDenseSegmentDistance(p,a,b){
+ const dx=b.x-a.x,dz=b.z-a.z,len=dx*dx+dz*dz,t=len?clamp(((p.x-a.x)*dx+(p.z-a.z)*dz)/len,0,1):0;
+ return Math.hypot(p.x-a.x-dx*t,p.z-a.z-dz*t);
+}
+function cityDenseRelease(s){for(const a of s.members)if(cityDenseMember.get(a)===s)cityDenseMember.delete(a);cityDenseActive.get(s.game)?.delete(s);}
+function cityDensePrune(g,now){const plans=cityDenseActive.get(g);if(plans)for(const s of plans)if(!cityDenseValid(s,now))cityDenseRelease(s);}
+function cityDenseValid(s,now){
+ if(s.game!==game||s.world!==worldSolidGrid||s.count!==worldSolidCount||s.destroyed!==(Number(game?.nodesDestroyed)||0)||now<s.start||now-s.start>(s.members.length>8?75:55))return false;
+ for(const a of s.members){
+  if(!cityTrafficEligible(a)||!game.enemies.includes(a)||a.stun>0||cityTrafficPair.has(a)||cityCrossWait.has(a)||Math.abs(a.feetY-s.feet)>.045||(enemyCrowdRadius(a)!==s.radii.get(a)||enemyBodyRadius(a)!==s.body.get(a)||enemyBodyHeight(a)!==s.heights.get(a)))return false;
+  const g=cityDenseGoal.get(a),p=s.goals.get(a);
+  if(!s.done.has(a)&&(!g||g.game!==game||now<g.time||now-g.time>.22))return false;
+  if(g?.game===game&&now>=g.time&&now-g.time<=.22&&(Math.hypot(g.x-p.x,g.z-p.z)>.12||Math.abs(g.feet-p.feet)>.045||g.memory!==p.memory))return false;
+  const q=s.poses.get(a);
+  const act=s.batches[s.index]?.find(v=>v.a===a&&!v.done);
+  if(act){if(now-(act.progress??s.batchStart)>2||cityDenseSegmentDistance(a,act.from,act.q)>.12)return false;}
+  else if(Math.hypot(a.x-q.x,a.z-q.z)>.12)return false;
+ }
+ return true;
+}
+function cityDenseBuild(e,now){
+ // Bound the scan even when no plausible junction exists. A failed full
+ // geometric plan is retried only after a longer delay.
+ const last=cityDenseScan.get(e),heavy=cityDenseHeavy.get(game);
+ if(last?.game===game&&now>=last.time&&now-last.time<.10)return null;
+ if(heavy!==undefined&&now>=heavy&&now-heavy<.75)return null;
+ if(game.enemies.length<5)return null;
+ // Thirteen eligible neighbors already prove this reservation is outside
+ // its supported size. Preserve array order and exact radius comparisons,
+ // but do not scan the remainder of a crowded battle just to reject it.
+ const collectNearby=radius=>{const found=[];game.enemies.some(a=>{
+  if(cityTrafficEligible(a)&&Math.abs(a.feetY-e.feetY)<.045&&Math.hypot(a.x-e.x,a.z-e.z)<radius)found.push(a);
+  return found.length>12;
+ });return found;};
+ let nearby=collectNearby(9);
+ // Stage198: a larger queue can span slightly more than the old scan radius.
+ // Retain the established small-group behaviour; extend only dense queues.
+ if(nearby.length>8&&nearby.length<=12)nearby=collectNearby(10.5);
+ if(nearby.length<5||nearby.length>12){cityDenseScan.set(e,{game,time:now});return null;}
+ // Stage197: even incomplete goal registration must consume the light scan.
+ cityDenseScan.set(e,{game,time:now});
+ if(nearby.some(a=>{const g=cityDenseGoal.get(a);return !g||g.game!==game||now<g.time||now-g.time>.20;}))return null;
+ const eligible=nearby.filter(a=>!a.stun&&!cityTrafficPair.has(a)&&!cityCrossGet(a,now)&&!cityDenseMember.has(a)).map(a=>({a,g:cityDenseGoal.get(a)})).filter(({a,g})=>g?.game===game&&now>=g.time&&now-g.time<=.20&&Math.abs(g.feet-a.feetY)<.045&&Math.hypot(g.x-a.x,g.z-a.z)>3.2);
+ if(eligible.length!==nearby.length)return null;
+ const large=eligible.length>8,armLimit=large?5:4.5,feet=e.feetY;
+ let candidates=eligible.map(({a,g})=>({a,g,axis:Math.abs(g.x-a.x)>Math.abs(g.z-a.z)?0:1})).filter(({a,g,axis})=>Math.abs(axis?g.x-a.x:g.z-a.z)<.16);
+ let h=candidates.find(v=>!v.axis),v=candidates.find(v=>v.axis),cx=v?.g.x,cz=h?.g.z,turning=false;
+ const pos=(axis,t,l=0)=>axis?{x:cx+l,z:cz+t}:{x:cx+t,z:cz+l};
+ const arm=(a,axis)=>axis?a.z-cz:a.x-cx,lat=(a,axis)=>axis?a.x-cx:a.z-cz;
+ const straightOK=candidates.length===nearby.length&&h&&v&&candidates.every(v=>Math.abs(lat(v.a,v.axis))<=.16&&Math.abs(lat(v.g,v.axis))<=.16&&Math.abs(arm(v.a,v.axis))>=.85&&Math.abs(arm(v.a,v.axis))<=armLimit&&Math.abs(arm(v.g,v.axis))>=2.7&&Math.abs(arm(v.g,v.axis))<=armLimit&&arm(v.a,v.axis)*arm(v.g,v.axis)<0);
+ if(!straightOK){
+  if(eligible.length>6)return null; // verified range for turn reservations
+  // Stage202: recognise an unambiguous cardinal three-arm turn junction.
+  // Infer the shared centre from observed lane coordinates, not the player.
+  // Do not search arbitrary angled/offset intersections or guess a lane.
+  const points=eligible.flatMap(({a,g})=>[a,g]);
+  const axes=k=>[...new Set(points.map(p=>p[k]))].filter(t=>points.filter(p=>Math.abs(p[k]-t)<.08).length>=2);
+  const matches=[];
+  for(const X of axes('x'))for(const Z of axes('z')){
+   const lane=(p,min)=>{const dx=p.x-X,dz=p.z-Z;if(Math.abs(dz)<.08&&Math.abs(dx)>=min&&Math.abs(dx)<=armLimit)return [0,dx];if(Math.abs(dx)<.08&&Math.abs(dz)>=min&&Math.abs(dz)<=armLimit)return [1,dz];return null;};
+   const list=[];for(const {a,g} of eligible){const i=lane(a,.85),o=lane(g,2.7);if(!i||!o||(i[0]===o[0]&&Math.sign(i[1])===Math.sign(o[1])))break;list.push({a,g,axis:i[0],t:i[1],outAxis:o[0],end:o[1]});}
+   if(list.length!==eligible.length||!list.some(v=>v.axis!==v.outAxis))continue;
+   const ins=new Set(list.map(v=>v.axis+':'+Math.sign(v.t))),outs=new Set(list.map(v=>v.outAxis+':'+Math.sign(v.end)));
+   if(ins.size!==3||new Set([...ins,...outs]).size!==3)continue;
+   matches.push({X,Z,list});
+  }
+  if(matches.length!==1)return null;
+  ({X:cx,Z:cz,list:candidates}=matches[0]);turning=true;
+ }else for(const v of candidates){v.t=arm(v.a,v.axis);v.end=arm(v.g,v.axis);v.outAxis=v.axis;}
+ const members=candidates.map(v=>v.a),goals=new Map(candidates.map(v=>[v.a,v.g]));
+ const streamCount=new Set(candidates.map(v=>v.axis+':'+Math.sign(v.t))).size;
+ if(streamCount<3||!members.includes(e))return null;
+ const canReplanArrivals=streamCount===3&&candidates.every(v=>!v.g.memory);
+ const recovery=candidates.some(v=>Math.abs(v.t)<2.4);
+ // Recovery is restricted to inbound, lane-aligned bodies with a known
+ // opposite exit. Never guess the orientation of a robot in the centre.
+ if(!recovery&&candidates.some(v=>Math.hypot(v.g.x-v.a.x,v.g.z-v.a.z)<=4))return null;
+ cityDenseHeavy.set(game,now);
+ // Do not take over an ordinary open square: require actual narrow arms
+ // and a physically open centre for each profile.
+ // Identical directed static sweeps across actors with the same hull are
+ // interchangeable within this synchronous planning call only. Preserve
+ // the logical probe budget and the ordering of candidate paths. Never
+ // cache dynamic blockers or share entries between worlds or plans.
+ const staticMemo=new Map(),staticTraceMemo=new Map();
+ const staticOK=(a,p,q)=>{
+  const radius=enemyBodyRadius(a),height=enemyBodyHeight(a);
+  const key=[p.x,p.z,q.x,q.z,radius,height].join(',');
+  if(staticMemo.has(key))return staticMemo.get(key);
+  const r=worldActorSweepPlan(p.x,p.z,q.x,q.z,radius,feet,true,true,height,[],staticTraceMemo);
+  const ok=!!r&&Math.abs(r.feet-feet)<.045;staticMemo.set(key,ok);return ok;
+ };
+ for(const v of candidates){const a=v.a,sign=Math.sign(v.t),mid=pos(v.axis,sign*1.15);if(!staticOK(a,pos(v.axis,sign*2.26),pos(v.axis,0))||staticOK(a,mid,pos(v.axis,sign*1.15,.85))||staticOK(a,mid,pos(v.axis,sign*1.15,-.85)))return null;}
+ if(turning)for(const v of candidates){const a=v.a,sign=Math.sign(v.end),axis=v.outAxis,mid=pos(axis,sign*1.15);if(!staticOK(a,pos(axis,0),pos(axis,sign*2.26))||staticOK(a,mid,pos(axis,sign*1.15,.85))||staticOK(a,mid,pos(axis,sign*1.15,-.85)))return null;}
+ // Keep the established plan first. A long-walled crossing uses a separate
+ // two-phase schedule only after that plan fails and the old apron is
+ // physically inaccessible. Both attempts share one 600-sweep budget.
+ let probes=0,compactParking=false,arrivalClearance=false;
+ const staticProbe=(a,p,q)=>{if(probes>=600)return false;probes++;return staticOK(a,p,q);};
+ const makeSchedule=(apron,extended)=>{
+ for(const v of candidates)delete v.park;
+ const poses=new Map(members.map(a=>[a,{x:a.x,z:a.z}])),actions=[];const memo=new Map();
+ // Keep a single baseline snapshot per actor, using precisely the same
+ // actor inclusion and clearance rules as the ordinary collision solver.
+ const snapshots=new Map(members.map(a=>[a,{actors:game.enemies.filter(o=>o!==a&&!o.dead&&!(Number.isFinite(o.hp)&&o.hp<=0)&&Number.isFinite(o.x)&&Number.isFinite(o.z)),blockers:worldActorBlockers(a,enemyBodyRadius(a),false,true)}]));
+ const clear=(a,p,q)=>{
+  let cache=memo.get(a);if(!cache){cache=new Map();memo.set(a,cache);}
+  const key=[p.x,p.z,q.x,q.z].join(',');if(cache.has(key))return cache.get(key);
+  if(probes>=600)return false;probes++;
+  const snap=snapshots.get(a),blockers=snap.blockers.map((o,i)=>{
+   const q=poses.get(snap.actors[i]);return q?{...o,x:q.x,z:q.z,radius:o.radius+.055}:o;
+  });
+  const r=worldActorSweepPlan(p.x,p.z,q.x,q.z,enemyBodyRadius(a),feet,true,true,enemyBodyHeight(a),blockers,staticTraceMemo);const ok=!!r&&Math.abs(r.feet-feet)<.045;cache.set(key,ok);return ok;
+ };
+ const routeOK=(a,path)=>{let p=poses.get(a);for(const q of path){if(!clear(a,p,q))return false;p=q;}return true;};
+ const add=(a,path,final=false)=>{let p=poses.get(a);const first=actions.length;
+  for(const q of path){if(!extended||Math.hypot(q.x-p.x,q.z-p.z)>1e-8)actions.push({a,from:p,q,final:false});p=q;}
+  if(final&&actions.length>first)actions[actions.length-1].final=true;
+  poses.set(a,p);memo.clear();};
+ // Park each inbound body off its own lane. Try both sides and offsets;
+ // outermost first avoids an inbound queue blocking its own retreat.
+ const ordered=[...candidates].sort((a,b)=>Math.abs(b.t)-Math.abs(a.t)||(a.a.id||0)-(b.a.id||0));
+ for(const v of ordered){let parked=false;const preferred=ordered.some(u=>u!==v&&u.park&&u.axis===v.axis&&Math.sign(u.t)===Math.sign(v.t))?-1:1;
+  // In a partially formed jam, an inbound actor first backs out along
+  // its own arm, then moves sideways on an open apron. The entire retreat
+  // is validated against virtual positions of already parked actors.
+  const stations=extended?(Math.abs(v.t)<Math.max(2.4,apron)?[...new Set([2.45,2.8,3.2,3.8,4.3].map(t=>Math.max(t,apron)))].map(t=>Math.sign(v.t)*t):[v.t]):
+   (Math.abs(v.t)<2.4?[2.45,2.8,3.2,3.8,4.3].map(t=>Math.sign(v.t)*t):[v.t]);
+  for(const t of stations){for(const side of [preferred,-preferred]){for(const offset of (preferred===-1?[1.8,1.45,1.18,.92]:[.92,1.18,1.45,1.8])){
+   const q=pos(v.axis,t,side*offset),path=t===v.t?[q]:[pos(v.axis,t),q];
+   if(routeOK(v.a,path)){add(v.a,path);v.park=q;parked=true;break;}
+  }if(parked)break;}if(parked)break;}if(!parked)return null;
+ }
+ // Schedule one crossing at a time; choose a viable path against virtual
+ // parked/arrived bodies, including a side approach to an occupied exit.
+ if(extended){
+  const arrivalPaths=(v,p)=>{
+   const stop=v.g.memory?.67:.16,band=v.g.memory?.70:.20;
+   const out=[];
+   for(const path of [[v.g],[pos(v.outAxis,v.end,lat(p,v.outAxis)),v.g]]){
+    const before=path.length===1?p:path[path.length-2],d=Math.hypot(v.g.x-before.x,v.g.z-before.z);if(d<band+.025)continue;
+    path[path.length-1]={x:v.g.x+(before.x-v.g.x)*stop/d,z:v.g.z+(before.z-v.g.z)*stop/d};
+    if(!v.g.memory&&path.slice(0,-1).some((q,i)=>cityDenseSegmentDistance(v.g,i?path[i-1]:p,q)<band+.025))continue;
+    out.push(path);
+   }
+   return out;
+  };
+  // Both exit parking preferences start from exactly the same verified inbound
+  // parking layout. Keep this private snapshot; no live actor is moved.
+  const parkedPoses=new Map(poses),parkedActions=actions.length;
+  const finishSchedule=compact=>{
+  const pending=[...ordered].sort((a,b)=>Math.abs(b.end)-Math.abs(a.end)||(a.a.id||0)-(b.a.id||0));
+  while(pending.length){let found=false;
+   for(let j=0;j<pending.length&&!found;j++){
+    const v=pending[j],a=v.a,sign=Math.sign(v.t),outSign=Math.sign(v.end),entry=pos(v.axis,sign*apron),exit=pos(v.outAxis,outSign*apron),p=poses.get(a);
+    const entries=[[entry],[pos(v.axis,sign*apron,lat(p,v.axis)),entry],[pos(v.axis,arm(p,v.axis)),entry]];
+    const band=v.g.memory?.70:.20;
+    for(const first of entries){for(const side of [1,-1]){for(const offset of (compact?[.92,1.18,1.45,1.8,2.15]:[1.8,2.15,1.45,1.18,.92])){for(const t of [Math.max(apron,Math.abs(v.end)+.65),Math.max(apron,Math.abs(v.end)),apron]){
+     const q=pos(v.outAxis,outSign*t,side*offset),path=[...first,pos(v.axis,sign*.9),...(turning?[pos(v.axis,0)]:[]),pos(v.outAxis,outSign*.9),exit,pos(v.outAxis,outSign*apron,side*offset),q];
+     if(Math.hypot(q.x-v.g.x,q.z-v.g.z)<band+.025||(!v.g.memory&&path.some((q,i)=>cityDenseSegmentDistance(v.g,i?path[i-1]:p,q)<band+.025)))continue;
+     if(routeOK(a,path)&&arrivalPaths(v,q).some(path=>path.every((pt,i)=>staticProbe(a,i?path[i-1]:q,pt)))){add(a,path);pending.splice(j,1);found=true;break;}
+    }if(found)break;}if(found)break;}if(found)break;}
+   }if(!found)return null;
+  }
+  // Keep the already verified crossing. Only a failed three-stream direct
+  // arrival phase may retry from this exact virtual layout.
+  const arrivalPoses=canReplanArrivals?new Map(poses):null,arrivalActions=actions.length;
+  const pathsWithClearance=(v,p)=>{
+   const paths=arrivalPaths(v,p);
+   for(const angle of [0,Math.PI/4,Math.PI/2,3*Math.PI/4,Math.PI,-3*Math.PI/4,-Math.PI/2,-Math.PI/4])for(const d of [.45,.75]){
+    const ux=Math.cos(angle),uz=Math.sin(angle),pre={x:v.g.x+d*ux,z:v.g.z+d*uz},q={x:v.g.x+.16*ux,z:v.g.z+.16*uz};
+    if(cityDenseSegmentDistance(v.g,p,pre)>.225)paths.push([pre,q]);
+   }
+   // Rank, never assume legality: all selected segments still pass the
+   // same continuous physical checks. Favor clearance from other known
+   // final goals to avoid blocking the last arrival with a parked body.
+   const score=path=>{const q=path[path.length-1];return Math.min(...candidates.filter(u=>u!==v).map(u=>Math.hypot(q.x-u.g.x,q.z-u.g.z)-enemyCrowdRadius(v.a)-enemyCrowdRadius(u.a)));};
+   return paths.map(path=>({path,score:score(path)})).sort((a,b)=>b.score-a.score).map(v=>v.path);
+  };
+  const finishArrivals=preferred=>{
+  const arrivals=[...ordered].sort((a,b)=>((b===preferred)-(a===preferred))||Math.abs(b.end)-Math.abs(a.end)||(a.a.id||0)-(b.a.id||0));
+  while(arrivals.length){let found=false;
+   for(let j=0;j<arrivals.length&&!found;j++){
+    const v=arrivals[j],a=v.a,p=poses.get(a);
+    for(const path of (preferred?pathsWithClearance(v,p):arrivalPaths(v,p)))if(routeOK(a,path)){add(a,path,true);arrivals.splice(j,1);found=true;break;}
+   }if(!found)return arrivals[0];
+  }
+  return null;
+  };
+  const blocked=finishArrivals(null);
+  if(blocked){
+   if(!arrivalPoses||probes>=600)return null;
+   actions.length=arrivalActions;for(const [a,p] of arrivalPoses)poses.set(a,p);memo.clear();
+   if(finishArrivals(blocked))return null;
+   arrivalClearance=true;
+  }
+  return actions;
+  };
+  if(!finishSchedule(false)){
+   // Stage200: a remembered stopping circle can block an outer arrival
+   // even after every robot has crossed. Retry with compact exit parking,
+   // sharing the original probe budget and reusing the verified retreat.
+   // Roll back all virtual crossing/arrival state before the second try.
+   if(probes>=600||!candidates.some(v=>v.g.memory))return null;
+   actions.length=parkedActions;for(const [a,p] of parkedPoses)poses.set(a,p);memo.clear();
+   if(!finishSchedule(true))return null;
+   compactParking=true;
+  }
+ }else{
+ const pending=[...ordered].sort((a,b)=>Math.abs(b.end)-Math.abs(a.end)||(a.a.id||0)-(b.a.id||0));
+ while(pending.length){let found=false;
+  for(let j=0;j<pending.length&&!found;j++){
+   const v=pending[j],a=v.a,sign=Math.sign(v.t),entry=pos(v.axis,sign*apron),exit=pos(v.axis,-sign*apron),p=v.park;
+   const entries=[[entry],[pos(v.axis,sign*apron,lat(p,v.axis)),entry],[pos(v.axis,arm(p,v.axis)),entry]];
+   const exits=[];for(const side of [1,-1])for(const offset of [.92,1.18])exits.push([pos(v.axis,-sign*apron,side*offset),pos(v.axis,v.end,side*offset),v.g]);if(!candidates.some(u=>u!==v&&u.axis===v.axis&&Math.sign(u.end)===Math.sign(v.end)))exits.push([v.g]);
+   for(const first of entries){for(const tail of exits){
+    const path=[...first,pos(v.axis,sign*.90),pos(v.axis,-sign*.90),exit,...tail],before=path[path.length-2],last=path[path.length-1],d=Math.hypot(last.x-before.x,last.z-before.z),stop=v.g.memory?.67:.16;
+    if(d<stop+.025)continue;
+    path[path.length-1]={x:last.x+(before.x-last.x)*stop/d,z:last.z+(before.z-last.z)*stop/d};
+    // A remembered goal can cause the combat loop to stop before the last
+    // leg. Reject paths that enter its stopping circle prematurely.
+    const stopBand=v.g.memory?.70:.20;
+    if(path.slice(0,-1).some((q,i)=>cityDenseSegmentDistance(v.g,i?path[i-1]:p,q)<stopBand+.025))continue;
+    if(routeOK(a,path)){add(a,path,true);pending.splice(j,1);found=true;break;}
+   }if(found)break;}
+  }if(!found)return null;
+ }
+ }
+ return actions;
+ };
+ let extended=false,actions=turning?null:makeSchedule(2.26,false);
+ if(!actions&&probes<600){
+  const apronOK=t=>candidates.every(v=>{
+   const a=v.a,sign=Math.sign(v.t),p=pos(v.axis,sign*t);
+   return staticProbe(a,p,pos(v.axis,0))&&[1,-1].every(side=>staticProbe(a,p,pos(v.axis,sign*t,side*.92)))&&(!turning||[1,-1].every(side=>staticProbe(a,pos(v.outAxis,Math.sign(v.end)*t),pos(v.outAxis,Math.sign(v.end)*t,side*.92))));
+  });
+  if(turning||!apronOK(2.26)){
+   const apron=(turning?[2.26,2.45,2.65,2.85,3.05,3.25,3.45]:[2.45,2.65,2.85,3.05,3.25,3.45]).find(apronOK);
+   if(apron!==undefined){extended=true;actions=makeSchedule(apron,true);}
+  }
+ }
+ if(!actions)return null;
+ // Nonintersecting segments may execute in parallel if every preceding
+ // conflicting segment has already been scheduled in an earlier batch. The
+ // bounding rectangles are expanded by crowd radii and endpoint tolerance;
+ // separation on either axis proves disjoint swept cylinders for all times.
+ const independent=(a,b)=>{if(a.a===b.a)return false;const gap=enemyCrowdRadius(a.a)+enemyCrowdRadius(b.a)+.12;
+  return ['x','z'].some(k=>Math.max(a.from[k],a.q[k])+gap<Math.min(b.from[k],b.q[k])||Math.max(b.from[k],b.q[k])+gap<Math.min(a.from[k],a.q[k]));};
+ const batches=[],scheduled=[];for(const act of actions){let at=0;for(const b of scheduled)if(!independent(act,b))at=Math.max(at,b.batch+1);act.batch=at;(batches[at]??=[]).push(act);scheduled.push(act);}
+ const s={game,world:worldSolidGrid,count:worldSolidCount,destroyed:Number(game?.nodesDestroyed)||0,feet,extended,compactParking,arrivalClearance,turning,start:now,batchStart:now,members,goals,batches,probes,index:0,done:new Set(),radii:new Map(members.map(a=>[a,enemyCrowdRadius(a)])),body:new Map(members.map(a=>[a,enemyBodyRadius(a)])),heights:new Map(members.map(a=>[a,enemyBodyHeight(a)])),poses:new Map(members.map(a=>[a,{x:a.x,z:a.z}]))};
+ for(const a of members)cityDenseMember.set(a,s);let active=cityDenseActive.get(game);if(!active){active=new Set();cityDenseActive.set(game,active);}active.add(s);return s;
+}
+function cityDenseHeading(e,p,now){
+ if(!cityTrafficEligible(e)||!Number.isFinite(p.x)||!Number.isFinite(p.z)||!Number.isFinite(p.feetY)){const old=cityDenseMember.get(e);if(old)cityDenseRelease(old);return null;}
+ cityDenseGoal.set(e,{game,time:now,x:p.x,z:p.z,feet:p.feetY,memory:!!p.aiMemory});
+ let s=cityDenseMember.get(e);if(s&&!cityDenseValid(s,now)){cityDenseRelease(s);s=null;}
+ if(!s)s=cityDenseBuild(e,now);if(!s)return null;
+ const act=s.batches[s.index]?.find(v=>v.a===e&&!v.done);
+ if(!act)return {dx:0,dz:0,cityStep:0};
+ act.request=now;
+ const dx=act.q.x-e.x,dz=act.q.z-e.z,d=Math.hypot(dx,dz);
+ return {dx:d?dx/d:0,dz:d?dz/d:0,cityStep:d,...(s.extended&&p.aiMemory&&!act.final?{cityTransit:true}:{})};
+}
+function cityDenseMove(e,ux,uz,amount,r,now){
+ const s=cityDenseMember.get(e);if(!s)return false;
+ if(!cityDenseValid(s,now)){cityDenseRelease(s);return false;}
+ const batch=s.batches[s.index],act=batch?.find(v=>v.a===e&&!v.done);
+ if(!act||act.request!==now||r!==s.body.get(e)){cityDenseRelease(s);return false;}
+ const dx=act.q.x-e.x,dz=act.q.z-e.z,d=Math.hypot(dx,dz);
+ if(d>1e-8&&(dx*ux+dz*uz)/d<.98){cityDenseRelease(s);return false;}
+ const x=e.x,z=e.z,step=Math.min(amount,d);
+ if(d>1e-8)moveEntity(e,dx/d*step,dz/d*step,r);
+ if(Math.hypot(e.x-x,e.z-z)>1e-7)act.progress=now;
+ const goal=s.goals.get(e);
+ if(Math.hypot(act.q.x-e.x,act.q.z-e.z)<.012||(act.final&&Math.hypot(goal.x-e.x,goal.z-e.z)<(goal.memory?.70:.20))){s.poses.set(e,{x:e.x,z:e.z});if(act.final)s.done.add(e);act.done=true;if(batch.every(v=>v.done)){s.index++;s.batchStart=now;if(s.index===s.batches.length)cityDenseRelease(s);}}
+ return true;
+}
+
+function cityTrafficHeading(e,p){
+ const dense=cityDenseHeading(e,p,Number(game?.t)||0);if(dense)return dense;
+ if(cityTrafficEligible(e)&&Number.isFinite(p.x)&&Number.isFinite(p.z)&&Number.isFinite(p.feetY))
+  cityCrossGoal.set(e,{game,time:Number(game?.t)||0,x:p.x,z:p.z,memory:!!p.aiMemory});
+ const wait=cityCrossGet(e,Number(game?.t)||0);
+ if(wait){const dx=p.x-e.x,dz=p.z-e.z,d=Math.hypot(dx,dz);
+  if(Number.isFinite(p.feetY)&&Math.abs(p.feetY-e.feetY)<=.35&&d>=.2&&(dx*wait.ux+dz*wait.uz)>=.65*d)return {dx:wait.ux,dz:wait.uz,cityStep:d};
+  cityCrossWait.delete(e);
+ }
+ const pair=cityTrafficPair.get(e);if(!pair)return null;
+ const now=Number(game?.t)||0;
+ if(!cityTrafficEligible(e)||pair.game!==game){cityTrafficRelease(pair,now);return null;}
+ if(pair.group){
+  const g=pair.group;
+  if(!cityTrafficGroupValid(pair,now)){cityTrafficRelease(pair,now);return null;}
+  if(g.passing.every(a=>cityTrafficGroupPassed(pair,a))){cityTrafficRelease(pair,now,true);return null;}
+  if(g.passing.includes(e)&&cityTrafficGroupPassed(pair,e)){g.done.add(e);return null;}
+  const sign=g.yielding.includes(e)?1:-1,dx=p.x-e.x,dz=p.z-e.z,d=Math.hypot(dx,dz);
+  if(!Number.isFinite(p.feetY)||Math.abs(p.feetY-e.feetY)>.35||d<.2||sign*(dx*pair.ux+dz*pair.uz)<.55*d){cityTrafficRelease(pair,now);return null;}
+  return {dx:sign*pair.ux,dz:sign*pair.uz,cityStep:d};
+ }
+ const other=e===pair.yield?pair.pass:pair.yield,intent=cityTrafficIntent.get(other);
+ if(!cityTrafficEligible(other)||!game.enemies.includes(other)||!intent||intent.game!==game||now-intent.time>.20||now<intent.time||now-pair.start>14||now<pair.start||
+    pair.world!==worldSolidGrid||pair.count!==worldSolidCount||pair.destroyed!==(Number(game?.nodesDestroyed)||0)||Math.abs(e.feetY-other.feetY)>.12){cityTrafficRelease(pair,now);return null;}
+ const sign=e===pair.yield?1:-1,dx=p.x-e.x,dz=p.z-e.z,d=Math.hypot(dx,dz);
+ if(!Number.isFinite(p.feetY)||Math.abs(p.feetY-e.feetY)>.35||d<.2||sign*(dx*pair.ux+dz*pair.uz)<.65*d){cityTrafficRelease(pair,now);return null;}
+ return {dx:sign*pair.ux,dz:sign*pair.uz,cityStep:d};
+}
+function cityTrafficStart(e,ux,uz,r,now){
+ if(!cityTrafficEligible(e)||!game.enemies||cityTrafficPair.has(e)||cityDenseMember.has(e))return;
+ const cooldown=cityTrafficCooldown.get(e);if(cooldown?.game===game&&now<cooldown.until)return;
+ for(const o of game.enemies){
+  if(o===e||!cityTrafficEligible(o)||cityTrafficPair.has(o)||cityDenseMember.has(o)||cityCrossGet(o,now)||Math.abs(e.feetY-o.feetY)>.12)continue;
+  const ci=cityTrafficCooldown.get(o);if(ci?.game===game&&now<ci.until)continue;
+  const intent=cityTrafficIntent.get(o);if(!intent||intent.game!==game||now-intent.time>.20||now<intent.time||ux*intent.ux+uz*intent.uz>-.90)continue;
+  const dx=o.x-e.x,dz=o.z-e.z,d=Math.hypot(dx,dz),sum=enemyCrowdRadius(e,r)+enemyCrowdRadius(o);
+  if(d>sum+.13||d<1e-7||(dx*ux+dz*uz)/d<.88)continue;
+  // Activate only for genuinely constricted traffic, not ordinary open
+  // ground where the inexpensive existing avoidance can pass normally.
+  const h=enemyBodyHeight(e),feet=e.feetY,look=sum+.075;
+  const connection=worldActorSweepPlan(e.x,e.z,o.x,o.z,r,feet,true,true,h);
+  if(!connection||Math.abs(connection.feet-feet)>.045)continue;
+  const sideFree=sign=>{const p=worldActorSweepPlan(e.x,e.z,e.x-uz*look*sign,e.z+ux*look*sign,r,feet,true,true,h);return p&&Math.abs(p.feet-feet)<.045;};
+  if(sideFree(1)||sideFree(-1))continue;
+  const i=game.enemies.indexOf(e),j=game.enemies.indexOf(o);
+  const crossing=cityTrafficCrossing(e,o,ux,uz,now);
+  const creditE=crossing?0:cityTrafficCreditOf(e,now),creditO=crossing?0:cityTrafficCreditOf(o,now);
+  const yieldActor=creditE!==creditO?(creditE<creditO?e:o):Number.isFinite(e.id)&&Number.isFinite(o.id)&&e.id!==o.id?(e.id>o.id?e:o):(i>j?e:o);
+  const pair={game,world:worldSolidGrid,count:worldSolidCount,destroyed:Number(game?.nodesDestroyed)||0,yield:yieldActor,pass:yieldActor===e?o:e,ux:yieldActor===e?ux:intent.ux,uz:yieldActor===e?uz:intent.uz,start:now,distance:0,slot:null,crossing};
+  cityTrafficPair.set(e,pair);cityTrafficPair.set(o,pair);cityTrafficGroup(pair,now);cityCrossAttach(pair,now);return;
+ }
+}
+// Stage194: a settled investigator can finish its last short approach if
+// its hull obstructs a freshly blocked ally on the same floor. Never chase
+// beyond the remembered goal or move a stationary combat/guard actor.
+function cityTrafficFinishArrival(e,p,dt,now){
+ if(!cityTrafficEligible(e)||!p?.aiMemory||!Number.isFinite(p.feetY)||Math.abs(p.feetY-e.feetY)>.045||
+    cityTrafficPair.has(e)||cityDenseMember.has(e)||cityCrossGet(e,now))return false;
+ const dx=p.x-e.x,dz=p.z-e.z,d=Math.hypot(dx,dz),r=enemyBodyRadius(e),h=enemyBodyHeight(e);
+ if(!(d>.025&&d<=.70)||!(dt>0&&e.speed>0))return false;
+ for(const o of game.enemies){
+  if(o===e||!cityTrafficEligible(o)||o.stun>0||Math.abs(o.feetY-e.feetY)>.12)continue;
+  const i=cityTrafficIntent.get(o),sum=enemyCrowdRadius(e)+enemyCrowdRadius(o);
+  if(i?.game!==game||now<i.time||now-i.time>.20||!i.blocked||Math.hypot(o.x-e.x,o.z-e.z)>sum+.20)continue;
+  const ox=o.x-e.x,oz=o.z-e.z;
+  if(dx*ox+dz*oz>=0)continue;
+  // Prove the nearby hull actually intersects the blocked ally's requested
+  // direction; a robot stalled against an unrelated wall is not a reason.
+  const probe=.35,blocker={x:e.x,z:e.z,feet:e.feetY,height:h};
+  if(worldActorPairClear(o.x,o.z,o.x+i.ux*probe,o.z+i.uz*probe,o.feetY,o.feetY,enemyBodyHeight(o),blocker,sum-.006))continue;
+  const q=worldActorSweepPlan(e.x,e.z,p.x,p.z,r,e.feetY,true,true,h);
+  if(!q||Math.abs(q.feet-e.feetY)>.045)continue;
+  const step=Math.min(d,e.speed*dt);moveEntity(e,dx/d*step,dz/d*step,r);return true;
+ }
+ return false;
+}
+function enemyMove(e,dx,dz,r=enemyBodyRadius(e)){
+ if(!Number.isFinite(dx)||!Number.isFinite(dz))return;
+ r=enemyMovementRadius(e,r);
+ const amount=Math.hypot(dx,dz);
+ if(!Number.isFinite(amount)||!(amount>1e-8))return;
+ const ux=dx/amount,uz=dz/amount;
+ const now=Number(game?.t)||0;
+ if(cityTrafficEligible(e)){
+  if(cityDenseMove(e,ux,uz,amount,r,now))return;
+  cityTrafficIntent.set(e,{game,time:now,ux,uz});
+  if(cityCrossMove(e,ux,uz,amount,r,now))return;
+  if(cityTrafficActive(e,ux,uz,amount,r,now))return;
+ }
+ const beforeX=e.x,beforeZ=e.z;
+ const spent=moveEntity(e,dx,dz,r,true);
+ const advanced=Math.hypot(e.x-beforeX,e.z-beforeZ);
+ if(cityTrafficEligible(e))cityTrafficIntent.get(e).blocked=advanced<amount*.67;
+ let state=enemyAvoidanceState.get(e);
+ if(advanced>=amount*.67){
+  if(state){state.failed=0;state.clear+=advanced;if(state.clear>=.45)enemyAvoidanceState.delete(e);}
+  return;
+ }
+ const remaining=Math.max(0,amount-spent);
+ if(remaining<=1e-8)return;
+ if(cityTrafficEligible(e)){
+  cityTrafficStart(e,ux,uz,r,now);
+  // Never grant a second budget; a newly paired yielding actor starts its
+  // retreat on its next movement request, the passing actor simply waits.
+  if(cityTrafficPair.has(e)&&!cityTrafficPair.get(e).group?.done.has(e))return;
+ }
+ // Keep the side when a detour is working. A substantial change in requested
+ // direction starts a new manoeuvre (retreat, orbit, next stair waypoint).
+ if(!state||state.ux*ux+state.uz*uz<.25){
+  state={side:e.orbit===-1?-1:1,ux,uz,failed:0,clear:0};
+  enemyAvoidanceState.set(e,state);
+ }
+ state.clear=0;state.ux=ux;state.uz=uz;
+ const side=state.side,feet=Number.isFinite(e.feetY)?e.feetY:floorHeight(e.x,e.z);
+ const blockers=worldActorBlockers(e,r,false,true),height=enemyBodyHeight(e);
+ // An unoccupied endpoint alone does not prove a corridor is clear: thin
+ // walls and rails can lie in between. Probe a complete physical sweep.
+ const look=Math.max(remaining,Math.min(.58,Math.max(.29,r*.9)));
+ const candidates=[side*Math.PI/2,side*Math.PI/3,-side*Math.PI/2,
+                   -side*Math.PI/3,side*Math.PI*.8,-side*Math.PI*.8,Math.PI].map(a=>({a,
+  vx:ux*Math.cos(a)-uz*Math.sin(a),vz:ux*Math.sin(a)+uz*Math.cos(a),
+  score:Math.cos(a)*.46+((a>0?1:-1)===side?.23:0)}));
+ candidates.sort((a,b)=>b.score-a.score);
+ const clear=(v,d)=>worldActorSweepPlan(e.x,e.z,e.x+v.vx*d,e.z+v.vz*d,r,feet,!e.airborne,!e.airborne,height,blockers);
+ // Stop at the first viable candidate in preference order. Do not run all
+ // seven long sweeps for every blocked robot on a mobile frame.
+ const best=candidates.find(v=>clear(v,look))||
+  (look>remaining+1e-8?candidates.find(v=>clear(v,remaining)):null);
+ if(best){
+  const x=e.x,z=e.z;
+  moveEntity(e,best.vx*remaining,best.vz*remaining,r);
+  if(Math.hypot(e.x-x,e.z-z)>remaining*.28){
+   // Do not turn a pure reverse into a new arbitrary side preference.
+   if(Math.abs(best.a)<Math.PI-.001)state.side=best.a>=0?1:-1;
+   state.failed=0;return;
+  }
+ }
+ state.failed+=amount;
+ if(state.failed>=.55){state.side=-side;state.failed=0;}
+}
+
+// Stage184: the final city has many floors at the SAME X/Z, registered as
+// physical solids rather than deckCells. A bounded incremental local search
+// retains the actual support altitude at each node. No omniscient target:
+// the caller passes the same observed/remembered goal as ordinary navigation.
+const CITY_NAV_STEP=.49,CITY_NAV_LIMIT=2400,CITY_NAV_NODES=4800,CITY_NAV_FRAME=24,CITY_NAV_SLICE=6,CITY_NAV_LONG_LIMIT=3600,CITY_NAV_LONG_NODES=7200,CITY_ARRIVAL_FRAME=24;
+let cityNavStates=new WeakMap(),cityNavRevision=null,cityNavTick=null,cityNavWork=0,cityArrivalWork=0,cityNavWaiting=new Set(),cityNavLegs=new WeakMap(),cityArrivalStates=new WeakMap(),cityArrivalQueue=new Map(),cityArrivalReserved=new Map(),cityArrivalUnreserved=CITY_ARRIVAL_FRAME;
+// Stage203: a sector transition or a return to the menu must not retain the
+// previous map/game through cityNavRevision, or leave unfinished work in
+// strong queues when nobody will ever call cityNavRefresh again.
+function cityNavReset(){
+ for(const s of cityNavWaiting){s.cancelled=true;s.edgeMemo?.clear();}
+ cityNavRevision=null;cityNavStates=new WeakMap();cityNavLegs=new WeakMap();cityArrivalStates=new WeakMap();
+ cityArrivalQueue.clear();cityArrivalReserved.clear();cityArrivalUnreserved=CITY_ARRIVAL_FRAME;
+ cityNavTick=null;cityNavWork=0;cityArrivalWork=0;cityNavWaiting.clear();
+}
+function cityNavigationLeave(){
+ const previous=cityNavRevision?.[0];
+ for(const g of new Set([previous,game]))if(g)for(const s of cityDenseActive.get(g)||[])cityDenseRelease(s);
+ cityNavReset();
+}
+// Only prune strong pending references. Do not advance the search clock,
+// reserve new slots, or erase an inactive but resumable live search.
+function cityNavEndFrame(g){
+ if(!cityNavWaiting.size&&!cityArrivalQueue.size&&!cityArrivalReserved.size)return;
+ const now=Number(g.t)||0,live=new Set(g.enemies);
+ const invalid=a=>!live.has(a)||a.dead||a.hp<=0;
+ for(const s of cityNavWaiting){
+  const a=s.owner,obsolete=invalid(a)||s.r!==enemyBodyRadius(a)||s.h!==enemyBodyHeight(a);
+  if(obsolete||s.cancelled||s.failed||s.route||now-s.requested>.15||now<s.requested){
+   cityNavWaiting.delete(s);
+   if(obsolete){s.cancelled=true;s.edgeMemo?.clear();if(cityNavStates.get(a)===s)cityNavStates.delete(a);}
+  }
+ }
+ const invalidFan=(a,s)=>invalid(a)||!s||s.r!==enemyBodyRadius(a)||s.h!==enemyBodyHeight(a)||cityArrivalStates.get(a)!==s||s.goal||!s.candidates||now-s.last>.15||now<s.last;
+ for(const [a,s] of cityArrivalQueue)if(invalidFan(a,s))cityArrivalQueue.delete(a);
+ for(const [a,n] of cityArrivalReserved)if(!n||invalidFan(a,cityArrivalStates.get(a))){cityArrivalReserved.delete(a);cityArrivalUnreserved+=n;}
+}
+function cityNavRefresh(){
+ const rev=[game,mapCells,heightCells,deckCells,worldSolidGrid,worldSolidCount,worldEquipmentGrid(),Number(game?.nodesDestroyed)||0,glReady];
+ if(!cityNavRevision||rev.some((v,i)=>v!==cityNavRevision[i])){
+  cityNavReset();cityNavRevision=rev;
+ }
+ const now=Number(game?.t)||0,tick=Math.floor(now*60+1e-7);
+ if(cityNavTick!==tick){
+  cityNavTick=tick;cityNavWork=0;cityArrivalWork=0;
+  // One-shot FIFO reservations for interrupted arrival fans. Unused slots
+  // expire at the next bucket; never retain inactive or dead actors.
+  cityArrivalReserved.clear();cityArrivalUnreserved=CITY_ARRIVAL_FRAME;
+  const live=cityArrivalQueue.size||cityNavWaiting.size?new Set(game?.enemies||[]):null;
+  for(const [owner,state] of cityArrivalQueue){
+   if(!live.has(owner)||owner.dead||owner.hp<=0||state.r!==enemyBodyRadius(owner)||state.h!==enemyBodyHeight(owner)||cityArrivalStates.get(owner)!==state||state.goal||!state.candidates||now-state.last>.15||now<state.last){cityArrivalQueue.delete(owner);continue;}
+   if(!cityArrivalUnreserved)continue;
+   const n=Math.min(cityArrivalUnreserved,state.candidates.length-state.cursor);
+   cityArrivalQueue.delete(owner);
+   if(n>0){cityArrivalReserved.set(owner,n);cityArrivalUnreserved-=n;}
+  }
+  // Deferred requests are serviced FIFO before the next iteration's early
+  // actors. A request is one-shot; a live caller must renew it to stay queued.
+  for(const s of cityNavWaiting){
+   if(s.cancelled||!live.has(s.owner)||s.owner?.dead||s.owner?.hp<=0||s.r!==enemyBodyRadius(s.owner)||s.h!==enemyBodyHeight(s.owner)||s.failed||s.route||now-s.requested>.15||now<s.requested){cityNavWaiting.delete(s);continue;}
+   if(CITY_NAV_FRAME-cityNavWork<(s.long?3:1))break;
+   cityNavWaiting.delete(s);cityNavRunSlice(s);
+  }
+ }
+ return now;
+}
+function cityNavHeapPush(heap,node){
+ let i=heap.length;heap.push(node);
+ while(i){const p=(i-1)>>1;if(heap[p].f<=node.f)break;heap[i]=heap[p];i=p;}
+ heap[i]=node;
+}
+function cityNavHeapPop(heap){
+ const first=heap[0],tail=heap.pop();if(!heap.length)return first;
+ let i=0;
+ while(i*2+1<heap.length){let j=i*2+1;if(j+1<heap.length&&heap[j+1].f<heap[j].f)j++;
+  if(heap[j].f>=tail.f)break;heap[i]=heap[j];i=j;}
+ heap[i]=tail;return first;
+}
+function cityNavRunSlice(s){
+ const cost=s.long?3:1,budget=Math.floor(Math.min(CITY_NAV_SLICE,CITY_NAV_FRAME-cityNavWork)/cost);
+ if(!budget)return;
+ s.stamp=cityNavTick;
+ cityNavWork+=cost*cityNavExpand(s,budget);
+}
+function cityNavForget(e){
+ const s=cityNavStates.get(e);if(s){s.cancelled=true;cityNavWaiting.delete(s);s.edgeMemo?.clear();}
+ cityNavStates.delete(e);
+}
+function cityStandingPose(x,z,y,r,h){
+ return !collide(x,z,r)&&!worldSolidBodyCollision(x,z,r,y,h)&&Math.abs(worldActorGround(x,z,r,y)-y)<=.045;
+}
+function cityNavBegin(e,p){
+ const feet=Number.isFinite(e.feetY)?e.feetY:floorHeight(e.x,e.z),r=enemyBodyRadius(e),h=enemyBodyHeight(e);
+ const long=Math.hypot(p.x-e.x,p.z-e.z)>13;
+ // A larger chassis may not occupy the known player's exact pose. Accept
+ // a nearby verified standing node only if a normal player-sized body can
+ // traverse the final gap on that same floor; never accept a lower floor.
+ const approachOnly=(!cityStandingPose(p.x,p.z,p.feetY,r,h))&&cityStandingPose(p.x,p.z,p.feetY,.23,1.68);
+ const state={owner:e,long,x:e.x,z:e.z,feet,tx:p.x,tz:p.z,ty:p.feetY,r,h,approachOnly,heap:[],best:new Map(),expanded:0,route:null,index:0,failed:false,failedOrigins:[],stamp:null,seenX:p.x,seenZ:p.z,seenY:p.feetY,seenAt:Number(game?.t)||0,requested:-Infinity};
+ const root={ix:0,iz:0,x:e.x,z:e.z,y:feet,g:0,parent:null,key:'0,0,'+Math.round(feet*1000)};
+ root.f=cityNavEstimate(root,state);state.best.set(root.key,root);cityNavHeapPush(state.heap,root);return state;
+}
+function cityNavEstimate(n,s){return (s.long?2.1:1.25)*Math.hypot(n.x-s.tx,n.z-s.tz)+2.4*Math.abs(n.y-s.ty);}
+function cityNavSweep(s,a,x,z){
+ // The exact contact-interval sweep is shared with movement. Segment length
+ // is below .5m for lattice edges; no stepping through a wall or falling.
+ return worldActorSweepPlan(a.x,a.z,x,z,s.r,a.y,true,true,s.h);
+}
+// Stage190: a long link and a later cardinal expansion often traverse the
+// identical directed edge. Cache only static search edges, never live motion
+// or a blocker-dependent sweep. Exact coordinates and starting altitude are
+// required (no rounded pose aliases); the state owns the chassis profile.
+// The navigation revision discards all states when the world changes.
+const CITY_NAV_EDGE_MEMO_LIMIT=2048;
+function cityNavSearchSweep(s,a,x,z){
+ if(!s.long)return cityNavSweep(s,a,x,z);
+ const memo=s.edgeMemo||(s.edgeMemo=new Map());
+ const key=a.x+','+a.z+','+a.y+','+x+','+z;
+ if(memo.has(key))return memo.get(key);
+ const q=cityNavSweep(s,a,x,z);
+ if(memo.size>=CITY_NAV_EDGE_MEMO_LIMIT)memo.delete(memo.keys().next().value);
+ memo.set(key,q);return q;
+}
+// Distant routes use physically verified multi-cell links on flat ground.
+// Intermediate poses are retained for the original short-step follower.
+function cityNavExpand(s,budget){
+ let work=0;
+ const limit=s.long?CITY_NAV_LONG_LIMIT:CITY_NAV_LIMIT,nodes=s.long?CITY_NAV_LONG_NODES:CITY_NAV_NODES;
+ const margin=s.long?12:6;
+ const inBounds=(x,z)=>x>=1&&z>=1&&x<mapSize-1&&z<mapSize-1&&
+  x>=Math.min(s.x,s.tx)-margin&&x<=Math.max(s.x,s.tx)+margin&&z>=Math.min(s.z,s.tz)-margin&&z<=Math.max(s.z,s.tz)+margin;
+ const add=(n,ix,iz,x,z,y,cost,via=null)=>{
+  const key=ix+','+iz+','+Math.round(y*1000),g=n.g+cost;
+  if(s.best.has(key)&&s.best.get(key).g<=g+1e-8)return;
+  if(!s.best.has(key)&&s.best.size>=nodes)return;
+  const a={ix,iz,x,z,y,key,g,parent:n,via};a.f=g+cityNavEstimate(a,s);s.best.set(key,a);cityNavHeapPush(s.heap,a);
+ };
+ while(work<budget&&s.heap.length&&s.expanded<limit){
+  const n=cityNavHeapPop(s.heap);work++;
+  if(s.best.get(n.key)!==n)continue;
+  s.expanded++;
+  if(Math.hypot(n.x-s.tx,n.z-s.tz)<=(s.approachOnly?.85:.57)&&Math.abs(n.y-s.ty)<=(s.approachOnly?.12:.35)){
+   const finalPose=s.approachOnly?worldActorSweepPlan(n.x,n.z,s.tx,s.tz,.23,n.y,true,true,1.68):cityNavSweep(s,n,s.tx,s.tz);
+   if(finalPose&&Math.abs(finalPose.feet-s.ty)<=(s.approachOnly?.12:.35)&&
+      (!s.approachOnly||cityStandingPose(n.x,n.z,n.y,s.r,s.h))){
+    const chain=[];for(let a=n;a.parent;a=a.parent)chain.push(a);
+    s.route=[];for(const a of chain.reverse()){
+     if(a.via)s.route.push(...a.via);
+     s.route.push({x:a.x,z:a.z,y:a.y});
+    }
+    s.heap=[];s.best.clear();s.edgeMemo?.clear();return work;
+   }
+  }
+  for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+   const ix=n.ix+dx,iz=n.iz+dz,x=s.x+ix*CITY_NAV_STEP,z=s.z+iz*CITY_NAV_STEP;
+   if(!inBounds(x,z))continue;
+   const pose=cityNavSearchSweep(s,n,x,z);if(!pose)continue;
+   const y=pose.feet;add(n,ix,iz,x,z,y,CITY_NAV_STEP);
+   if(!s.long||Math.abs(y-n.y)>.01||Math.abs(y)>.35)continue;
+   let last={x,z,y},via=[last];
+   for(let j=2;j<=3;j++){
+    const X=s.x+(n.ix+dx*j)*CITY_NAV_STEP,Z=s.z+(n.iz+dz*j)*CITY_NAV_STEP;
+    if(!inBounds(X,Z))break;
+    const next=cityNavSearchSweep(s,last,X,Z);
+    if(!next||Math.abs(next.feet-y)>.01)break;
+    if(j===3)add(n,n.ix+dx*j,n.iz+dz*j,X,Z,next.feet,j*CITY_NAV_STEP,via.slice());
+    last={x:X,z:Z,y:next.feet};via.push(last);
+   }
+  }
+ }
+ if(!s.heap.length||s.expanded>=limit){
+  s.failed=true;s.failedAt=Number(game?.t)||0;s.heap=[];s.best.clear();s.edgeMemo?.clear();
+  // A new lattice origin can make a narrow passage reachable. Remember
+  // recent unsuccessful origins rather than forbidding every small move.
+  s.failedOrigins.push({x:s.x,z:s.z,y:s.feet});
+  if(s.failedOrigins.length>8)s.failedOrigins.shift();
+ }
+ return work;
+}
+// Tower anchors are generated from the same immutable geometry as the
+// spiral stairs, not from player coordinates. They are only intermediate
+// suggestions; the physical search must prove every leg independently.
+function cityTowerAt(p){
+ const c=FINAL_ARENA_SIZE/2;
+ return FINAL_CITY_TOWERS.find(t=>Math.abs(p.x-c-t.dx)<=t.w/2+.1&&Math.abs(p.z-c-t.dz)<=t.d/2+.1)||null;
+}
+function cityTowerLanding(t,y){
+ const c=FINAL_ARENA_SIZE/2;
+ return {x:c+t.dx-2.45,z:c+t.dz+2.45,feetY:y,grounded:true};
+}
+function cityJourneyGoal(e,p){
+ const distance=Math.hypot(p.x-e.x,p.z-e.z),source=cityTowerAt(e),dest=cityTowerAt(p);
+ let leg=cityNavLegs.get(e);
+ const arrived=q=>Math.hypot(q.x-e.x,q.z-e.z)<=.90&&Math.abs(q.feetY-e.feetY)<=.35;
+ if(leg){
+  // A changed destination may invalidate the entry; a retreat to the same
+  // tower as the actor should not force it to descend first.
+  const invalid=leg.kind==='entry'?dest!==leg.tower||p.feetY<=.65:
+   dest===leg.tower||source!==leg.tower;
+  if(invalid||arrived(leg.goal)){
+   cityNavLegs.delete(e);cityNavForget(e);leg=null;
+  }else{
+   // A suggested stair/street anchor is not proof of connectivity. If
+   // its bounded search failed, try the original known goal instead of
+   // trapping the actor on an impossible intermediate leg forever.
+   const s=cityNavStates.get(e),q=leg.goal;
+   if(!leg.rejected&&s?.failed&&s.tx===q.x&&s.tz===q.z&&s.ty===q.feetY){
+    leg.rejected=true;cityNavForget(e);
+   }
+   return leg.rejected?p:q;
+  }
+ }
+ // A valid route to the actual goal may intentionally cross the first
+ // few stair treads before leaving a tower. Do not mistake that progress
+ // for a new upper-storey departure and send the actor back down again.
+ const active=cityNavStates.get(e);
+ if(!leg&&active?.route&&active.index<active.route.length&&
+    Math.hypot(active.tx-p.x,active.tz-p.z)<=.85&&Math.abs(active.ty-p.feetY)<=.35&&
+    active.r===enemyBodyRadius(e)&&active.h===enemyBodyHeight(e))return p;
+ if(source&&source!==dest&&e.feetY>.65&&distance>30){
+  const lower=Math.max(0,6*(Math.ceil((e.feetY-.35)/6)-1));
+  leg={kind:'exit',tower:source,goal:cityTowerLanding(source,lower)};
+ }else if(dest&&source!==dest&&p.feetY>.65&&Math.abs(e.feetY)<=.35&&distance>30){
+  leg={kind:'entry',tower:dest,goal:cityTowerLanding(dest,0)};
+ }
+ if(leg){
+  // Do not initiate an impossible anchor for a large chassis or new solid.
+  const q=leg.goal;
+  if(Math.abs(worldActorGround(q.x,q.z,enemyBodyRadius(e),q.feetY)-q.feetY)<=.35&&
+     !worldSolidBodyCollision(q.x,q.z,enemyBodyRadius(e),q.feetY,enemyBodyHeight(e))){cityNavLegs.set(e,leg);return q;}
+ }
+ return p;
+}
+// Stage187: a known goal is not necessarily a legal stopping pose for this
+// chassis. Near a same-storey goal occupied by an ally (or too narrow for
+// this body), look for a nearby physically reachable stopping position.
+// Do not use the live player position: p is the caller's known observation.
+// The actual movement still checks EVERY actor, including the player.
+function cityArrivalHeading(e,p){
+ if(game?.sector!==100||e.airborne||e.megaBoss||p.grounded===false||
+    ![e.x,e.z,e.feetY,p.x,p.z,p.feetY].every(Number.isFinite)||
+    Math.abs(e.feetY-p.feetY)>.12||Math.hypot(e.x-p.x,e.z-p.z)>4)return null;
+ const r=enemyBodyRadius(e),h=enemyBodyHeight(e),crowd=enemyCrowdRadius(e,r),y=p.feetY;
+ if(Math.abs(worldActorGround(p.x,p.z,.23,y)-y)>.12||collide(p.x,p.z,.23)||
+    worldSolidBodyCollision(p.x,p.z,.23,y,1.68))return null;
+ const allies=[];
+ for(const o of game.enemies||[]){
+  if(o===e||o.dead||o.hp<=0||![o.x,o.z].every(Number.isFinite))continue;
+  allies.push({owner:o,x:o.x,z:o.z,feet:Number.isFinite(o.feetY)?o.feetY:floorHeight(o.x,o.z),
+   height:enemyBodyHeight(o),radius:crowd+enemyCrowdRadius(o)-.006});
+ }
+ const overlaps=(x,z,feet,o)=>feet+h>o.feet+.004&&feet<o.feet+o.height-.004&&
+  Math.hypot(x-o.x,z-o.z)<o.radius+.035;
+ const staticFree=(x,z)=>cityStandingPose(x,z,y,r,h);
+ const narrow=!staticFree(p.x,p.z),occupied=allies.filter(o=>overlaps(p.x,p.z,y,o));
+ if(!narrow&&!occupied.length){
+  cityArrivalQueue.delete(e);cityArrivalStates.delete(e);
+  return null;
+ }
+ const now=cityNavRefresh();let state=cityArrivalStates.get(e);
+ const same=state&&state.r===r&&state.h===h&&now>=state.last&&
+  Math.hypot(state.tx-p.x,state.tz-p.z)<=.18&&Math.abs(state.ty-y)<=.05;
+ // A rapidly moving observation or repeated occupancy changes must not
+ // launch a fresh candidate fan each frame. Never reuse its stale slot.
+ if(state&&!same&&now>=state.last&&now<state.next){state.goal=null;state.candidates=null;cityArrivalQueue.delete(e);return null;}
+ const free=(x,z)=>staticFree(x,z)&&!allies.some(o=>{
+  if(overlaps(x,z,y,o))return true;
+  const slot=cityArrivalStates.get(o.owner);
+  return slot?.goal&&now>=slot.last&&now-slot.last<=.30&&
+   overlaps(x,z,y,{...o,x:slot.goal.x,z:slot.goal.z,feet:slot.ty});
+ });
+ let keep=false;
+ if(same){
+  if(state.goal&&free(state.goal.x,state.goal.z)){
+   const d=Math.hypot(e.x-state.goal.x,e.z-state.goal.z);
+   if(d<state.progressD-.06||d<=.045){state.progressD=d;state.progressAt=now;}
+   keep=d<=.045||now-state.progressAt<.65;
+  }
+  if(!keep&&now<state.next){state.goal=null;keep=true;}
+ }
+ // Resume an interrupted fan at its first untested candidate. Rebuild only
+ // if the observation/body/origin changed enough to make the fan stale.
+ const resume=same&&state.candidates&&state.cursor<state.candidates.length&&
+  Math.hypot(e.x-state.originX,e.z-state.originZ)<=.25;
+ if(keep&&!resume){state.last=now;}else if(!resume){
+  state={tx:p.x,tz:p.z,ty:y,r,h,last:now,next:now+.35,goal:null};
+  cityArrivalStates.set(e,state);
+  // Prefer the current legal position if already near the blocked goal;
+  // otherwise probe an ordered, bounded fan on two rings. No global A* here.
+  const angle=Math.atan2(e.z-p.z,e.x-p.x),minRadius=Math.max(.58,...occupied.map(o=>o.radius+.12));
+  const candidates=[];
+  if(Math.hypot(e.x-p.x,e.z-p.z)<=Math.min(1.55,minRadius+.17))candidates.push({x:e.x,z:e.z});
+  for(const radius of [Math.min(1.55,minRadius),Math.min(1.85,minRadius+.48)])
+   for(const offset of [0,1,-1,2,-2,3,-3,4]){
+    const a=angle+offset*Math.PI/4;candidates.push({x:p.x+Math.cos(a)*radius,z:p.z+Math.sin(a)*radius});
+   }
+  state.candidates=candidates;state.cursor=0;state.originX=e.x;state.originZ=e.z;
+ }
+ if((resume||!keep)&&state.candidates){
+  state.last=now;
+  while(state.cursor<state.candidates.length){
+   const reserved=cityArrivalReserved.get(e)||0;
+   if(!reserved&&!cityArrivalUnreserved){
+    state.next=(cityNavTick+1)/60;cityArrivalQueue.set(e,state);break;
+   }
+   if(reserved)cityArrivalReserved.set(e,reserved-1);else cityArrivalUnreserved--;
+   const q=state.candidates[state.cursor++];
+   // A separate bounded candidate budget avoids a full fan of long local
+   // sweeps for every member of a crowd in a single simulation bucket.
+   // A budget-deferred actor retries next bucket; fully tested failures
+   // and successful slots keep their normal cooldown/validity window.
+   cityArrivalWork++;
+   if(!free(q.x,q.z))continue;
+   // The approach point must belong to the same local area as the known
+   // target, not the other side of a wall or the deck below it.
+   const toward=worldActorSweepPlan(q.x,q.z,p.x,p.z,.23,y,true,true,1.68);
+   if(!toward||Math.abs(toward.feet-y)>.12)continue;
+   const approach=worldActorSweepPlan(e.x,e.z,q.x,q.z,r,e.feetY,true,true,h,allies);
+   if(!approach||Math.abs(approach.feet-y)>.045)continue;
+   state.goal=q;state.progressD=Math.hypot(e.x-q.x,e.z-q.z);state.progressAt=now;cityNavForget(e);cityNavLegs.delete(e);break;
+  }
+  if(state.goal||state.cursor>=state.candidates.length){
+   state.candidates=null;state.next=now+.35;cityArrivalQueue.delete(e);
+   // Return unused reservations to the common pool in this bucket.
+   cityArrivalUnreserved+=cityArrivalReserved.get(e)||0;cityArrivalReserved.delete(e);
+  }
+ }
+ if(!state.goal)return null;
+ const dx=state.goal.x-e.x,dz=state.goal.z-e.z,d=Math.hypot(dx,dz);
+ return d<=.045?{dx:0,dz:0,cityStep:0}:{dx:dx/d,dz:dz/d,cityStep:d};
+}
+function cityLocalHeading(e,p){
+ if(game?.sector!==100||e.airborne||!worldSolidCount||!Number.isFinite(p.feetY)||
+    !Number.isFinite(p.x)||!Number.isFinite(p.z)||!Number.isFinite(e.feetY))return null;
+ // An airborne player is not a valid standing node. Do not search for a
+ // fictitious floor or change flight/combat logic. Remembered grounded goals
+ // have no grounded flag, so use the actual support geometry instead.
+ if(p.grounded===false||Math.abs(worldActorGround(p.x,p.z,.23,p.feetY)-p.feetY)>.35)return null;
+ const now=cityNavRefresh();p=cityJourneyGoal(e,p);
+ const differentFloor=Math.abs(e.feetY-p.feetY)>.65;
+ const hold={dx:0,dz:0};
+ let s=cityNavStates.get(e);
+ 
+ // Keep a bounded, previously observed snapshot for a smoothly moving
+ // goal. A jump, floor change, expired observation or exhausted search
+ // still invalidates as before. Never consult the live player here.
+ const drift=s?Math.hypot(s.tx-p.x,s.tz-p.z):Infinity;
+ const continuous=s&&!s.failed&&drift<=2.5&&now>=s.seenAt&&now-s.seenAt<=.25&&
+  Math.hypot(s.seenX-p.x,s.seenZ-p.z)<=.45;
+ // Gradual stair observations may retain a snapshot for four normal risers;
+ // a sudden elevation jump or a true storey change still invalidates it.
+ const verticalDrift=s?Math.abs(s.ty-p.feetY):Infinity;
+ const continuousHeight=continuous&&verticalDrift<=.90&&Math.abs(s.seenY-p.feetY)<=.24501;
+ const changed=!s||(drift>.85&&!continuous)||(verticalDrift>.35&&!continuousHeight)||s.r!==enemyBodyRadius(e)||s.h!==enemyBodyHeight(e);
+ const movedOrigin=s&&!s.route&&(Math.hypot(s.x-e.x,s.z-e.z)>.35||Math.abs(s.feet-e.feetY)>.35);
+ const retryOrigin=movedOrigin&&(!s.failed||(now-(s.failedAt??now)>=1.2&&
+  !s.failedOrigins.some(a=>Math.hypot(a.x-e.x,a.z-e.z)<=.35&&Math.abs(a.y-e.feetY)<=.35)));
+ if(changed||retryOrigin){
+  const recentFailures=!changed&&s?.failed?s.failedOrigins.slice():null;
+  cityNavForget(e);
+  s=cityNavBegin(e,p);if(recentFailures)s.failedOrigins=recentFailures;
+  cityNavStates.set(e,s);
+ }
+ s.seenX=p.x;s.seenZ=p.z;s.seenY=p.feetY;s.seenAt=now;
+ if(s.route){
+  // Never skip an entire tread based on planar proximity alone. A path
+  // drifting because of a crowd or local detour must be physically rechecked.
+  while(s.index<s.route.length){const w=s.route[s.index];
+   if(Math.hypot(e.x-w.x,e.z-w.z)>.055||Math.abs(e.feetY-w.y)>.12)break;s.index++;
+  }
+  let w=s.route[s.index];
+  if(!w){
+   // Reaching the final safe node is not a failed route. If the target
+   // moved slightly behind a new obstruction, rebuild once from here.
+   if(Math.hypot(e.x-p.x,e.z-p.z)>.90||differentFloor)cityNavForget(e);
+   return hold;
+  }
+  const origin={x:e.x,z:e.z,y:e.feetY};
+  const probe=q=>Math.hypot(q.x-e.x,q.z-e.z)<=.77?cityNavSweep(s,origin,q.x,q.z):null;
+  let d=Math.hypot(w.x-e.x,w.z-e.z),pose=probe(w);
+  if(!pose||Math.abs(pose.feet-w.y)>.12){
+   // A legal local avoidance may have carried the actor past an old
+   // waypoint. Rejoin at most three subsequent verified nodes, never
+   // jumping floors or accepting an endpoint without a full sweep.
+   let joined=false;
+   for(let j=Math.min(s.index+3,s.route.length-1);j>s.index;j--){
+    const q=s.route[j],next=probe(q);
+    if(!next||Math.abs(next.feet-q.y)>.12)continue;
+    s.index=j;w=q;d=Math.hypot(w.x-e.x,w.z-e.z);joined=true;break;
+   }
+   if(!joined){cityNavForget(e);return hold;}
+  }
+  // Movement remains through enemyMove (with its original speed and budget).
+  return d>1e-8?{dx:(w.x-e.x)/d,dz:(w.z-e.z)/d,cityStep:d}:hold;
+ }
+ if(s.failed)return differentFloor||e.feetY>floorHeight(e.x,e.z)+.35?hold:null;
+ s.requested=now;
+ if(s.stamp!==cityNavTick&&CITY_NAV_FRAME-cityNavWork>=(s.long?3:1)){
+  cityNavWaiting.delete(s);cityNavRunSlice(s);
+  // An exhausted static search stays exhausted until the origin, target,
+  // body profile or physical world changes. No periodic search storm.
+ }
+ if(s.stamp!==cityNavTick&&!s.failed&&!s.route)cityNavWaiting.add(s);
+ // Do not walk into the same wall while a route is being built. This also
+ // prevents invalidating the search origin each frame. Budget shared globally.
+ return hold;
 }
 
 // --- Ballistics and impact effects. All calculations are in the level's world space. ---
@@ -10188,9 +14472,34 @@ function rayEllipsoid(o,d,center,rx,ry,rz,maxDist){
 // All accessories rotate with the chassis. They are deliberately conservative
 // filled volumes; no GPU triangle readback is needed for shots or explosions.
 function robotAccessoryVolumes(e){
- const kind=e.boss?'boss':e.airborne?'drone':e.type;
- const r=e.boss?1.75:Math.max(.76,Math.min(1.31,e.radius/.51));
+ if(e.megaBoss){
+  // Stage141 non-humanoid local-body proxies match the actual mantled wings,
+  // horned crest, gill array and rear tendrils, never invisible human legs.
+  return [
+   {part:'mantle',x:0,y:4.15,z:.1,rx:1.90,ry:2.6,rz:2.35},
+   {part:'crown',x:0,y:6.1,z:2.0,rx:1.45,ry:1.55,rz:1.55},
+   {part:'leftWing',x:-3.25,y:5.05,z:-1.1,rx:2.22,ry:.85,rz:2.0},
+   {part:'rightWing',x:3.25,y:5.05,z:-1.1,rx:2.22,ry:.85,rz:2.0},
+   {part:'leftTip',x:-4.9,y:4.35,z:-2.35,rx:.7,ry:.65,rz:1.3},
+   {part:'rightTip',x:4.9,y:4.35,z:-2.35,rx:.7,ry:.65,rz:1.3},
+   {part:'tail',x:0,y:1.32,z:-3.42,rx:.60,ry:.95,rz:1.75}
+  ];
+ }
+ const kind=e.boss?'boss':e.airborne?'drone':(typeof enemyBehaviorRole==='function'?enemyBehaviorRole(e.type):e.type);
+ const r=e.megaBoss?2.5:e.boss?1.75:Math.max(.76,Math.min(1.31,e.radius/.51));
  const out=[],put=(part,x,y,z,rx,ry,rz)=>out.push({part,x:x*r,y:y*r,z:z*r,rx:rx*r,ry:ry*r,rz:rz*r});
+ if(e.airborne&&typeof ENDEMIC_AIR!=='undefined'&&ENDEMIC_AIR[e.type]){
+  // Stage164: the eight distinct complete airframes do not have the standard
+  // drone's wings/thruster arrangement. Approximate EACH actual wing span
+  // with two separately hittable ellipsoids, not the obsolete shared rig.
+  const widths={kestrel:1.24,cinderwing:1.16,aegisfly:1.10,
+    prismray:1.16,sickle:1.22,mantaray:1.43,zenith:1.01,nightjar:1.28};
+  const span=widths[e.type]||1.20,center=span*.58;
+  for(const side of [-1,1])
+   put('wing',side*center,1.16,-.19,span-center,.24,.50);
+  put('nose',0,1.18,.56,.25,.20,.30);
+  return out;
+ }
  if(kind==='drone'){
   // Drawn swept wings reach +/-1.31r, whereas the central ellipsoid only
   // covered about +/-1.12r. The thrusters share the wing's rear edge.
@@ -10225,7 +14534,7 @@ function robotAccessoryVolumes(e){
 }
 function robotAccessoryRay(o,d,e,maxDist,assist=0){
  const base=Number.isFinite(e.feetY)?e.feetY:floorHeight(e.x,e.z);
- const kind=e.boss?'boss':e.airborne?'drone':e.type,hover=kind==='drone'||kind==='medic';
+ const kind=e.boss?'boss':e.airborne?'drone':(typeof enemyBehaviorRole==='function'?enemyBehaviorRole(e.type):e.type),hover=kind==='drone'||kind==='medic';
  const gTime=Number(game?.t)||0,id=Number(e.id)||0;
  const bob=hover?Math.sin(gTime*3.2+id)*.048:
   (Math.sin((Number(e.robotCycle)||0)*2)*.030*(Number(e.robotMotion)||0)+Math.sin(gTime*.8+id)*.006);
@@ -10249,7 +14558,7 @@ function robotAccessoryRay(o,d,e,maxDist,assist=0){
 // on the far side of the arena. The margin is deliberately larger than all
 // arm, leg, wing, weapon, head and boss geometry in robotAccessoryVolumes().
 function robotNearRay(o,d,maxDist,e,assist=0){
- const r=e.boss?1.75:Math.max(.76,Math.min(1.31,e.radius/.51));
+ const r=e.megaBoss?2.5:e.boss?1.75:Math.max(.76,Math.min(1.31,e.radius/.51));
  const base=Number.isFinite(e.feetY)?e.feetY:floorHeight(e.x,e.z);
  const dx=e.x-o.x,dy=base+1.25*r-o.y,dz=e.z-o.z;
  const t=Math.max(0,Math.min(maxDist,dx*d.x+dy*d.y+dz*d.z));
@@ -10260,28 +14569,34 @@ function robotNearRay(o,d,maxDist,e,assist=0){
 // Early blast rejection uses the same deliberately generous physical envelope.
 // In particular, a distant robot center cannot reject an actually exposed wing.
 function robotNearArea(e,origin,radius){
- const r=e.boss?1.75:Math.max(.76,Math.min(1.31,e.radius/.51));
+ const r=e.megaBoss?2.5:e.boss?1.75:Math.max(.76,Math.min(1.31,e.radius/.51));
  const base=Number.isFinite(e.feetY)?e.feetY:floorHeight(e.x,e.z);
  return Math.hypot(e.x-origin.x,base+1.25*r-origin.y,e.z-origin.z)<=radius+2.8*r;
+}
+// Single-actor hit test shared by shots and predicted dodge poses. No extra assist.
+function robotRayHit(o,d,bt,e,assist=0){
+ if(!robotNearRay(o,d,bt,e,assist))return null;
+ const scale=e.megaBoss?2.5:e.boss?1.75:Math.max(.76,Math.min(1.31,e.radius/.51));
+ const base=Number.isFinite(e.feetY)?e.feetY:floorHeight(e.x,e.z);
+ const role=typeof enemyBehaviorRole==='function'?enemyBehaviorRole(e.type):e.type;
+ const squat=role==='scout'||role==='charger'||(e.airborne&&!e.megaBoss)||role==='drone';
+ const cy=base+(squat?1.02:1.28)*scale;
+ let t=rayEllipsoid(o,d,v3(e.x,cy,e.z),scale*(squat?1.12:1.42)+assist,scale*(squat?.87:1.13)+assist,scale*1.03+assist,bt);
+ let part='torso';
+ const headY=base+(squat?1.52:2.07)*scale;
+ const head=rayEllipsoid(o,d,v3(e.x,headY,e.z),scale*.48+assist,scale*.45+assist,scale*.53+assist,bt);
+ if(head!==null&&(t===null||head<t)){t=head;part='head';}
+ const accessory=robotAccessoryRay(o,d,e,bt,assist);
+ if(accessory&&(t===null||accessory.t<t)){t=accessory.t;part=accessory.part;}
+ if(t===null||t>=bt)return null;
+ return {t,x:o.x+d.x*t,y:o.y+d.y*t,z:o.z+d.z*t,enemy:e,kind:'enemy',part};
 }
 function rayEnemy(o,d,maxDist,ignored=null,assist=0){
  let closest=null,bt=maxDist;if(!game)return null;
  for(const e of game.enemies){
   if(e.dead||(ignored&&ignored.has(e.id)))continue;
-  if(!robotNearRay(o,d,bt,e,assist))continue;
-  const scale=e.boss?1.75:Math.max(.76,Math.min(1.31,e.radius/.51));
-  const base=Number.isFinite(e.feetY)?e.feetY:floorHeight(e.x,e.z);
-  const squat=e.type==='scout'||e.type==='charger'||e.airborne||e.type==='drone';
-  const cy=base+(squat?1.02:1.28)*scale;
-  let t=rayEllipsoid(o,d,v3(e.x,cy,e.z),scale*(squat?1.12:1.42)+assist,scale*(squat?.87:1.13)+assist,scale*1.03+assist,bt);
-  let part='torso';
-  const headY=base+(squat?1.52:2.07)*scale;
-  const head=rayEllipsoid(o,d,v3(e.x,headY,e.z),scale*.48+assist,scale*.45+assist,scale*.53+assist,bt);
-  if(head!==null&&(t===null||head<t)){t=head;part='head';}
-  const accessory=robotAccessoryRay(o,d,e,bt,assist);
-  if(accessory&&(t===null||accessory.t<t)){t=accessory.t;part=accessory.part;}
-  if(t===null||t>=bt)continue;
-  bt=t;closest={t,x:o.x+d.x*t,y:o.y+d.y*t,z:o.z+d.z*t,enemy:e,kind:'enemy',part};
+  const hit=robotRayHit(o,d,bt,e,assist);
+  if(hit){bt=hit.t;closest=hit;}
  }
  return closest;
 }
@@ -10618,7 +14933,7 @@ function missionCounter(g){
  if(m.type==='hunt')return m.done?'КОМАНДИР УСТРАНЁН':'КОМАНДИР НЕ УСТРАНЁН';
  if(m.type==='holdout')return 'ВЫСТОЯТЬ '+Math.ceil(m.surviveRemaining||0)+' с · ВРАГИ '+g.kills+'/'+g.target;
  if(m.type==='relay')return 'РЕТРАНСЛЯТОРЫ '+m.done+'/'+m.required+(Array.isArray(m.routeOrder)&&m.routeOrder.length?' · ЦЕПЬ':'');
- if(m.type==='boss')return 'БОСС · '+(g.boss&&!g.boss.dead?Math.ceil(100*g.boss.hp/g.boss.maxhp)+'%':'НАЧНИ БОЙ');
+ if(m.type==='boss')return 'КОМАНДИР '+(g.boss&&!g.boss.dead?Math.ceil(100*g.boss.hp/g.boss.maxhp)+'%':'УНИЧТОЖЕН')+' · ОСТАЛОСЬ '+(g.enemies.filter(e=>!e.dead).length+(typeof bossEncounterPendingSurvivors==='function'?bossEncounterPendingSurvivors(g):0));
  return 'РОБОТЫ '+g.kills+'/'+g.target;
 }
 // The two new operations retain real checkpoint progress even when their
@@ -10631,7 +14946,18 @@ function missionRefreshCombinedProgress(m){
   Number(!!m.surgeReady&&!!m.surgeRequired);
 }
 function missionFinished(g){
- if(!g||g.spawned<g.target||g.enemies.some(e=>!e.dead)||g.target<1)return false;
+ // All 20 boss levels: the encounter is over only after its original
+ // commanders are gone, spawning has stopped and EVERY materialised enemy
+ // (including summoned small robots, flying robots and legacy bosses) is dead.
+ if(!g)return false;
+ if(g.deferredEnemyRestores?.some(e=>!e.dead))return false;
+ if(g.sector%5===0){
+  if(g.spawned<g.target||g.target<1||!g.bossEncounter?.initialized)return false;
+  if(typeof bossEncounterCommandersAlive==='function'&&bossEncounterCommandersAlive(g))return false;
+  return !g.enemies.some(e=>!e.dead)&&
+   !(typeof bossEncounterPendingSurvivors==='function'&&bossEncounterPendingSurvivors(g)>0);
+ }
+ if(g.spawned<g.target||g.enemies.some(e=>!e.dead)||g.target<1)return false;
  const m=g.mission;
  return !m||(m.done>=m.required&&
   ((m.type!=='holdout'&&m.type!=='containment')||(m.surviveRemaining||0)<=0));
@@ -10675,7 +15001,7 @@ function updateMission(dt){
   for(const cache of m.caches)if(!cache.got&&missionItemActive(g,cache,'recovery')){
    if(missionInteractionClear(g.p,cache,'archive')){
     cache.got=true;m.done++;g.score+=140;
-    save.credits+=4;burst(cache.x,.75+floorHeight(cache.x,cache.z),cache.z,[.32,.98,1],16);
+    burst(cache.x,.75+floorHeight(cache.x,cache.z),cache.z,[.32,.98,1],16);
     toast('◈ ДАННЫЕ ПОЛУЧЕНЫ · '+m.done+'/'+m.required,1.55);sound(720,.15,'sine',.12);saveRun();
    }
   }
@@ -10990,7 +15316,7 @@ function completeDevice(g,d){
    toast('ϟ ПЕРЕГРУЗКА ЗАПУЩЕНА · '+Math.ceil(m.surgeRemaining)+' СЕКУНД',1.6);
   }else toast('ϟ ЭНЕРГОСТАНЦИЯ · ЗАРЯД И ОХЛАЖДЕНИЕ',1.5);
  }else if(d.kind==='coil'){
-  g.score+=160;save.credits+=3;
+  g.score+=160;
   const m=g.mission;
   if(m?.type==='conduit'&&(m.coilIds||[]).includes(d.id)){
    m.coilsDisabled=Math.min(m.coilsRequired,(m.coilsDisabled||0)+1);
@@ -11134,7 +15460,7 @@ function damagePowerNode(node,amount,depth=0){
    if(exposure<=0)continue;
    const dist=Math.hypot(e.x-node.x,e.z-node.z,
     (Number.isFinite(e.feetY)?e.feetY:floorHeight(e.x,e.z))+1.0-center.y);
-   hurtEnemy(e,(node.type===0?115:56)*(1-.45*Math.min(1,dist/r))*exposure);
+   hurtEnemy(e,(node.type===0?115:56)*(1-.45*Math.min(1,dist/r))*exposure,{source:{kind:'blast',x:center.x,z:center.z,feetY:center.y-1.05}});
    if(node.type===1)e.stun=Math.max(e.stun,2.7*exposure);
   }
   const pd=Math.hypot(g.p.x-node.x,g.p.z-node.z,
@@ -11207,17 +15533,18 @@ function muzzleVisual(w){
 function shotProjectile(w,o,d,localView=false){
  const g=game;
  if(g.projectiles.length>=42)g.projectiles.shift();
- g.projectiles.push({x:o.x+d.x*.035,y:o.y+d.y*.035,z:o.z+d.z*.035,vx:d.x*w.speed,vy:d.y*w.speed,vz:d.z*w.speed,life:Math.min(5.4,w.range/w.speed),w,rad:w.name.includes('ГРОМ')?.20:.13,
-  localView,launchAge:0});
+ g.projectiles.push({x:o.x+d.x*.035,y:o.y+d.y*.035,z:o.z+d.z*.035,vx:d.x*w.speed,vy:d.y*w.speed,vz:d.z*w.speed,life:w.phase?PHASE_ORB_LIFE:Math.min(5.4,w.range/w.speed),w,rad:w.phase?.165:w.name.includes('ГРОМ')?.20:.13,
+  localView,launchAge:0,attackOrigin:!w.phase&&!w.gravity?{kind:'shot',x:g.p.x,z:g.p.z,feetY:g.p.feetY||0,at:g.t}:null});
 }
 // Stage 4: a blast affects the actual volumetric robot silhouette, not a
 // single point at its center. Cover is sampled at five independent visible
 // body parts. A direct projectile impact is always a direct hit; it is not
 // cancelled merely because another sample point is hidden by a staircase.
 function enemyBlastSamples(e,origin){
- const scale=e.boss?1.75:Math.max(.76,Math.min(1.31,e.radius/.51));
+ const scale=e.megaBoss?2.5:e.boss?1.75:Math.max(.76,Math.min(1.31,e.radius/.51));
  const base=Number.isFinite(e.feetY)?e.feetY:floorHeight(e.x,e.z);
- const squat=e.type==='scout'||e.type==='charger'||e.airborne||e.type==='drone';
+ const role=typeof enemyBehaviorRole==='function'?enemyBehaviorRole(e.type):e.type;
+  const squat=role==='scout'||role==='charger'||(e.airborne&&!e.megaBoss)||role==='drone';
  const torsoY=base+(squat?1.02:1.28)*scale;
  const headY=base+(squat?1.52:2.07)*scale;
  const rx=scale*(squat?1.12:1.42),rz=scale*1.03;
@@ -11234,7 +15561,7 @@ function enemyBlastSamples(e,origin){
  // A blast can graze a real wing, boot or external weapon mount even if the
  // central body is outside the radius. Evaluate the SAME collision proxies
  // as direct shots, then sample the two nearest exposed accessory surfaces.
- const kind=e.boss?'boss':e.airborne?'drone':e.type,hover=kind==='drone'||kind==='medic';
+ const kind=e.boss?'boss':e.airborne?'drone':(typeof enemyBehaviorRole==='function'?enemyBehaviorRole(e.type):e.type),hover=kind==='drone'||kind==='medic';
  const t=Number(game?.t)||0,id=Number(e.id)||0;
  const bob=hover?Math.sin(t*3.2+id)*.048:
   (Math.sin((Number(e.robotCycle)||0)*2)*.030*(Number(e.robotMotion)||0)+Math.sin(t*.8+id)*.006);
@@ -11271,17 +15598,18 @@ function areaVisibility(origin,targets){
  }
  return targets.length?visible/targets.length:0;
 }
-function explosiveHitEnemy(e,w,amount){
- hurtEnemy(e,amount,{penetration:w.penetration||0});
+function explosiveHitEnemy(e,w,amount,source=null){
+ hurtEnemy(e,amount,{penetration:w.penetration||0,source});
  // Ion bolts short-circuit robots; rockets and grenades do not freeze them.
  if(!e.dead&&w.ionStun)e.stun=Math.max(e.stun||0,w.ionStun);
 }
-function splash(x,y,z,w,directEnemy=null,directNode=null){
+function splash(x,y,z,w,directEnemy=null,directNode=null,attackOrigin=null){
  const g=game;if(!g)return;
  const r=w.blast||2.5,origin=v3(x,y,z);
+ const hazard={kind:'blast',x,z,feetY:y-1.05};
  // A real contact with the hull must inflict the complete listed direct damage.
  // Do not apply splash damage to that same enemy twice.
- if(directEnemy&&!directEnemy.dead)explosiveHitEnemy(directEnemy,w,w.damage);
+ if(directEnemy&&!directEnemy.dead)explosiveHitEnemy(directEnemy,w,w.damage,attackOrigin||hazard);
  for(const e of [...g.enemies]){
   if(e.dead||e===directEnemy||!robotNearArea(e,origin,r))continue;
   const body=enemyBlastSamples(e,origin);
@@ -11289,7 +15617,7 @@ function splash(x,y,z,w,directEnemy=null,directNode=null){
   const exposure=areaVisibility(origin,body.points);
   if(exposure<=0)continue;
   const attenuation=.30+.70*Math.pow(1-body.hullDist/r,1.20);
-  explosiveHitEnemy(e,w,w.damage*attenuation*exposure);
+  explosiveHitEnemy(e,w,w.damage*attenuation*exposure,hazard);
  }
  for(const n of [...g.nodes])if(!n.dead&&n!==directNode){
   const nodeY=.95+(n.feetY||floorHeight(n.x,n.z));
@@ -11315,6 +15643,7 @@ function shootPellet(w,burstIndex=0){
  const localView=!externalCameraEnabled();
  const muzzle=localView&&glReady?heldWeaponMuzzleWorld(g,p):operatorMuzzlePoint(p);
  if(w.mode==='projectile'){
+   if(w.phase){shotProjectile(w,muzzle,d,localView);return;}
    // Parallax correction: the physical rocket/bolt leaves the barrel and
    // converges onto the same sighted obstruction or enemy. Cheap for the
    // low-rate projectile weapons; hitscan damage stays entirely unchanged.
@@ -11337,7 +15666,7 @@ function shootPellet(w,burstIndex=0){
    if(!hit)break;
    ignored.add(hit.enemy.id);count++;
    if(!first)first=hit;
-   hurtEnemy(hit.enemy,w.damage*Math.pow(.75,count-1),{penetration:w.penetration});
+   hurtEnemy(hit.enemy,w.damage*Math.pow(.75,count-1),{penetration:w.penetration,source:{kind:'shot',x:p.x,z:p.z,feetY:p.feetY||0,at:g.t}});
    if(w.freeze)hit.enemy.stun=Math.max(hit.enemy.stun,w.freeze);
    if(count===1||w.pierce)addImpact({...hit,nx:-d.x,ny:-d.y,nz:-d.z},w,.8);
  }
@@ -11372,6 +15701,8 @@ function shoot(){
  p.cooldown=w.rate*p.rate+Math.min(0,p.cooldown);
  p.heat=clamp(p.heat+w.heat*p.heatMod,0,105);
  p.shots++;ammoShots++;
+ // Stage177: only a REAL fired shot emits noise; cooldown and overheating do not.
+ g.aiNoise={x:p.x,z:p.z,feetY:p.feetY||0,at:g.t};
  fireBurstShot(w);
  if(w.burst){for(let j=1;j<w.burst;j++)g.burstQueue.push({w,delay:j*w.burstGap});}
 }
@@ -11381,6 +15712,9 @@ function updatePlayerOrdnance(dt){
  g.burstQueue=g.burstQueue.filter(x=>!x.done);
  for(const s of g.projectiles){
    if(s.dead)continue;
+   if(s.w.phase){const hit=phaseAdvanceProjectile(s,dt,false,(o,d,limit)=>rayEnemy(o,d,limit,null,s.rad));
+    if(hit){s.dead=true;phaseTeleportActor(g.p,hit,worldActorBlockers(g.p,.25,true,false));}
+    continue;}
    s.launchAge=(s.launchAge||0)+dt;
    const ox=s.x,oy=s.y,oz=s.z;
    const length=hypot(s.vx*dt,s.vy*dt,s.vz*dt);
@@ -11390,7 +15724,7 @@ function updatePlayerOrdnance(dt){
    const enemy=rayEnemy(o,d,node?node.t:(wall?Math.min(length,wall.t):length),null,s.rad||0);
    const hit=enemy||node||wall;
    if(hit){s.x=hit.x;s.y=hit.y;s.z=hit.z;s.dead=true;const visual=projectileSurfaceFx(hit,s.w);if(hit.kind==='node')damagePowerNode(hit.node,s.w.damage);
-      splash(visual.x,visual.y,visual.z,s.w,hit.kind==='enemy'?hit.enemy:null,hit.kind==='node'?hit.node:null);
+      splash(visual.x,visual.y,visual.z,s.w,hit.kind==='enemy'?hit.enemy:null,hit.kind==='node'?hit.node:null,s.attackOrigin||null);
       
    }else{s.x+=s.vx*dt;s.y+=s.vy*dt;s.z+=s.vz*dt;}
    s.vy-=(s.w.gravity||0)*dt;
@@ -11402,6 +15736,1368 @@ function updatePlayerOrdnance(dt){
  advanceSharedImpactFx(g,dt);
 }
 function showDamage(e,dm,crit){let p=game.p,dx=e.x-p.x,dz=e.z-p.z;const a=Math.atan2(dx,dz)-p.yaw;let v=Math.atan2(Math.sin(a),Math.cos(a));let d=hypot(dx,dz);if(Math.abs(v)>1.1)return;let el=document.createElement('div');el.className='floating';el.textContent=(crit?'✦ ':'')+dm;el.style.left=(50+v/(Math.PI*.38)*40)+'%';el.style.top=(42+rand(-5,5))+'%';el.style.color=crit?'#ffcf6e':'#e9fdff';$('floatText').appendChild(el);setTimeout(()=>el.remove(),790);$('crosshair').classList.add('hit');clearTimeout(showDamage.tm);showDamage.tm=setTimeout(()=>$('crosshair').classList.remove('hit'),90)}
+// Stage132: shared swept ballistic phase orb for campaign, PvP and preview.
+// Stage133: landing at true swept contact faces and a bounded, body-clear
+// search beside multilevel decks, metal rails and overhangs.
+// Stage134: ceiling/underside contact uses a locally visible teleport corridor
+// instead of sweeping a full human body from INSIDE the impact footprint.
+// Only the host performs multiplayer teleport; peers receive authoritative
+// actor snapshots and a visual effect. No damage or credit awards are possible.
+const PHASE_ORB_GRAVITY=12.8,PHASE_ORB_LIFE=6.8,PHASE_BODY_RADIUS=.25;
+function phaseAdvanceProjectile(s,dt,network=false,actorHit=null){
+ const pos=network?s.pos:s,velocity=network?s.v:null;
+ if(!pos||!(dt>0)||!Number.isFinite(dt))return null;
+ const rad=Number(s.rad)||.165,parts=Math.max(1,Math.ceil(Math.min(dt,.25)/(1/90)));
+ let travelled=Number(s.phaseTravel)||0;
+ for(let j=0;j<parts;j++){
+  const step=Math.min(dt,.25)/parts;
+  const vx=network?velocity.x:s.vx,vy=network?velocity.y:s.vy,vz=network?velocity.z:s.vz;
+  const newVy=vy-PHASE_ORB_GRAVITY*step;
+  const delta={x:vx*step,y:(vy+newVy)*.5*step,z:vz*step};
+  const length=Math.hypot(delta.x,delta.y,delta.z);
+  if(!(length>1e-8)){s.life=0;return null;}
+  const dir={x:delta.x/length,y:delta.y/length,z:delta.z/length};
+  const origin={x:pos.x,y:pos.y,z:pos.z};
+  const wall=sweepWorldSphere(origin,dir,length,rad);
+  const body=actorHit?actorHit(origin,dir,wall?Math.min(length,wall.t):length):null;
+  const hit=body&&Number.isFinite(body.t)&&body.t>=0&&body.t<=length&&(!wall||body.t<wall.t)?
+   {x:origin.x+dir.x*body.t,y:origin.y+dir.y*body.t,z:origin.z+dir.z*body.t,
+    nx:-dir.x,ny:-dir.y,nz:-dir.z,kind:'actor',t:body.t}:wall;
+  if(hit){
+   const t=Math.max(0,Math.min(length,hit.t));
+   pos.x+=dir.x*t;pos.y+=dir.y*t;pos.z+=dir.z*t;
+   return hit;
+  }
+  pos.x+=delta.x;pos.y+=delta.y;pos.z+=delta.z;
+  if(network)velocity.y=newVy;else s.vy=newVy;
+  s.life-=step;travelled+=length;
+  if(s.life<=0||travelled>=125){s.life=0;s.dead=true;return null;}
+ }
+ s.phaseTravel=travelled;
+ return null;
+}
+// The sphere sweep reports a point ON THE CONTACT FACE, not the center of
+// the projectile. In Stage132 subtracting its radius from a floor impact
+// placed the player's feet *inside* the upper deck. All support heights here
+// refer to genuine top/underside faces, not to the projectile's center.
+//
+// Evaluate the complete standing cylinder. An impact on a guardrail may leave
+// room on a nearby section of the SAME catwalk; do not confuse a decorative
+// narrow beam with an impassable full-height wall. The search is bounded to
+// the immediate impact neighborhood and never moves to the back of the wall.
+function phaseLandingLocalSurfaces(x,z,r,impactY){
+ const out=[],seen=new Set();
+ const add=(y)=>{if(!Number.isFinite(y)||y<-.03||y>impactY+.15)return;
+  const key=Math.round(y*1000);if(seen.has(key))return;seen.add(key);out.push(y);};
+ add(worldTerrainFootprint(x,z,r));
+ const lowX=Math.max(0,Math.floor(x-r)),hiX=Math.min(mapSize-1,Math.floor(x+r));
+ const lowZ=Math.max(0,Math.floor(z-r)),hiZ=Math.min(mapSize-1,Math.floor(z+r));
+ const rr=r*r-1e-7,solids=new Set();
+ for(let cz=lowZ;cz<=hiZ;cz++)for(let cx=lowX;cx<=hiX;cx++){
+  const dx=x-Math.max(cx,Math.min(x,cx+1)),dz=z-Math.max(cz,Math.min(z,cz+1));
+  if(dx*dx+dz*dz<rr){const deck=deckAtCell(cx,cz);
+   if(deck>0){add(deck);add(deck-.17-PLAYER_SOLID_HEIGHT-.01);}}
+  for(const list of [(glReady?worldSolidGrid[cz*mapSize+cx]:null),worldEquipmentCell(cx,cz)]){
+   if(!list)continue;
+   for(const ob of list){if(solids.has(ob)||!worldEquipmentActive(ob))continue;solids.add(ob);
+    const b=ob.box,ax=x-Math.max(b[0],Math.min(x,b[3])),az=z-Math.max(b[2],Math.min(z,b[5]));
+    if(ax*ax+az*az>=rr)continue;
+    add(b[4]);
+    // A narrow bridge/crossbeam may admit a whole standing actor underneath.
+    add(b[1]-PLAYER_SOLID_HEIGHT-.01);
+   }
+  }
+ }
+ return out;
+}
+// A proposed body pose must not tunnel through a second wall on the short
+// displacement from the impact. The initial few cm can legitimately overlap
+// the *struck* face, since the projectile is smaller than the actor.
+// A ceiling strike begins on the surface *outside* the roof. Sweeping the
+// entire 1.95m actor footprint from that contact point rejects many real open
+// spaces near overhead rails: the ACTOR was never at the contact point.
+// Teleportation is not walking: use a thin line-of-sight corridor below the
+// struck face, then require the FULL body at its destination to be clear.
+// Map walls remain solid for the whole corridor; other metal blocks the sight
+// ray. This permits an adjacent safe spot without phasing through a wall.
+// A nearby overhead rail is not a wall. A full-body-height steel partition
+// IS a wall, even when the shooter hits the underside of the adjacent roof.
+// Prevent the short initial-overlap allowance from crossing such a partition.
+function phaseCeilingPartitionClear(hit,x,z,feet){
+ const dx=x-hit.x,dz=z-hit.z,distance=Math.hypot(dx,dz);
+ if(distance<.02||!glReady||!worldSolidCount)return true;
+ const direction={x:dx/distance,y:0,z:dz/distance};
+ const start={x:hit.x,y:feet+PLAYER_SOLID_HEIGHT*.5,z:hit.z};
+ const x0=Math.max(0,Math.floor(Math.min(hit.x,x)-.02)),
+  x1=Math.min(mapSize-1,Math.floor(Math.max(hit.x,x)+.02));
+ const z0=Math.max(0,Math.floor(Math.min(hit.z,z)-.02)),
+  z1=Math.min(mapSize-1,Math.floor(Math.max(hit.z,z)+.02));
+ const seen=new Set();
+ for(let cz=z0;cz<=z1;cz++)for(let cx=x0;cx<=x1;cx++){
+  for(const ob of worldSolidGrid[cz*mapSize+cx]||[]){
+   if(seen.has(ob))continue;seen.add(ob);
+   const b=ob.box;
+   // Only wall-like spans; short rails, posts, ceiling beams and frames
+   // can be teleported *beside* when the entire final body is clear.
+   if(Math.max(b[3]-b[0],b[5]-b[2])<.90||
+    b[1]>feet+.10||b[4]<feet+PLAYER_SOLID_HEIGHT-.10)continue;
+   const ray=rayAABB(start,direction,distance,...b);
+   if(ray&&ray.t<=distance-.002)return false;
+  }
+ }
+ return true;
+}
+function phaseLandingCeilingApproachClear(hit,x,z,feet){
+ const dx=x-hit.x,dz=z-hit.z,travel=Math.hypot(dx,dz);
+ if(travel>1.27||!phaseCeilingPartitionClear(hit,x,z,feet))return false;
+ const count=Math.max(1,Math.ceil(travel/.09));
+ for(let i=1;i<=count;i++){
+  const t=i/count;
+  const cx=hit.x+dx*t,cz=hit.z+dz*t;
+  if(collide(cx,cz,.065)||worldTerrainFootprint(cx,cz,.065)>feet+PLAYER_SOLID_HEIGHT-.10)return false;
+ }
+ if(travel<.025)return true;
+ // The contact point is at the CEILING, not at the player's future head.
+ // A diagonal ray from that high point to the low actor centre can intersect
+ // a harmless overhead crossbeam even when there is continuous clear space
+ // all the way to the legal destination. Check two horizontal passages at
+ // the new body's actual elevation. A full-height wall blocks both.
+ const dxn=dx/travel,dzn=dz/travel;
+ for(const y of [feet+.18,feet+PLAYER_SOLID_HEIGHT*.51]){
+  // The impact footprint can start INSIDE a rail's expanded clearance.
+  // Permit only the initial short departure from that local structure;
+  // any obstruction after open space (or farther than 0.48m) rejects.
+  let departed=false;
+  for(let offset=0;offset<Math.min(.49,travel)+.001;offset+=.055){
+   const remain=travel-offset;
+   if(remain<=.022){departed=true;break;}
+   const obstruction=rayWall({x:hit.x+dxn*offset,y,z:hit.z+dzn*offset},
+    {x:dxn,y:0,z:dzn},remain);
+   if(!obstruction||obstruction.t>=remain-.022){departed=true;break;}
+   if(obstruction.t>.025)return false;
+  }
+  if(!departed)return false;
+ }
+ return true;
+}
+function phaseLandingApproachClear(hit,x,z,feet,side,nx,nz){
+ if(hit.ny<-.55)return phaseLandingCeilingApproachClear(hit,x,z,feet);
+ const dx=x-hit.x,dz=z-hit.z,travel=Math.hypot(dx,dz);
+ if(travel<.02)return true;
+ if(side&&dx*nx+dz*nz<.045)return false;
+ let clear=false;const count=Math.max(2,Math.ceil(travel/.085));
+ for(let i=1;i<=count;i++){
+  const t=i/count,X=hit.x+dx*t,Z=hit.z+dz*t;
+  const blocked=collide(X,Z,PHASE_BODY_RADIUS)||worldSolidBodyCollision(X,Z,PHASE_BODY_RADIUS,feet,PLAYER_SOLID_HEIGHT);
+  if(!blocked)clear=true;
+  else if(clear||t*travel>.43||!side&&t*travel>.10)return false;
+ }
+ return clear;
+}
+function phaseTeleportCandidate(p,hit,blockers=[]){
+ if(!hit||![hit.x,hit.y,hit.z].every(Number.isFinite))return null;
+ const nx=Number(hit.nx)||0,ny=Number(hit.ny)||0,nz=Number(hit.nz)||0;
+ // A glancing contact on the underside may also have a horizontal normal;
+ // vertical face priority is determined by its actual Y component.
+ const ceiling=ny<-.55,floor=ny>.55;
+ const side=!ceiling&&!floor&&Math.hypot(nx,nz)>.15,normal=Math.hypot(nx,nz)||1;
+ const ux=side?nx/normal:0,uz=side?nz/normal:0,tx=-uz,tz=ux;
+ const feet=floor?hit.y+.008:ceiling?hit.y-PLAYER_SOLID_HEIGHT-.012:hit.y-1.00;
+ // Prioritize the exact contact, then expand only within ~1.15 m. These
+ // offsets are local to the struck face, not random map-cell jumps.
+ const locations=[];
+ if(side){
+  for(const outward of [.265,.34,.46,.62,.82,1.03,1.22])
+   for(const along of [0,-.14,.14,-.30,.30,-.48,.48,-.66,.66])
+    locations.push({x:hit.x+ux*outward+tx*along,z:hit.z+uz*outward+tz*along,
+     d:Math.hypot(outward,along)});
+ }else{
+  locations.push({x:hit.x,z:hit.z,d:0});
+  for(const rad of [.14,.28,.42,.60,.82,1.06,1.23])
+   for(let i=0;i<12;i++){
+    const a=i*Math.PI/6;locations.push({x:hit.x+rad*Math.cos(a),z:hit.z+rad*Math.sin(a),d:rad});
+   }
+ }
+ locations.sort((a,b)=>a.d-b.d);
+ for(const pos of locations){
+  const {x,z}=pos;
+  if(!Number.isFinite(x)||!Number.isFinite(z)||collide(x,z,PHASE_BODY_RADIUS))continue;
+  const terrain=worldTerrainFootprint(x,z,PHASE_BODY_RADIUS);
+  // Stage132's tall-terrace false uplift is still prohibited. A support
+  // can be selected ONLY when the projectile really reached its height.
+  if(side&&terrain>hit.y+.15)continue;
+  const surfaces=phaseLandingLocalSurfaces(x,z,PHASE_BODY_RADIUS,hit.y);
+  const altitudes=[feet];
+  // A railing at +0.7m over a deck can block the default torso alignment,
+  // although the deck itself is a perfectly safe landing. Conversely an
+  // underside hit may permit a body fully below an overhead plate.
+  for(const y of surfaces){
+   if(Math.abs(y-feet)<=1.35)altitudes.push(y+.008);
+  }
+  // Ceiling beams often stack below the struck underside. A lower but
+  // unobstructed airborne pose is valid: gravity will continue normally.
+  // Try fine descending levels rather than only four arbitrary offsets.
+  if(ceiling)for(let lower=.08;lower<=1.45;lower+=.085)altitudes.push(feet-lower);
+  else for(const shift of [-.20,.20,-.44,.44,-.72,.72,-1.05,1.05])altitudes.push(feet+shift);
+  altitudes.sort((a,b)=>Math.abs(a-feet)-Math.abs(b-feet));
+  const seenFeet=new Set();
+  for(let base of altitudes){
+   const key=Math.round(base*1000);if(seenFeet.has(key))continue;seenFeet.add(key);
+   if(base<-.008||base>ceilingHeight()-PLAYER_SOLID_HEIGHT-.025)continue;
+   // On an underside impact the upper body may have to clear hanging beams:
+   // a nearby pose up to 1.4m below the contact still belongs to this strike.
+   // Other contact faces keep the strict vertical match.
+   if(base>hit.y+.15||base+PLAYER_SOLID_HEIGHT<hit.y-(ceiling?1.4:.15))continue;
+   if(terrain>base+.004){
+    if(terrain>hit.y+.15||terrain-feet>1.35)continue;
+    base=terrain+.008;
+   }
+   if(worldSolidBodyCollision(x,z,PHASE_BODY_RADIUS,base,PLAYER_SOLID_HEIGHT))continue;
+   const overlapping=blockers.some(o=>o&&Number.isFinite(o.feet)&&
+    base<o.feet+o.height-.004&&base+PLAYER_SOLID_HEIGHT>o.feet+.004&&
+    Math.hypot(o.x-x,o.z-z)<(o.radius||.67));
+   if(overlapping)continue;
+   if(!phaseLandingApproachClear(hit,x,z,base,side,ux,uz))continue;
+   const support=worldActorGround(x,z,PHASE_BODY_RADIUS,base);
+   const grounded=Math.abs(base-support)<.035;
+   return {x,z,feetY:grounded?support:base,grounded};
+  }
+ }
+ return null;
+}
+function emitPhaseFx(x,y,z,gain=1){
+ if(!game)return;
+ const col=[.20,1,.44],count=save.settings.quality===0?13:22;
+ for(let i=0;i<count;i++){
+  const a=TAU*i/count,life=.20+(i%5)*.060,speed=1.3+(i%7)*.31;
+  game.particles.push({x,y,z,vx:Math.cos(a)*speed,vy:((i%6)-2)*.46,vz:Math.sin(a)*speed,life,maxLife:life,col,a});
+ }
+ game.impactFx.push({x,y,z,life:.38,maxLife:.38,r:.53,col});
+ if(game.impactFx.length>38)game.impactFx.splice(0,game.impactFx.length-38);
+ if(gain>0&&typeof sound==='function')sound(730,.11,'sine',.09*Math.min(1,gain));
+}
+function phaseTeleportActor(p,hit,blockers=[],showFx=true){
+ const pose=phaseTeleportCandidate(p,hit,blockers);
+ if(!pose){if(showFx&&typeof toast==='function')toast('ФАЗА: НЕТ МЕСТА ДЛЯ ПЕРЕНОСА',1.4);return false;}
+ if(showFx)emitPhaseFx(p.x,p.feetY+1.1,p.z);
+ p.x=pose.x;p.z=pose.z;p.feetY=pose.feetY;p.vy=0;p.grounded=pose.grounded&&!p.flying;
+ if(showFx)emitPhaseFx(p.x,p.feetY+1.1,p.z);
+ return true;
+}
+// STAGE177 — bounded, deterministic tactical combat intelligence.
+// Tactical decisions run at low frequency; locomotion and collision continue
+// through the existing physically swept navigation and actor mover.
+// No global knowledge of the player's current position is leaked to enemies
+// that have lost both sight and a recent, local acoustic contact.
+const TACTICAL_MEMORY_SECONDS=7.5;
+const TACTICAL_VISION_RANGE=23;
+const TACTICAL_SQUAD_RADIO_RANGE=11;
+let tacticalFieldRevision=null,tacticalFieldCache=new Map(),
+ tacticalFieldBudgetWindow=-1,tacticalFieldBuilds=0;
+// Stage208: release scene-owned tactical caches and their strong game references.
+// Pause keeps the current scene; only a new sector or an abandoned scene resets it.
+function tacticalNavigationLeave(){
+ if(typeof tacticalResponseBudgetReset==='function')tacticalResponseBudgetReset(game);
+ tacticalFieldRevision=null;tacticalFieldCache.clear();
+ tacticalFieldBudgetWindow=-1;tacticalFieldBuilds=0;
+ tacticalCoverBudgetScene=null;tacticalCoverBudgetSlot=-1;tacticalCoverBudgetCount=0;
+ tacticalCommandScene=null;tacticalCommandHalfSecond=-1;tacticalCommandCount=0;
+ tacticalSpeciesScene=null;tacticalSpeciesWindow=-1;tacticalSpeciesScans=0;
+}
+function tacticalNavigationPrune(){
+ if((tacticalFieldRevision&&tacticalFieldRevision[0]!==game)||
+    (tacticalCoverBudgetScene&&tacticalCoverBudgetScene!==game)||
+    (tacticalCommandScene&&tacticalCommandScene!==game)||
+    (tacticalSpeciesScene&&tacticalSpeciesScene!==game))tacticalNavigationLeave();
+}
+// Observation time orders evidence; reception time controls memory lifetime.
+// Legacy Stage209 checkpoints stored the launch time separately for direct hits.
+function tacticalObservationTime(e){
+ if(Number.isFinite(e.aiKnownEvidenceAt))return e.aiKnownEvidenceAt;
+ if(e.aiKnownSource==='hit'&&Number.isFinite(e.aiHitLaunchAt))return e.aiHitLaunchAt;
+ return Number.isFinite(e.aiKnownAt)?e.aiKnownAt:-Infinity;
+}
+function tacticalRemember(e,position,time,source='seen',observedAt=time){
+ if(!e||!position||!Number.isFinite(position.x)||!Number.isFinite(position.z)||
+    !Number.isFinite(time)||!Number.isFinite(observedAt)||observedAt>time)return false;
+ if(observedAt<tacticalObservationTime(e))return false;
+ e.aiKnownX=position.x;e.aiKnownZ=position.z;
+ e.aiKnownY=Number.isFinite(position.feetY)?position.feetY:0;
+ e.aiKnownAt=time;e.aiKnownSource=source;e.aiKnownEvidenceAt=observedAt;
+ return true;
+}
+function tacticalTarget(e,now=Number(game?.t)||0){
+ if(!e?.aiEnabled||!Number.isFinite(e.aiKnownX)||!Number.isFinite(e.aiKnownZ)||
+    !Number.isFinite(e.aiKnownAt)||now-e.aiKnownAt>TACTICAL_MEMORY_SECONDS)return null;
+ return {x:e.aiKnownX,z:e.aiKnownZ,feetY:e.aiKnownY,aiMemory:true};
+}
+function tacticalScan(e,p,g){
+ e.aiEnabled=true;
+ const now=Number(g.t)||0;
+ if(now<(Number(e.aiNextSense)||0))return;
+ // Stagger by ID to avoid raycast spikes when a wave wakes at once.
+ e.aiNextSense=now+.25+((e.id||0)%5)*.047;
+ const dx=p.x-e.x,dz=p.z-e.z,flat=Math.hypot(dx,dz);
+ const range=e.megaBoss?76:e.boss?34:e.airborne?29:TACTICAL_VISION_RANGE;
+ const height=Math.abs((Number(p.feetY)||0)-(Number(e.feetY)||0));
+ const canSee=flat<=range&&height<=(e.megaBoss?76:e.airborne||e.boss?35:13)&&
+   enemyCombatClear(e,p,e.megaBoss?4.75:e.boss?Math.min(2.4,enemyBodyHeight(e)*.62):e.airborne?1.05:1.18,1.05);
+ e.aiVisible=canSee;
+ if(canSee){
+  if(Number.isFinite(e.aiLastSightAt)&&now>e.aiLastSightAt+.06){
+   const elapsed=now-e.aiLastSightAt;
+   e.aiTrackVX=clamp((p.x-((Number.isFinite(e.aiPreviousSightX)?e.aiPreviousSightX:p.x)))/elapsed,-8,8);
+   e.aiTrackVZ=clamp((p.z-((Number.isFinite(e.aiPreviousSightZ)?e.aiPreviousSightZ:p.z)))/elapsed,-8,8);
+  }
+  e.aiLastSightAt=now;e.aiPreviousSightX=p.x;e.aiPreviousSightZ=p.z;
+  tacticalRemember(e,p,now,'seen');
+  if(now>=(Number(e.aiNextRadio)||0)){
+   e.aiNextRadio=now+1.0+((e.id||0)%3)*.13;
+   for(const ally of g.enemies){
+    if(ally===e||ally.dead||ally.buildingGuard&&!ally.guardAwake)continue;
+    if(Math.abs(ally.x-e.x)+Math.abs(ally.z-e.z)>TACTICAL_SQUAD_RADIO_RANGE*2)continue;
+    if(Math.hypot(ally.x-e.x,ally.z-e.z)>TACTICAL_SQUAD_RADIO_RANGE)continue;
+    tacticalRemember(ally,p,now,'radio');
+   }
+  }
+ }else{
+  const noise=g.aiNoise;
+  // Shots have a limited local hearing radius, reduced by solid cover.
+  if(noise&&now-noise.at<1.6){
+   const r=Math.hypot(noise.x-e.x,noise.z-e.z);
+   const maxRange=r<=10?10:18;
+   if(r<=maxRange&&(r<=10||enemyCombatClear(e,noise,1.1,1.05)))
+    tacticalRemember(e,noise,noise.at,'heard');
+  }
+ }
+}
+function tacticalMemoryField(p){
+ if(!p||!game||!mapCells||typeof enemyNavEdge!=='function')return null;
+ const size=mapSize,X=Math.floor(p.x),Z=Math.floor(p.z);
+ if(X<1||Z<1||X>=size-1||Z>=size-1||mapCells[Z]?.[X]!==0)return null;
+ const revision=[game,mapCells,heightCells,deckCells,glReady,worldSolidGrid,
+  worldSolidCount,worldEquipmentGrid(),Number(game.nodesDestroyed)||0,size];
+ if(!tacticalFieldRevision||revision.some((part,i)=>part!==tacticalFieldRevision[i])){
+  tacticalFieldRevision=revision;tacticalFieldCache.clear();
+ }
+ const key=Z*size+X;
+ if(tacticalFieldCache.has(key))return tacticalFieldCache.get(key);
+ // Do not recompute dozens of 109x109 fields in a single mobile frame when
+ // a wave loses contact. Two field builds per half-second is the hard cap.
+ const window=Math.floor((Number(game.t)||0)*2);
+ if(window!==tacticalFieldBudgetWindow){tacticalFieldBudgetWindow=window;tacticalFieldBuilds=0;}
+ if(tacticalFieldBuilds>=2)return null;
+ tacticalFieldBuilds++;
+ const field=new Int16Array(size*size);field.fill(32767);
+ const queue=new Int32Array(size*size);let head=0,tail=0;
+ field[key]=0;queue[tail++]=key;
+ while(head<tail){
+  const cell=queue[head++],x=cell%size,z=(cell/size)|0,d=field[cell]+1;
+  for(const [sx,sz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+   const xx=x+sx,zz=z+sz,at=zz*size+xx;
+   if(xx<1||zz<1||xx>=size-1||zz>=size-1||mapCells[zz][xx]||
+       d>=field[at]||!enemyNavEdge(x,z,xx,zz))continue;
+   field[at]=d;queue[tail++]=at;
+  }
+ }
+ // Bounded LRU. Enemy-specific physical chassis fields remain in the
+ // established profile-aware navigation caches, not this standard field.
+ if(tacticalFieldCache.size>=8)tacticalFieldCache.delete(tacticalFieldCache.keys().next().value);
+ tacticalFieldCache.set(key,field);
+ return field;
+}
+function tacticalPositionOK(e,x,z){
+ if(!Number.isFinite(x)||!Number.isFinite(z)||x<1||z<1||x>=mapSize-1||z>=mapSize-1)return false;
+ const feet=Number(e.feetY)||0;
+ if(Math.abs(floorHeight(x,z)-feet)>.33&&deckHeight(x,z)<feet-.33)return false;
+ return enemyCanOccupy(e,x,z);
+}
+function tacticalPlan(e,p,now){
+ const role=typeof enemyBehaviorRole==='function'?enemyBehaviorRole(e.type):e.type;
+ const ownX=e.x,ownZ=e.z,dx=p.x-ownX,dz=p.z-ownZ;
+ const dist=Math.hypot(dx,dz)||1,ux=dx/dist,uz=dz/dist;
+ // Stage209 owns the survival/counterattack cycle. The legacy fallback is
+ // retained only for standalone older tactical modules.
+ const wounded=e.hp<e.maxhp*.33&&!e.boss&&typeof tacticalDamageResponse!=='function';
+ const reserve=e.guardPostId||e.buildingGuard;
+ // Stage178: a real, physically tested fire-and-cover stance takes priority
+ // over a generic orbit. Never evaluate cover against an unseen live player.
+ if(typeof tacticalMaintainCover==='function'&&tacticalMaintainCover(e,now)){
+  e.aiPlanUntil=now+1.2;return;
+ }
+ let plan='engage',goal=null;
+ // A medic assists the most wounded ally it can physically reach, rather
+ // than ignoring its triage role to circle the player.
+ if(role==='medic'&&!reserve){
+  let best=Infinity;
+  for(const ally of game.enemies){
+   if(ally===e||ally.dead||!(ally.maxhp>0)||ally.hp/ally.maxhp>.73)continue;
+   const space=Math.hypot(ally.x-ownX,ally.z-ownZ);
+   if(space<10&&space>2&&space<best){best=space;goal={x:ally.x,z:ally.z};}
+  }
+  if(goal)plan='support';
+ }
+ if(!goal&&!reserve&&!e.boss&&!e.airborne&&e.aiVisible&&
+    typeof tacticalFindCover==='function'){
+  const cover=tacticalFindCover(e,now);
+  if(cover){
+   e.aiCoverX=cover.x;e.aiCoverZ=cover.z;
+   e.aiPeekX=cover.peekX;e.aiPeekZ=cover.peekZ;
+   e.aiCoverUntil=now+7.0;e.aiCoverThreatX=e.aiKnownX;e.aiCoverThreatZ=e.aiKnownZ;
+   e.aiPeekActive=false;
+   e.aiPeekCooldown=now+.65;
+   e.aiTactic='seek-cover';
+   e.aiGoalX=cover.x;e.aiGoalZ=cover.z;
+   e.aiPlanUntil=now+1.3;return;
+  }
+ }
+ if(!goal&&!reserve&&wounded){
+  plan='retreat';
+  goal={x:ownX-ux*2.8+(-uz)*(e.orbit||1)*1.15,
+        z:ownZ-uz*2.8+ux*(e.orbit||1)*1.15};
+ }
+ if(!goal&&!reserve&&e.aiVisible&&!e.boss&&!e.airborne&&
+    ['shooter','sniper','raider','warden','artillery','medic'].includes(role)&&dist>3.7&&dist<17){
+  // Different IDs adopt complementary left/hold/right sectors. Distinct
+  // slots prevent every member of a squad from choosing the same flank.
+  const lane=typeof tacticalSquadLane==='function'?tacticalSquadLane(e,now):((e.id||0)%3)-1;
+  if(lane!==0){
+   plan=lane<0?'flank-left':'flank-right';
+   const coordinated=typeof tacticalCommandFlank==='function'?
+     tacticalCommandFlank(e,p,lane,now):null;
+   const lateral=2.9*(role==='sniper'?1.35:1);
+   goal=coordinated||{x:ownX+ux*(dist>8?1.5:.5)-uz*lane*lateral,
+         z:ownZ+uz*(dist>8?1.5:.5)+ux*lane*lateral};
+  }else plan='hold';
+ }
+ if(goal){
+  // A tactical point is only usable when the actor can actually get there
+  // on its current surface. On blocked/upper-deck routes, leave control to
+  // the verified multi-floor pathfinder; never teleport or force a fall.
+  if(!tacticalPositionOK(e,goal.x,goal.z)||
+      !enemyDirectRoute(e,{x:goal.x,z:goal.z,feetY:e.feetY}))goal=null;
+ }
+ e.aiTactic=plan;
+ e.aiGoalX=goal?.x??null;e.aiGoalZ=goal?.z??null;
+ e.aiPlanUntil=now+1.15+((e.id||0)%5)*.11;
+}
+function tacticalHeading(e,p,seen,now){
+ if(!e.aiEnabled)return {target:p,heading:enemyHeading(e,p),seen:true};
+ const known=tacticalTarget(e,now);
+ // An obscured robot may deliberately stay behind a real obstacle and then
+ // peek. It never peeks using the player's unseen current coordinates.
+ if(typeof tacticalCoverHeading==='function'){
+  const cover=tacticalCoverHeading(e,known,seen,now);
+  if(cover)return cover;
+ }
+ if(!known)return {target:null,heading:{dx:0,dz:0},seen:false};
+ if(!seen){
+  e.aiTactic=e.aiKnownSource==='hit'?'pursue-impact':'investigate';
+  // Do not use a direction field that targets the unseen, ACTUAL player.
+  return {target:known,heading:enemyHeading(e,known),seen:false};
+ }
+ if(!Number.isFinite(e.aiPlanUntil)||e.aiPlanUntil<=now)
+  tacticalPlan(e,p,now);
+ const hasGoal=Number.isFinite(e.aiGoalX)&&Number.isFinite(e.aiGoalZ)&&
+     Math.hypot(e.aiGoalX-e.x,e.aiGoalZ-e.z)>.57;
+ const target=hasGoal?{x:e.aiGoalX,z:e.aiGoalZ,feetY:e.feetY,aiMemory:true}:p;
+ const nav=hasGoal?(()=>{
+  const dx=target.x-e.x,dz=target.z-e.z,mag=Math.hypot(dx,dz)||1;
+  return {dx:dx/mag,dz:dz/mag};
+ })():enemyHeading(e,p);
+ return {target,heading:nav,seen:true};
+}
+function tacticalCanFire(e){return !e.aiEnabled||!!e.aiVisible;}
+// STAGE178 — physically verified cover, bounded peek windows and local fireteams.
+// No new combat damage, artificial armour or supernatural knowledge of the
+// player's coordinates. Every tactical destination is reached by enemyMove,
+// whose swept body collision and floor/deck constraints stay authoritative.
+const TACTICAL_COVER_ROLES=Object.freeze(['shooter','sniper','warden','artillery','medic']);
+let tacticalCoverBudgetScene=null,tacticalCoverBudgetSlot=-1,tacticalCoverBudgetCount=0;
+const TACTICAL_COVER_SCAN_CAP=2; // at most two expensive cover searches per .5s
+function tacticalSquadLane(e,now){
+ const legacy=((Number(e.id)||0)%3)-1;
+ if(!game?.enemies?.includes(e)||e.boss||e.airborne||e.guardPostId)return legacy;
+ const memory=tacticalTarget(e,now);
+ if(!memory)return legacy;
+ // Only allies with their own current, local contact may coordinate. A
+ // disconnected soldier cannot join an omniscient global shared plan.
+ const squad=game.enemies.filter(a=>!a.dead&&!a.boss&&!a.airborne&&!a.guardPostId&&
+  a.aiEnabled&&tacticalTarget(a,now)&&
+  Math.hypot(a.x-e.x,a.z-e.z)<=8.5&&
+  Math.abs((a.feetY||0)-(e.feetY||0))<1.5&&
+  Math.hypot(a.aiKnownX-memory.x,a.aiKnownZ-memory.z)<3.5);
+ if(squad.length<2)return legacy;
+ squad.sort((a,b)=>(a.id||0)-(b.id||0));
+ const index=squad.indexOf(e);
+ if(index<0)return legacy;
+ // Anchor holds the fire lane, the next two members take opposite flanks.
+ // More than three members alternate between support and staggered flanks.
+ const lane=[0,-1,1,0,-1,1][index%6];
+ e.aiSquadTask=lane===0?'anchor':lane<0?'left':'right';
+ e.aiSquadLeader=squad[0].id;
+ return lane;
+}
+// Medics must interrupt even an ALREADY ACTIVE shelter manoeuvre when a
+// nearby teammate urgently needs assistance, not merely avoid new cover.
+function tacticalMedicNeedsSupport(e){
+ const role=typeof enemyBehaviorRole==='function'?enemyBehaviorRole(e.type):e.type;
+ if(role!=='medic')return false;
+ return !!game?.enemies?.some(a=>a!==e&&!a.dead&&a.maxhp>0&&
+  a.hp/a.maxhp<=.73&&Math.hypot(a.x-e.x,a.z-e.z)<10&&
+  Math.hypot(a.x-e.x,a.z-e.z)>2);
+}
+function tacticalCoverEligible(e,now){
+ if(!e?.aiEnabled||!e.aiVisible||e.airborne||e.boss||e.guardPostId||
+   e.buildingGuard||e.bossCoreGuard||e.dead||e.stun>0)return false;
+ const role=typeof enemyBehaviorRole==='function'?enemyBehaviorRole(e.type):e.type;
+ if(!TACTICAL_COVER_ROLES.includes(role))return false;
+ // Triage is a higher-priority job than finding private shelter. Otherwise
+ // the new cover planner would starve Stage177 medic support behaviour.
+ if(tacticalMedicNeedsSupport(e))return false;
+ if(!Number.isFinite(e.aiLastSightAt)||now-e.aiLastSightAt>.60)return false;
+ const known=tacticalTarget(e,now);
+ if(!known||Math.abs((e.feetY||0)-(known.feetY||0))>4.5)return false;
+ const range=Math.hypot(known.x-e.x,known.z-e.z);
+ return range>=4&&range<=Math.min(18,(Number(e.range)||18)+4);
+}
+function tacticalCoverProbe(e,x,z){
+ // A disposable object avoids modifying the actual actor's path cache while
+ // probing a second route, or changing its physics state before moving.
+ return {...e,x,z,feetY:e.feetY};
+}
+function tacticalCoverRoute(e,point){
+ return tacticalPositionOK(e,point.x,point.z)&&
+  enemyDirectRoute(e,{x:point.x,z:point.z,feetY:e.feetY});
+}
+function tacticalCoverPeek(e,c,known){
+ const cActor=tacticalCoverProbe(e,c.x,c.z);
+ const dx=known.x-c.x,dz=known.z-c.z,mag=Math.hypot(dx,dz)||1;
+ const ux=dx/mag,uz=dz/mag;
+ const points=[
+  [c.x+ux*1.25,c.z+uz*1.25],
+  [c.x-uz*1.35,c.z+ux*1.35],
+  [c.x+uz*1.35,c.z-ux*1.35],
+  [c.x+ux*1.0-uz*.85,c.z+uz*1.0+ux*.85],
+  [c.x+ux*1.0+uz*.85,c.z+uz*1.0-ux*.85]
+ ];
+ if(Math.hypot(e.x-c.x,e.z-c.z)<2.65)points.push([e.x,e.z]);
+ for(const [x,z] of points){
+  if(!tacticalPositionOK(e,x,z))continue;
+  const peek={x,z,feetY:e.feetY};
+  if(!enemyDirectRoute(cActor,peek))continue;
+  if(!enemyCombatClear(tacticalCoverProbe(e,x,z),known,1.18,1.05))continue;
+  return {x,z};
+ }
+ return null;
+}
+function tacticalFindCover(e,now){
+ if(!tacticalCoverEligible(e,now))return null;
+ if(tacticalCoverBudgetScene!==game){
+  tacticalCoverBudgetScene=game;tacticalCoverBudgetSlot=-1;tacticalCoverBudgetCount=0;
+ }
+ const slot=Math.floor(now*2);
+ if(slot!==tacticalCoverBudgetSlot){tacticalCoverBudgetSlot=slot;tacticalCoverBudgetCount=0;}
+ if(tacticalCoverBudgetCount>=TACTICAL_COVER_SCAN_CAP)return null;
+ tacticalCoverBudgetCount++;
+ const known=tacticalTarget(e,now);
+ // Search local, reachable cover only. Never seek a fortification through a
+ // wall, a non-walkable ledge or another building's inaccessible floor.
+ let best=null;
+ const base=Math.atan2(known.z-e.z,known.x-e.x);
+ for(const radius of [1.8,3.15])for(let i=0;i<10;i++){
+  const angle=base+(i+.5)*Math.PI*2/10;
+  const x=e.x+radius*Math.cos(angle),z=e.z+radius*Math.sin(angle);
+  if(!tacticalCoverRoute(e,{x,z}))continue;
+  // A cover point must *actually* interrupt a 3D projectile sightline.
+  if(enemyCombatClear(tacticalCoverProbe(e,x,z),known,1.18,1.05))continue;
+  // Do not stack several bodies behind the same thin shelter.
+  if(game.enemies.some(a=>a!==e&&!a.dead&&
+    (Math.hypot(a.x-x,a.z-z)<.95||
+     Number.isFinite(a.aiCoverX)&&Math.hypot(a.aiCoverX-x,a.aiCoverZ-z)<1.65)))continue;
+  const c={x,z},peek=tacticalCoverPeek(e,c,known);
+  if(!peek)continue;
+  const toPlayer=Math.hypot(known.x-x,known.z-z);
+  if(toPlayer<2.6)continue;
+  const score=radius*.32+Math.hypot(x-peek.x,z-peek.z)*.30+
+   Math.abs(toPlayer- Math.min(Number(e.range)||8,11))*.045;
+  if(!best||score<best.score)best={...c,peekX:peek.x,peekZ:peek.z,score};
+ }
+ return best;
+}
+function tacticalClearCover(e){
+ e.aiCoverX=null;e.aiCoverZ=null;e.aiPeekX=null;e.aiPeekZ=null;
+ e.aiCoverUntil=0;e.aiPeekActive=false;e.aiPeekStarted=0;
+ e.aiPeekCooldown=0;
+}
+function tacticalMaintainCover(e,now){
+ if(tacticalMedicNeedsSupport(e)){tacticalClearCover(e);return false;}
+ if(!Number.isFinite(e.aiCoverX)||!Number.isFinite(e.aiCoverZ)||
+    !Number.isFinite(e.aiPeekX)||!Number.isFinite(e.aiPeekZ))return false;
+ const known=tacticalTarget(e,now);
+ if(!known||now>=e.aiCoverUntil||
+   Math.hypot(known.x-(Number(e.aiCoverThreatX)||known.x),
+              known.z-(Number(e.aiCoverThreatZ)||known.z))>4.0||
+   !tacticalPositionOK(e,e.aiCoverX,e.aiCoverZ)||
+   !tacticalPositionOK(e,e.aiPeekX,e.aiPeekZ)){
+  tacticalClearCover(e);return false;
+ }
+ // The old cover might become unreachable after a reactor was destroyed,
+ // a drawbridge changed or an equipment object moved.
+ const destination=e.aiPeekActive?{x:e.aiPeekX,z:e.aiPeekZ}:
+  {x:e.aiCoverX,z:e.aiCoverZ};
+ if(!enemyDirectRoute(e,{...destination,feetY:e.feetY})){
+  tacticalClearCover(e);return false;
+ }
+ e.aiPlanUntil=now+1.2;
+ return true;
+}
+function tacticalCoverHeading(e,known,seen,now){
+ // This runs before the throttled planner. A medic must not keep peeking at
+ // an enemy while a teammate is bleeding in the same room.
+ if(tacticalMedicNeedsSupport(e)){tacticalClearCover(e);e.aiPlanUntil=0;return null;}
+ if(!Number.isFinite(e.aiCoverX)||!Number.isFinite(e.aiCoverZ))return null;
+ if(!known||now>=e.aiCoverUntil){tacticalClearCover(e);return null;}
+ const atCover=Math.hypot(e.x-e.aiCoverX,e.z-e.aiCoverZ)<.52;
+ const atPeek=Math.hypot(e.x-e.aiPeekX,e.z-e.aiPeekZ)<.57;
+ if(e.aiPeekActive){
+  // Immediately return to protection after a shot. Do not keep an immobile
+  // robot exposed during its whole reload interval.
+  if((atPeek&&e.attack>.45)||now-e.aiPeekStarted>2.4){
+   e.aiPeekActive=false;e.aiPeekCooldown=now+.65;
+  }
+ }else if(atCover&&now>=(e.aiPeekCooldown||0)&&e.attack<.38){
+  e.aiPeekActive=true;e.aiPeekStarted=now;
+ }
+ const goal=e.aiPeekActive?{x:e.aiPeekX,z:e.aiPeekZ,feetY:e.feetY,aiMemory:true}:
+  {x:e.aiCoverX,z:e.aiCoverZ,feetY:e.feetY,aiMemory:true};
+ e.aiGoalX=goal.x;e.aiGoalZ=goal.z;
+ e.aiTactic=e.aiPeekActive?'peek':'cover';
+ // Keep all locomotion behind the existing physical controller. Re-check
+ // routes at planning intervals; never force a direct move through walls.
+ const dx=goal.x-e.x,dz=goal.z-e.z,mag=Math.hypot(dx,dz);
+ const heading=mag<.28?{dx:0,dz:0}:{dx:dx/mag,dz:dz/mag};
+ return {target:goal,heading,seen:!!seen};
+}
+// STAGE179 — observed-state commander tactics and physically validated fireteam flanks.
+// No new projectiles, damage, spawning, navigation shortcuts or invisible target tracking.
+// Command decisions are deterministic and rate-limited, and never bypass enemyMove.
+const TACTICAL_COMMAND_CAP=2;
+let tacticalCommandScene=null,tacticalCommandHalfSecond=-1,tacticalCommandCount=0;
+function tacticalCommandBudget(now){
+ if(tacticalCommandScene!==game){tacticalCommandScene=game;tacticalCommandHalfSecond=-1;tacticalCommandCount=0;}
+ const bucket=Math.floor(now*2);
+ if(bucket!==tacticalCommandHalfSecond){tacticalCommandHalfSecond=bucket;tacticalCommandCount=0;}
+ if(tacticalCommandCount>=TACTICAL_COMMAND_CAP)return false;
+ tacticalCommandCount++;return true;
+}
+function tacticalCommandGoalLegal(e,x,z,threat){
+ if(!Number.isFinite(x)||!Number.isFinite(z)||!tacticalPositionOK(e,x,z))return false;
+ const goal={x,z,feetY:e.feetY};
+ if(!enemyDirectRoute(e,goal))return false;
+ // Two actors cannot book the same lane. Check both current positions and
+ // reserved tactical destinations; avoid crowding near corners and stairs.
+ return !game.enemies.some(a=>a!==e&&!a.dead&&
+  Math.abs((a.feetY||0)-(e.feetY||0))<1.4&&
+  (Math.hypot(a.x-x,a.z-z)<Math.max(1.05,Number(e.radius||.48)+Number(a.radius||.48))||
+   Number.isFinite(a.aiGoalX)&&Number.isFinite(a.aiGoalZ)&&
+    Math.hypot(a.aiGoalX-x,a.aiGoalZ-z)<1.4));
+}
+// Stage178 assigns local anchor / left / right. Stage179 makes the resulting
+// flank an actually reserved, reachable position instead of a blind offset.
+function tacticalCommandFlank(e,known,lane,now){
+ if(!e?.aiVisible||!known||!lane||e.boss||e.airborne||e.buildingGuard||
+    e.guardPostId||e.bossCoreGuard||tacticalMedicNeedsSupport(e))return null;
+ const peers=game.enemies.filter(a=>a!==e&&!a.dead&&!a.boss&&!a.airborne&&
+  a.aiEnabled&&tacticalTarget(a,now)&&
+  Math.abs((a.feetY||0)-(e.feetY||0))<1.5&&
+  Math.hypot(a.x-e.x,a.z-e.z)<8.5&&
+  Math.hypot(a.aiKnownX-known.x,a.aiKnownZ-known.z)<3.5);
+ if(!peers.length)return null;
+ const vx=known.x-e.x,vz=known.z-e.z,dist=Math.hypot(vx,vz);
+ if(dist<4||dist>18)return null;
+ const ux=vx/dist,uz=vz/dist;
+ // Keep each candidate close to this robot and on its actual deck. Never
+ // route through a wall to take a nominally ideal flank.
+ for(const [fwd,side] of [[1.35,2.65],[.55,3.2],[2.0,1.8],[.2,2.1]]){
+  const x=e.x+ux*fwd-uz*side*lane;
+  const z=e.z+uz*fwd+ux*side*lane;
+  if(tacticalCommandGoalLegal(e,x,z,known))return {x,z};
+ }
+ return null;
+}
+const TACTICAL_BOSS_MODES=Object.freeze([
+ 'hunter','barrage','hive','interceptor','bulwark','flanker','gravity','archon'
+]);
+function tacticalBossStyle(e){
+ return TACTICAL_BOSS_MODES[((Number(e.variant)||0)%8+8)%8];
+}
+// Bosses take a small number of physically checked, short lateral reposition
+// steps. Their existing pathfinder and collision-controlled enemyMove stay in
+// charge; a failed route leaves the original boss behaviour unchanged.
+function tacticalBossGuidance(e,observed,now){
+ if(!e?.boss||e.megaBoss||e.airborne||e.dead||!e.aiEnabled)return null;
+ const memory=tacticalTarget(e,now);
+ if(!memory||!observed||!Number.isFinite(observed.x)||!Number.isFinite(observed.z))return null;
+ if(!e.aiVisible){e.aiBossGoalUntil=0;return null;}
+ const gap=Math.hypot(observed.x-e.x,observed.z-e.z);
+ const role=tacticalBossStyle(e);
+ const retreat=(role==='interceptor'||role==='barrage'||role==='archon')&&gap<6.5;
+ const flank=['hunter','interceptor','flanker','archon','gravity'].includes(role)&&gap>=5&&gap<=17;
+ if(!retreat&&!flank){e.aiBossGoalUntil=0;return null;}
+ const oldGoal=Number.isFinite(e.aiBossGoalX)&&Number.isFinite(e.aiBossGoalZ)&&
+  now<(Number(e.aiBossGoalUntil)||0)&&
+  Math.hypot(memory.x-(Number(e.aiBossThreatX)||memory.x),
+             memory.z-(Number(e.aiBossThreatZ)||memory.z))<3.0&&
+  Math.hypot(e.aiBossGoalX-e.x,e.aiBossGoalZ-e.z)>.50;
+ if(oldGoal){
+  const dx=e.aiBossGoalX-e.x,dz=e.aiBossGoalZ-e.z,d=Math.hypot(dx,dz)||1;
+  return {target:{x:e.aiBossGoalX,z:e.aiBossGoalZ,feetY:e.feetY,aiMemory:true},
+    heading:{dx:dx/d,dz:dz/d}};
+ }
+ e.aiBossGoalUntil=0;
+ if(!tacticalCommandBudget(now))return null;
+ const ux=(observed.x-e.x)/(gap||1),uz=(observed.z-e.z)/(gap||1);
+ const direction=((Number(e.bossSkin)||Number(e.id)||0)%2===0)?1:-1;
+ const steps=retreat?[[2.5,1.4],[1.8,-1.8]]:
+   [[.75,2.75],[1.4,3.1],[.35,2.0]];
+ for(const [forward,lateral] of steps){
+  const x=e.x+(retreat?-ux*forward:ux*forward)-uz*direction*lateral;
+  const z=e.z+(retreat?-uz*forward:uz*forward)+ux*direction*lateral;
+  if(!tacticalCommandGoalLegal(e,x,z,memory))continue;
+  e.aiBossGoalX=x;e.aiBossGoalZ=z;e.aiBossGoalUntil=now+2.35;
+  e.aiBossThreatX=memory.x;e.aiBossThreatZ=memory.z;
+  e.aiBossTactic=retreat?'reposition':'lateral';
+  const dx=x-e.x,dz=z-e.z,d=Math.hypot(dx,dz)||1;
+  return {target:{x,z,feetY:e.feetY,aiMemory:true},heading:{dx:dx/d,dz:dz/d}};
+ }
+ e.aiBossTactic='hold';return null;
+}
+// Situational selection is deliberately restricted to each original boss
+// variant's existing attack repertoire. No faster cooldowns or stronger hits.
+function tacticalBossAttack(e,target,basePattern){
+ if(!e?.boss||e.megaBoss||!e.aiVisible||!target)return basePattern;
+ const style=tacticalBossStyle(e);
+ const dz=Math.abs((Number(target.feetY)||0)-(Number(e.feetY)||0));
+ const range=Math.hypot(target.x-e.x,target.z-e.z);
+ const high=dz>3.2,close=range<5.1;
+ switch(style){
+ case 'hunter':return high?4:close?1:basePattern; // radial / direct
+ case 'barrage':return high?6:close?2:basePattern; // darts / bomb
+ case 'hive':return 2; // retain unique medical/hive bolt
+ case 'interceptor':return close?5:high?7:basePattern;
+ case 'bulwark':return high?6:close?2:basePattern;
+ case 'flanker':return 3; // original ring attack only
+ case 'gravity':return high?6:close?1:basePattern;
+ case 'archon':return high?6:close?1:basePattern;
+ default:return basePattern;
+ }
+}
+// Share ONLY an observation from the commander's own memory, including its
+// ORIGINAL timestamp. Never publish the live player position or wake dormant
+// garrison posts on the far side of the arena.
+function tacticalBossSignal(e,now){
+ if(!e?.boss||e.megaBoss||e.dead||!e.aiEnabled||(!e.aiVisible&&e.aiKnownSource!=='hit')||
+    now<(Number(e.aiNextBossSignal)||0))return 0;
+ const known=tacticalTarget(e,now);
+ const maxAge=e.aiVisible?.55:2.5;
+ if(!known||now-(Number(e.aiKnownAt)||0)>maxAge)return 0;
+ e.aiNextBossSignal=now+1.7+((Number(e.id)||0)%3)*.11;
+ let relayed=0;
+ for(const a of game.enemies){
+  if(a===e||a.dead||a.boss||a.buildingGuard&&!a.guardAwake||
+     a.guardPostId&&!a.guardAwake||Math.abs((a.feetY||0)-(e.feetY||0))>4||
+     Math.hypot(a.x-e.x,a.z-e.z)>10.5)continue;
+  if(tacticalObservationTime(a)>=tacticalObservationTime(e))continue;
+  if(tacticalRemember(a,known,e.aiKnownAt,'commander',tacticalObservationTime(e))&&++relayed>=4)break;
+ }
+ return relayed;
+}
+// STAGE180 — observed-player tactical phases for EXISTING grounded boss attacks.
+// Three behavioural states; no fresh weapons, projectiles, damage or cooldowns.
+// The original scripted airborne Leviathan uses its own controller unchanged.
+const TACTICAL_PHASE_BOSS_PALETTES=Object.freeze([
+ Object.freeze([1,4]),Object.freeze([2,6]),Object.freeze([2]),
+ Object.freeze([5,7]),Object.freeze([2,6]),Object.freeze([3]),
+ Object.freeze([1,6]),Object.freeze([0,1,2,3,4,5,6])
+]);
+const TACTICAL_PHASE_AIR=Object.freeze([4,2,2,7,2,3,6,6]);
+const TACTICAL_PHASE_PRESSURE=Object.freeze([1,6,2,5,6,3,1,3]);
+function tacticalBossPhase(e){
+ if(!e?.boss||e.megaBoss||e.airborne||e.dead)return 0;
+ const max=Number(e.maxhp)||0,hp=Number(e.hp);
+ if(!(max>0)||!Number.isFinite(hp))return 1;
+ const fraction=Math.max(0,Math.min(1,hp/max));
+ return fraction>.70?1:fraction>.35?2:3;
+}
+function tacticalBossPhaseObserve(e,now){
+ const phase=tacticalBossPhase(e);
+ if(!phase)return 0;
+ const previous=Number(e.aiProtocolPhase)||1;
+ if(previous!==phase){
+  e.aiProtocolPhase=phase;
+  e.aiPhaseGoalUntil=0;
+  e.aiPhaseGoalRetry=0;
+ }else e.aiProtocolPhase=phase;
+ // The observed position and ORIGINAL timestamp come only from tacticalScan.
+ // An out-of-sight player cannot refresh the tracking signal here.
+ const known=typeof tacticalTarget==='function'?tacticalTarget(e,now):null;
+ const fresh=!!e.aiEnabled&&!!e.aiVisible&&!!known&&
+  Number.isFinite(e.aiKnownAt)&&now>=e.aiKnownAt&&now-e.aiKnownAt<.55;
+ if(!fresh){
+  e.aiPhaseStationary=0;e.aiPhaseSampleAt=null;e.aiPhaseGoalUntil=0;
+  return phase;
+ }
+ const oldAt=Number(e.aiPhaseSampleAt);
+ if(!Number.isFinite(oldAt)||e.aiPhaseSampleAt===null||now<oldAt||now-oldAt>=1.8){
+  e.aiPhaseSampleX=known.x;e.aiPhaseSampleZ=known.z;
+  e.aiPhaseSampleAt=now;e.aiPhaseStationary=0;
+ }else if(now-oldAt>=.38){
+  const moved=Math.hypot(known.x-(Number(e.aiPhaseSampleX)||known.x),
+                         known.z-(Number(e.aiPhaseSampleZ)||known.z));
+  e.aiPhaseStationary=moved<.48?
+   Math.min(3,(Number(e.aiPhaseStationary)||0)+Math.min(.75,now-oldAt)):0;
+  e.aiPhaseSampleX=known.x;e.aiPhaseSampleZ=known.z;e.aiPhaseSampleAt=now;
+ }
+ e.aiPhaseLastContact=now;
+ return phase;
+}
+// A boss chooses only from the finite set of attacks it already owned before
+// Stage180. Pressure is based on an actually stationary *visible* player,
+// NOT how much armour/credits the player purchased or the player behind walls.
+function tacticalBossPhaseAttack(e,observed,baseline,now){
+ const phase=tacticalBossPhase(e);
+ if(phase<2||!e.aiEnabled||!e.aiVisible||!observed||
+    !Number.isFinite(e.aiKnownAt)||now-e.aiKnownAt>.55)return baseline;
+ const variant=((Number(e.variant)||0)%8+8)%8;
+ const legal=TACTICAL_PHASE_BOSS_PALETTES[variant];
+ const normal=legal.includes(baseline)?baseline:legal[0];
+ if(legal.length===1)return normal;
+ const gap=Math.hypot(observed.x-e.x,observed.z-e.z);
+ const rise=Math.abs((Number(observed.feetY)||0)-(Number(e.feetY)||0));
+ const volley=Math.max(0,Math.floor(Number(e.aiPhaseVolleys)||0));
+ let choice=normal;
+ if(rise>3.2){
+  // Counter flight with an ALREADY EXISTING directional attack where possible.
+  choice=TACTICAL_PHASE_AIR[variant];
+ }else if(phase===3&&(Number(e.aiPhaseStationary)||0)>=1.2&&gap<16){
+  // Visible entrenched pilots can be pressured, but alternate shots still
+  // leave room for dodging. No magic cover penetration.
+  choice=volley%3!==1?TACTICAL_PHASE_PRESSURE[variant]:normal;
+ }else if(phase===3&&gap<5.2){
+  choice=TACTICAL_PHASE_PRESSURE[variant];
+ }else if(volley%3===2){
+  // Phase II+ does not degenerate to the same perfect counter every shot.
+  choice=legal[(legal.indexOf(normal)+1)%legal.length];
+ }
+ return legal.includes(choice)?choice:normal;
+}
+function tacticalBossPhaseShot(e,pattern){
+ if(!e||!e.boss||e.megaBoss)return;
+ e.aiPhaseVolleys=Math.min(1000000,(Math.floor(Number(e.aiPhaseVolleys)||0)+1));
+ e.aiPhaseLastPattern=pattern;
+}
+// In the final tactical state, normally stationary commanders may relocate
+// slightly against a VISIBLE camper. Uses the shared Stage179 path/occupancy
+// checks and the same 2-command-searches-per-half-second budget.
+function tacticalBossPhaseMove(e,observed,now){
+ const phase=tacticalBossPhase(e);
+ if(phase!==3||!e.aiEnabled||!e.aiVisible||!observed||
+    !Number.isFinite(e.aiKnownAt)||now-e.aiKnownAt>.55||
+    (Number(e.aiPhaseStationary)||0)<.95||!e.boss||e.megaBoss)return null;
+ const role=((Number(e.variant)||0)%8+8)%8;
+ // More mobile variants already have real short route guidance in Stage179;
+ // do not override or compete with it here.
+ if(![1,2,4].includes(role))return null;
+ const gap=Math.hypot(observed.x-e.x,observed.z-e.z);
+ if(gap<5||gap>15)return null;
+ if(Number.isFinite(e.aiPhaseGoalX)&&Number.isFinite(e.aiPhaseGoalZ)&&
+    now<(Number(e.aiPhaseGoalUntil)||0)&&
+    Math.hypot(e.aiPhaseGoalX-e.x,e.aiPhaseGoalZ-e.z)>.46&&
+    Math.hypot(observed.x-(Number(e.aiPhaseThreatX)||observed.x),
+               observed.z-(Number(e.aiPhaseThreatZ)||observed.z))<2.6){
+  const dx=e.aiPhaseGoalX-e.x,dz=e.aiPhaseGoalZ-e.z,d=Math.hypot(dx,dz)||1;
+  return {target:{x:e.aiPhaseGoalX,z:e.aiPhaseGoalZ,feetY:e.feetY,aiMemory:true},
+    heading:{dx:dx/d,dz:dz/d}};
+ }
+ e.aiPhaseGoalUntil=0;
+ if(now<(Number(e.aiPhaseGoalRetry)||0)||
+    typeof tacticalCommandBudget!=='function'||!tacticalCommandBudget(now))return null;
+ e.aiPhaseGoalRetry=now+1.15;
+ const ux=(observed.x-e.x)/gap,uz=(observed.z-e.z)/gap;
+ const side=((Math.floor(Number(e.id)||0)%2)===0)?1:-1;
+ for(const [forward,lateral] of [[-.3,2.55],[.5,2.1],[-.8,1.9]]){
+  const x=e.x+ux*forward-uz*side*lateral;
+  const z=e.z+uz*forward+ux*side*lateral;
+  if(!tacticalCommandGoalLegal(e,x,z,observed))continue;
+  e.aiPhaseGoalX=x;e.aiPhaseGoalZ=z;e.aiPhaseGoalUntil=now+2.4;
+  e.aiPhaseThreatX=observed.x;e.aiPhaseThreatZ=observed.z;
+  const dx=x-e.x,dz=z-e.z,d=Math.hypot(dx,dz)||1;
+  return {target:{x,z,feetY:e.feetY,aiMemory:true},heading:{dx:dx/d,dz:dz/d}};
+ }
+ return null;
+}
+// STAGE181 — role-specific combat positioning for all 31 existing species.
+// No new weapons, damage, cooldown multipliers, enemy spawns or hidden player
+// coordinates. Movement always goes through the existing physical enemyMove.
+// Identity parameters are deliberate, bounded and stable across saves.
+const TACTICAL_SPECIES=Object.freeze({
+ scout:['harass',2.3,1.6],shooter:['circle',5.5,1.3],brute:['press',1.8,0],
+ sniper:['standoff',9.0,1.9],charger:['cutoff',2.2,1.9],
+ medic:['support',5.3,0],warden:['screen',5.0,1.3],
+ artillery:['standoff',7.1,1.0],raider:['cutoff',3.2,2.4],
+ dockrat:['harass',2.5,1.4],riveter:['circle',5.9,1.5],
+ rammer:['cutoff',2.6,1.6],forgeguard:['screen',5.6,1.4],
+ railstalker:['standoff',9.5,2.2],sapper:['standoff',7.4,1.2],
+ bastion:['press',1.9,0],vaultkeeper:['screen',5.9,1.1],
+ voidrunner:['cutoff',3.7,2.5],eclipseguard:['standoff',10.1,2.4],
+ drone:['air',3.2,6.0],skyhunter:['air',2.9,6.3],skyguard:['air',5.3,8.3],
+ stormray:['air',3.0,7.0],kestrel:['air',3.3,6.5],
+ cinderwing:['air',5.0,8.0],aegisfly:['air',5.7,8.6],
+ prismray:['air',6.5,9.8],sickle:['air',2.7,6.4],
+ mantaray:['air',5.0,8.2],zenith:['air',7.1,11.0],
+ nightjar:['air',3.4,7.8]
+});
+let tacticalSpeciesScene=null,tacticalSpeciesWindow=-1,tacticalSpeciesScans=0;
+const TACTICAL_SPECIES_SCAN_LIMIT=2;
+function tacticalSpeciesProfile(e){return TACTICAL_SPECIES[e?.type]||null;}
+function tacticalSpeciesBudget(now){
+ if(tacticalSpeciesScene!==game){tacticalSpeciesScene=game;tacticalSpeciesWindow=-1;tacticalSpeciesScans=0;}
+ const bucket=Math.floor(now*2);
+ if(bucket!==tacticalSpeciesWindow){tacticalSpeciesWindow=bucket;tacticalSpeciesScans=0;}
+ if(tacticalSpeciesScans>=TACTICAL_SPECIES_SCAN_LIMIT)return false;
+ tacticalSpeciesScans++;return true;
+}
+function tacticalSpeciesClear(e){
+ e.aiSpeciesGoalX=null;e.aiSpeciesGoalZ=null;e.aiSpeciesUntil=0;
+ e.aiSpeciesMode='';
+}
+function tacticalSpeciesHeading(e,now){
+ const profile=tacticalSpeciesProfile(e);
+ if(!profile||profile[0]==='air'||!e?.aiEnabled||!e.aiVisible||
+    e.dead||e.boss||e.airborne||e.stun>0||e.buildingGuard||e.guardPostId||
+    e.bossCoreGuard||!game?.enemies?.includes(e)||
+    ['cover','peek','seek-cover','support','retreat','flank-left','flank-right'].includes(e.aiTactic)||
+    e.hp<e.maxhp*.34||tacticalMedicNeedsSupport(e)){
+  if(Number.isFinite(e?.aiSpeciesGoalX))tacticalSpeciesClear(e);
+  return null;
+ }
+ // Do not use a remembered or live player position if this sensor has not
+ // confirmed visibility. Scan timestamps remain owned by Stage177.
+ const known=tacticalTarget(e,now);
+ if(!known||now-(Number(e.aiKnownAt)||0)>.65){tacticalSpeciesClear(e);return null;}
+ let valid=Number.isFinite(e.aiSpeciesGoalX)&&Number.isFinite(e.aiSpeciesGoalZ)&&
+   now<(Number(e.aiSpeciesUntil)||0)&&
+   Math.hypot(e.aiSpeciesGoalX-e.x,e.aiSpeciesGoalZ-e.z)>.36&&
+   Math.hypot(known.x-(Number(e.aiSpeciesThreatX)||known.x),
+              known.z-(Number(e.aiSpeciesThreatZ)||known.z))<2.5;
+ if(!valid){
+  tacticalSpeciesClear(e);
+  const mode=profile[0],range=Math.hypot(known.x-e.x,known.z-e.z);
+  // Non-manoeuvring support/heavy classes must NOT consume a route-scan slot.
+  if(range<2||range>17.5||mode==='support'||mode==='press')return null;
+  const ux=(known.x-e.x)/(range||1),uz=(known.z-e.z)/(range||1);
+  const orientation=(Number(e.orbit)||1)>=0?1:-1;
+  let options=[];
+  if(mode==='standoff'&&range<profile[1])
+   options=[[ -1.6,profile[2]*orientation],[-1.25,-profile[2]*orientation],[-.9,0]];
+  else if(mode==='screen'&&range>profile[1]+1.2)
+   options=[[1.0,profile[2]*orientation],[1.0,-profile[2]*orientation]];
+  else if(mode==='circle'&&range>=3.8&&range<=11.5)
+   options=[[.35,profile[2]*orientation],[.25,-profile[2]*orientation]];
+  else if(mode==='harass'&&range>=3.5&&range<12)
+   options=[[1.1,profile[2]*orientation],[.9,-profile[2]*orientation]];
+  else if(mode==='cutoff'&&range>=4.5&&range<14)
+   options=[[1.25,profile[2]*orientation],[.7,-profile[2]*orientation]];
+  // Spend the shared mobile budget only when a concrete physical route
+  // needs probing; otherwise let another specialist use this half-second.
+  if(!options.length||now<(Number(e.aiSpeciesNext)||0)||
+     !tacticalSpeciesBudget(now))return null;
+  e.aiSpeciesNext=now+1.1+((Number(e.id)||0)%4)*.18;
+  for(const [forward,lateral] of options){
+   const x=e.x+ux*forward-uz*lateral,z=e.z+uz*forward+ux*lateral;
+   if(!tacticalCommandGoalLegal(e,x,z,known))continue;
+   e.aiSpeciesGoalX=x;e.aiSpeciesGoalZ=z;e.aiSpeciesUntil=now+1.95;
+   e.aiSpeciesThreatX=known.x;e.aiSpeciesThreatZ=known.z;
+   e.aiSpeciesMode=mode;valid=true;break;
+  }
+ }
+ if(!valid)return null;
+ const dx=e.aiSpeciesGoalX-e.x,dz=e.aiSpeciesGoalZ-e.z,d=Math.hypot(dx,dz);
+ if(d<=.36){tacticalSpeciesClear(e);return null;}
+ return {target:{x:e.aiSpeciesGoalX,z:e.aiSpeciesGoalZ,feetY:e.feetY,aiMemory:true},
+  heading:{dx:dx/d,dz:dz/d},seen:true};
+}
+function tacticalAirBand(e){
+ const profile=tacticalSpeciesProfile(e);
+ return profile&&profile[0]==='air'?{near:profile[1],far:profile[2]}:{near:3.2,far:6.0};
+}
+// The legacy mover may make a tiny tangent step into a particularly tight
+// Stage100 wall corner. Specialist moves are speculative until the entire
+// actual mesh-height body passes the post-step world collision test.
+function tacticalSpeciesMove(e,dx,dz,r){
+ const x=e.x,z=e.z,feet=e.feetY;
+ enemyMove(e,dx,dz,r);
+ if(worldSolidBodyCollision(e.x,e.z,enemyBodyRadius(e),e.feetY,enemyBodyHeight(e))){
+  e.x=x;e.z=z;e.feetY=feet;
+  tacticalSpeciesClear(e);
+  e.aiSpeciesNext=(Number(game?.t)||0)+1.1;
+  return false;
+ }
+ return true;
+}
+// Stage209: impact evidence and finite survival manoeuvres. All new state is
+// scalar/plain data owned by the actor/projectile; no global player tracking.
+// No health, damage, weapon range, firing rate or movement-speed buffs.
+function tacticalDamageNotice(e,source,now){
+ if(!e||e.dead||!Number.isFinite(now))return;
+ const fresh=!Number.isFinite(e.aiDamageAt)||now-e.aiDamageAt>2.5||now<e.aiDamageAt;
+ e.aiDamageAt=now;
+ if(fresh){e.aiNextSense=0;e.aiPlanUntil=0;e.aiResponseRetry=0;
+  e.aiPressureSampleAt=now;e.aiPressureSampleX=e.x;e.aiPressureSampleZ=e.z;e.aiPressureSampleY=e.feetY;e.aiPressureStalled=false;
+ }
+ if(!source||!Number.isFinite(source.x)||!Number.isFinite(source.z)||!Number.isFinite(source.feetY))return;
+ // A direct impact gives an approximate bearing/sector of origin. A local
+ // blast gives only the explosion location, NOT the shooter behind cover.
+ const direct=source.kind==='shot'||source.kind==='pulse';
+ const evidence=direct?{x:Math.floor(source.x)+.5,z:Math.floor(source.z)+.5,
+  feetY:Math.round(source.feetY*2)/2}:source;
+ e.aiImpactX=evidence.x;e.aiImpactZ=evidence.z;e.aiImpactY=evidence.feetY;
+ e.aiImpactKind=direct?'shot':'blast';e.aiImpactAt=now;
+ // Do not replace a fresher, real optical fix with a coarse bearing.
+ const old=tacticalTarget(e,now);
+ const launched=Number.isFinite(source.at)?Math.min(source.at,now):now;
+ // A slow rocket must not erase a newer optical/radio/impact observation.
+ const priorEvidence=tacticalObservationTime(e);
+ if(direct&&(!old||!Number.isFinite(priorEvidence)||launched>=priorEvidence)&&
+    !(old&&e.aiKnownSource==='seen'&&now-e.aiKnownAt<.55)){
+  if(!tacticalRemember(e,evidence,now,'hit',launched))return;
+  e.aiHitLaunchAt=launched;
+  if(!old||Math.hypot(old.x-evidence.x,old.z-evidence.z)>2.5||Math.abs(old.feetY-evidence.feetY)>1.5){
+   tacticalClearCover(e);e.aiPlanUntil=0;e.aiResponseGoalUntil=0;
+   e.aiBossGoalUntil=0;e.aiPhaseGoalUntil=0;tacticalSpeciesClear(e);
+  }
+ }
+}
+function tacticalDamageThreat(e,now){
+ const known=tacticalTarget(e,now);
+ // A recent nearby explosion is a local hazard, not a remote player's fix.
+ const localBlast=e.aiImpactKind==='blast'&&!e.aiVisible&&
+  (!known||e.aiImpactAt>e.aiKnownAt);
+ if(known&&!localBlast)return known;
+ if(Number.isFinite(e.aiImpactAt)&&now>=e.aiImpactAt&&now-e.aiImpactAt<=3.2&&
+    Number.isFinite(e.aiImpactX)&&Number.isFinite(e.aiImpactZ)&&Number.isFinite(e.aiImpactY))
+  return {x:e.aiImpactX,z:e.aiImpactZ,feetY:e.aiImpactY,aiMemory:true,hazard:true};
+ return known;
+}
+// Hysteresis prevents a medic's existing heal ticks from switching tactics
+// every frame. Each defence window is followed by a mandatory combat window.
+function tacticalSurvivalWindow(e,threat,now){
+ const fraction=e.maxhp>0?e.hp/e.maxhp:1,prev=Number(e.aiSurvivalLevel)||0;
+ const level=fraction<.20||prev===2&&fraction<.25?2:
+  fraction<.40||prev>0&&fraction<.45?1:0;
+ e.aiSurvivalLevel=level;
+ if(!level||!threat){e.aiSurvivalUntil=0;e.aiSurvivalNext=0;e.aiSurvivalCommitted=false;return 0;}
+ if(e.stun>0)return 0;
+ if(level>prev&&prev>0){e.aiSurvivalUntil=0;e.aiSurvivalNext=0;}
+ if(!Number.isFinite(e.aiSurvivalUntil)||!Number.isFinite(e.aiSurvivalNext)){
+  e.aiSurvivalUntil=0;e.aiSurvivalNext=0;
+ }
+ if(now>=e.aiSurvivalUntil&&now>=e.aiSurvivalNext){
+  const duration=level===2?(e.boss?2.8:3.2):(e.boss?1.6:2.0);
+  e.aiSurvivalUntil=now+duration;e.aiSurvivalNext=e.aiSurvivalUntil+(e.boss?3.4:2.8);
+  e.aiSurvivalCommitted=false;
+  e.aiResponseGoalUntil=0;e.aiResponseRetry=0;
+ }
+ return now<e.aiSurvivalUntil?level:0;
+}
+function tacticalDamageStalled(e,now){
+ if(!Number.isFinite(e.aiDamageAt)||now<e.aiDamageAt||now-e.aiDamageAt>3.5)return false;
+ if(!Number.isFinite(e.aiPressureSampleAt)||now<e.aiPressureSampleAt){
+  e.aiPressureSampleAt=now;e.aiPressureSampleX=e.x;e.aiPressureSampleZ=e.z;e.aiPressureSampleY=e.feetY;e.aiPressureStalled=false;
+ }
+ if(now-e.aiPressureSampleAt>=.85){
+  e.aiPressureStalled=Math.hypot(e.x-e.aiPressureSampleX,e.z-e.aiPressureSampleZ,
+   e.airborne?e.feetY-(Number.isFinite(e.aiPressureSampleY)?e.aiPressureSampleY:e.feetY):0)<.14;
+  e.aiPressureSampleAt=now;e.aiPressureSampleX=e.x;e.aiPressureSampleZ=e.z;e.aiPressureSampleY=e.feetY;
+ }
+ return !!e.aiPressureStalled;
+}
+// Own independent, hard-capped local search budget. Weak key avoids retaining
+// abandoned worlds and automatically isolates new games / restored saves.
+const tacticalResponseBudgets=new WeakMap();
+function tacticalResponseBudgetReset(scene){if(scene)tacticalResponseBudgets.delete(scene);}
+function tacticalResponseBudget(e,now){
+ const slot=Math.floor(now*2);let state=tacticalResponseBudgets.get(game);
+ if(!state){state={slot,count:0,waiting:new Map()};tacticalResponseBudgets.set(game,state);}
+ if(state.slot!==slot){state.slot=slot;state.count=0;}
+ // FIFO among current requests. A bot that used a slot cannot starve the
+ // same later bot every half-second. Old/dead waiters expire in .25 seconds.
+ for(const [id,last] of state.waiting){if(now<last||now-last>.25)state.waiting.delete(id);}
+ const id=e.id;
+ if(!state.waiting.has(id)&&state.waiting.size>=64)return false;
+ state.waiting.set(id,now);
+ if(state.count>=2||state.waiting.keys().next().value!==id)return false;
+ state.waiting.delete(id);state.count++;return true;
+}
+function tacticalResponseClear(e){
+ if(!e.aiResponseMode&&!Number.isFinite(e.aiResponseGoalX))return;
+ e.aiResponseGoalUntil=0;e.aiResponseGoalX=null;e.aiResponseGoalZ=null;
+ e.aiResponseMode=null;e.aiResponseShelter=false;e.aiResponseAirY=null;
+}
+function tacticalResponseProfile(e){
+ if(e.megaBoss)return 'leviathan';
+ if(e.boss)return 'commander';
+ if(e.airborne)return 'air';
+ const role=enemyBehaviorRole(e.type);
+ return ['scout','charger','raider'].includes(role)?'light':
+  ['brute','warden','artillery'].includes(role)?'heavy':
+  role==='sniper'?'sniper':role==='medic'?'medic':'ranged';
+}
+function tacticalResponseFind(e,threat,mode,level,now){
+ const r=enemyBodyRadius(e),h=enemyBodyHeight(e),feet=e.feetY;
+ if(!Number.isFinite(feet))return null;
+ const profile=tacticalResponseProfile(e),gap=Math.hypot(threat.x-e.x,threat.z-e.z);
+ const angle=gap>.05?Math.atan2(threat.z-e.z,threat.x-e.x):((Number(e.id)||0)%8)*Math.PI/4;
+ const ux=Math.cos(angle),uz=Math.sin(angle),side=e.orbit===-1?-1:1;
+ // Distances are reachable within an ordinary short manoeuvre at THIS speed.
+ const reach=clamp((Number(e.speed)||.6)*(level===2?2.6:1.9),.85,3.2);
+ const blockers=worldActorBlockers(e,r,false,true);
+ const close=gap<Math.max(6,(Number(e.range)||10)*1.12);
+ const retreat=mode==='survival'&&level===2&&close;
+ const offsets=retreat?[[-1,0],[-.8,.6],[-.8,-.6],[-.35,1],[-.35,-1],[0,1],[0,-1],[.5,1],[.5,-1]]:
+  [[0,1],[0,-1],[-.55,1],[-.55,-1],[.65,1],[.65,-1],[-1,0],[.8,.4],[.8,-.4]];
+ // Nearby support is a real local ally, never the player's hidden location.
+ const allies=game.enemies.filter(a=>a!==e&&!a.dead&&a.hp>a.maxhp*.45&&
+  Math.abs((a.feetY||0)-feet)<1.6&&Math.hypot(a.x-e.x,a.z-e.z)<7);
+ let best=null;
+ // A smaller ring is a bounded fallback for cramped but escapable rooms.
+ for(const scale of [1,.52]){
+ if(best)break;
+ for(const [forward,lateral] of offsets){
+  const norm=Math.hypot(forward,lateral)||1;
+  const x=e.x+(ux*forward-uz*lateral*side)*reach*scale/norm,
+        z=e.z+(uz*forward+ux*lateral*side)*reach*scale/norm;
+  if(x<1||z<1||x>=mapSize-1||z>=mapSize-1)continue;
+  // Fixed sentries may dodge, but do not abandon their assigned floor/post.
+  if(e.guardPostId&&e.guardHome){
+   const leash=e.guardBridge?3.8:6.5;
+   if(Math.hypot(x-e.guardHome.x,z-e.guardHome.z)>leash)continue;
+  }
+  const pose=worldActorSweepPlan(e.x,e.z,x,z,r,feet,!e.airborne,!e.airborne,h,blockers);
+  if(!pose||Math.abs(pose.feet-feet)>.35)continue;
+  if(game.enemies.some(a=>a!==e&&!a.dead&&Number.isFinite(a.aiResponseGoalX)&&
+    now<(Number(a.aiResponseGoalUntil)||0)&&Math.abs((a.feetY||0)-feet)<1.5&&
+    Math.hypot(a.aiResponseGoalX-x,a.aiResponseGoalZ-z)<enemyCrowdRadius(a)+enemyCrowdRadius(e)+.12))continue;
+  const actor={x,z,feetY:pose.feet};
+  const shelter=!enemyCombatClear(actor,threat,Math.min(h*.62,2.4),1.05);
+  const delta=Math.hypot(threat.x-x,threat.z-z)-gap;
+  // A light/sniper unit favours distance; a heavy unit favours physical cover
+  // and lateral defence. Far targets never induce endless straight retreat.
+  const spacing=retreat?(profile==='light'||profile==='sniper'||profile==='air'?1.1:.65)*delta:
+    -.28*Math.abs(delta)-.22*Math.max(0,delta);
+  let support=0;
+  for(const a of allies){
+   const d=Math.hypot(a.x-x,a.z-z),old=Math.hypot(a.x-e.x,a.z-e.z);
+   if(d>1.2&&d<5.2&&d<old&&enemyCombatClear(actor,a,1.05,1.05)){
+    const medic=enemyBehaviorRole(a.type)==='medic';
+    support=Math.max(support,Math.min(1,old-d)*(medic?1.35:profile==='commander'||profile==='medic'||profile==='light'?.55:.25));
+   }
+  }
+  // A tiny preference for the actor's existing orbit side prevents
+  // symmetric equal-score choices oscillating solely with floating rounding.
+  const score=(shelter?(level===2?5:3.7):0)+spacing+support+Math.abs(lateral)*.32+lateral*.09;
+  if(!best||score>best.score)best={x,z,feetY:pose.feet,shelter,score};
+ }
+ }
+ return best;
+}
+// A response has precedence over regular cover/role/boss guidance, but uses
+// the same swept mover and a single ordinary movement budget. If no safe
+// point exists, normal combat/pursuit remains available, never a forced move.
+function tacticalDamageResponse(e,now,getAim=null){
+ if(e.megaBoss)return null;
+ if(!e.aiEnabled||e.dead||e.stun>0){tacticalAimClear(e);return null;}
+ const threat=tacticalDamageThreat(e,now),level=tacticalSurvivalWindow(e,threat,now);
+ const dodge=tacticalAimDodge(e,level,now,getAim);if(dodge)return dodge;
+ if(!threat){tacticalResponseClear(e);return null;}
+ const recent=Number.isFinite(e.aiDamageAt)&&now>=e.aiDamageAt&&now-e.aiDamageAt<3.5;
+ const stalled=tacticalDamageStalled(e,now);
+ const ranged= e.boss?19:Math.max(1.55,Number(e.range)||1.55);
+ const gap=Math.hypot(threat.x-e.x,threat.z-e.z);
+ // Out-of-sight impact normally pursues its remembered source. If physically
+ // stuck / unable to reach the firing band, break the incoming fire line.
+ const pressure=recent&&(threat.hazard||e.aiResponseMode==='under-fire'&&
+   now<(Number(e.aiResponseGoalUntil)||0)||stalled&&(!e.aiVisible||gap>ranged||
+   Math.abs(threat.feetY-e.feetY)>3.2));
+ const mode=level?'survival':pressure?'under-fire':null;
+ if(!mode){tacticalResponseClear(e);return null;}
+ let valid=e.aiResponseMode===mode&&now<(Number(e.aiResponseGoalUntil)||0)&&
+  Number.isFinite(e.aiResponseGoalX)&&Number.isFinite(e.aiResponseGoalZ)&&
+  Math.hypot(threat.x-e.aiResponseThreatX,threat.z-e.aiResponseThreatZ)<3.5&&
+  Math.abs(threat.feetY-e.aiResponseThreatY)<2.0;
+ if(valid){
+  const remaining=Math.hypot(e.aiResponseGoalX-e.x,e.aiResponseGoalZ-e.z);
+  if(remaining>.28&&now-(Number(e.aiResponseProgressAt)||0)>.75){
+   if(Math.hypot(e.x-e.aiResponseProgressX,e.z-e.aiResponseProgressZ)<.12)valid=false;
+   e.aiResponseProgressAt=now;e.aiResponseProgressX=e.x;e.aiResponseProgressZ=e.z;
+  }
+  if(remaining<=.28){
+   if(!e.aiResponseShelter)valid=false;
+   else if(now>=(Number(e.aiResponseCoverCheckAt)||0)){
+    // Cover may be destroyed or the observed attacker may have moved.
+    // Recheck the held pose, not the hidden live pilot. Bound the ray cost.
+    e.aiResponseCoverCheckAt=now+.20;
+    if(enemyCombatClear(e,threat,Math.min(enemyBodyHeight(e)*.62,2.4),1.05))valid=false;
+   }
+  }
+ }
+ if(!valid){
+  tacticalResponseClear(e);
+  if(now<(Number(e.aiResponseRetry)||0))return null;
+  if(!tacticalResponseBudget(e,now)){
+   // Waiting for the bounded mobile budget must not spend the entire defence
+   // window before this robot receives its first actual search.
+   if(level&&!e.aiSurvivalCommitted){e.aiSurvivalUntil=0;e.aiSurvivalNext=0;}
+   return null;
+  }
+  if(level)e.aiSurvivalCommitted=true;
+  e.aiResponseRetry=now+.85+((Number(e.id)||0)%5)*.07;
+  const goal=tacticalResponseFind(e,threat,mode,level,now);
+  if(!goal)return null;
+  // Supersede old peek/species goals rather than resume a stale tactic.
+  tacticalClearCover(e);tacticalSpeciesClear(e);e.aiBossGoalUntil=0;e.aiPhaseGoalUntil=0;
+  e.aiPlanUntil=0;e.aiGoalX=null;e.aiGoalZ=null;
+  e.aiResponseMode=mode;e.aiResponseGoalX=goal.x;e.aiResponseGoalZ=goal.z;
+  e.aiResponseCoverCheckAt=0;e.aiResponseShelter=goal.shelter;e.aiResponseThreatX=threat.x;e.aiResponseThreatZ=threat.z;e.aiResponseThreatY=threat.feetY;
+  e.aiResponseGoalUntil=Math.min(now+3.2,level?e.aiSurvivalUntil:now+2.6);
+  e.aiResponseProgressAt=now;e.aiResponseProgressX=e.x;e.aiResponseProgressZ=e.z;
+  if(e.airborne)e.aiResponseAirY=e.feetY+((e.id%2)?1:-1)*(level===2?1.8:1.1);
+ }
+ const target={x:e.aiResponseGoalX,z:e.aiResponseGoalZ,feetY:e.feetY,aiMemory:true};
+ const dx=target.x-e.x,dz=target.z-e.z,d=Math.hypot(dx,dz);
+ // Explicitly update any old city reservation with the new known destination.
+ // The normal traffic controller may yield; it never grants a second step.
+ let heading=d<=.28?{dx:0,dz:0,cityStep:0}:{dx:dx/d,dz:dz/d,cityStep:d};
+ if(!e.airborne&&typeof cityTrafficHeading==='function'&&d>.28){
+  const traffic=cityTrafficHeading(e,target);if(traffic)heading=traffic;
+ }
+ e.aiTactic=mode==='survival'?(e.aiResponseShelter?'survival-cover':'survival-evade'):'under-fire-reposition';
+ return {target,heading,seen:!!e.aiVisible,response:true,airY:e.aiResponseAirY};
+}
+
+// Stage211: optically exposed, wounded robots can react to the actual aim
+// line. One lazy, unassisted nearest-hull query per enemy update, no firing
+// prediction or hidden-position memory writes. Opaque walls/nodes/other
+// robots stop the signal. This is a local evasion cue, not a new sight fix.
+function tacticalAimSample(p){
+ const o=v3(p.x,1.47+(p.feetY||0),p.z),d=aimFromOperator(o);
+ if(![o.x,o.y,o.z,d.x,d.y,d.z].every(Number.isFinite))return null;
+ const limit=80,hit=rayEnemy(o,d,limit);
+ if(!hit||rayWall(o,d,hit.t)||rayNode(o,d,hit.t))return null;
+ return {o,d,hit,limit};
+}
+function tacticalAimClear(e){
+ if(!e.aiDodgeUntil&&!Number.isFinite(e.aiDodgeX))return;
+ e.aiDodgeUntil=0;e.aiDodgeX=null;e.aiDodgeZ=null;e.aiDodgeY=null;
+ if(e.aiTactic==='survival-aim-dodge'){e.aiTactic='engage';e.aiPlanUntil=0;}
+}
+// Probe both lateral directions, then short diagonal escapes. Prefer a
+// full, physically valid segment that exits the very same damage hull in
+// the least time; where that is impossible, maximize separation from the
+// line of fire. Never grant a speed bonus or spend a second movement step.
+function tacticalAimDodgeGoal(e,aim,now){
+ const {o,d,limit}=aim,r=enemyBodyRadius(e),h=enemyBodyHeight(e),feet=e.feetY;
+ const flat=Math.hypot(d.x,d.z),ux=flat>1e-5?d.x/flat:Math.sin(Number(e.robotYaw)||0),uz=flat>1e-5?d.z/flat:Math.cos(Number(e.robotYaw)||0);
+ const speed=e.megaBoss?(e.hp<e.maxhp*.35?6:5.15):Number(e.speed)||0;
+ if(!(speed>0)||!Number.isFinite(feet))return null;
+ const reach=clamp(speed*.52,.24,3.2),blockers=worldActorBlockers(e,r,false,true);
+ const side=(e.x-o.x)*(-uz)+(e.z-o.z)*ux,sign=Math.abs(side)>.0001?Math.sign(side):e.orbit===-1?-1:1;
+ const center=Math.floor(mapSize/2)+.5;
+ const ring=e.hp<e.maxhp*.35?19:17.5;
+ const allowedRing=Math.max(2,Math.abs(Math.hypot(e.x-center,e.z-center)-ring)+.02);
+ let best=null;
+ const offsets=[[0,sign],[0,-sign],[.55,sign],[-.55,sign],[.55,-sign],[-.55,-sign]];
+ // Full paths first; a shorter verified escape is useful beside a wall.
+ for(const scale of [1,.42]){
+  for(const [f,l] of offsets){
+   const norm=Math.hypot(f,l),x=e.x+(ux*f-uz*l)*reach*scale/norm,z=e.z+(uz*f+ux*l)*reach*scale/norm;
+   if(x<1||z<1||x>=mapSize-1||z>=mapSize-1)continue;
+   if(e.guardPostId&&e.guardHome&&Math.hypot(x-e.guardHome.x,z-e.guardHome.z)>(e.guardBridge?3.8:6.5))continue;
+   if(e.megaBoss&&Math.abs(Math.hypot(x-center,z-center)-ring)>allowedRing)continue;
+   const pose=worldActorSweepPlan(e.x,e.z,x,z,r,feet,!e.airborne,!e.airborne,h,blockers);
+   if(!pose||Math.abs(pose.feet-feet)>.35)continue;
+   // Use the exact existing body/head/accessory proxies, translated to a
+   // virtual pose (no mutations). Probe 4 fractions, only on a new dodge.
+   let exit=Infinity;
+   for(const q of [.25,.5,.75,1]){
+    const virtual={...e,x:e.x+(x-e.x)*q,z:e.z+(z-e.z)*q,feetY:feet+(pose.feet-feet)*q};
+    if(!robotRayHit(o,d,limit,virtual)){exit=reach*scale*q/speed;break;}
+   }
+   const separation=Math.abs((x-o.x)*(-uz)+(z-o.z)*ux)-Math.abs(side);
+   // Avoid a pointless move TOWARD the aim unless it actually exits it.
+   if(!Number.isFinite(exit)&&separation<=.015)continue;
+   const score=Number.isFinite(exit)?10-exit+separation*.02:separation;
+   if(!best||score>best.score)best={x,z,y:feet,score};
+  }
+  if(best&&best.score>=9)break;
+ }
+ // A flyer that cannot sidestep can climb or descend, if that entire
+ // vertical segment is physically free. The ordinary vertical controller
+ // still enforces all barriers and its normal speed limit every step.
+ if(!best&&e.airborne){
+  const step=e.megaBoss?2.0:.85;
+  for(const dir of [1,-1]){
+   const y=feet+dir*step,low=worldTerrainFootprint(e.x,e.z,r)+(e.megaBoss?.5:.13),high=ceilingHeight()-h-(e.megaBoss?.4:.08);
+   if(y<low||y>high)continue;
+   const barrier=dir>0?worldLowestContact(worldDeckHeadBarrier(e.x,e.z,r,feet+h,y+h),worldSolidHeadBarrier(e.x,e.z,r,feet+h,y+h)):
+    worldHighestContact(worldDeckFeetBarrier(e.x,e.z,r,feet,y),worldSolidFeetBarrier(e.x,e.z,r,feet,y));
+   if(barrier!==null||worldSolidBodyCollision(e.x,e.z,r,y,h)||Math.abs(worldActorVerticalLimit(e.x,e.z,feet,y,h,blockers)-y)>1e-8)continue;
+   const virtual={...e,feetY:y};
+   const clearance=!robotRayHit(o,d,limit,virtual);
+   const t=(e.x-o.x)*d.x+(feet+h*.5-o.y)*d.y+(e.z-o.z)*d.z;
+   const offset=feet+h*.5-o.y-d.y*t;
+   const separation=Math.abs(offset+dir*step*(1-d.y*d.y))-Math.abs(offset);
+   if(!clearance&&separation<=.015)continue;
+   const score=(clearance?10:0)+separation;
+   if(!best||score>best.score)best={x:e.x,z:e.z,y,score};
+  }
+ }
+ return best;
+}
+function tacticalAimDodge(e,level,now,getAim){
+ if(!level||e.stun>0||!getAim){tacticalAimClear(e);return null;}
+ let active=now<(Number(e.aiDodgeUntil)||0)&&[e.aiDodgeX,e.aiDodgeZ,e.aiDodgeY].every(Number.isFinite);
+ if(active){
+  const d=Math.hypot(e.aiDodgeX-e.x,e.aiDodgeZ-e.z,e.aiDodgeY-e.feetY);
+  if(d<=.035)active=false;
+  // A blocked destination must be abandoned early rather than stalling.
+  if(now-(Number(e.aiDodgeProgressAt)||0)>=.18){
+   if(Math.hypot(e.x-e.aiDodgeProgressX,e.z-e.aiDodgeProgressZ,e.feetY-e.aiDodgeProgressY)<.035)active=false;
+   e.aiDodgeProgressAt=now;e.aiDodgeProgressX=e.x;e.aiDodgeProgressZ=e.z;e.aiDodgeProgressY=e.feetY;
+  }
+ }
+ if(!active){
+  tacticalAimClear(e);
+  if(now<(Number(e.aiDodgeRetry)||0))return null;
+  const aim=getAim();if(!aim||aim.hit.enemy!==e)return null;
+  const goal=tacticalAimDodgeGoal(e,aim,now);
+  e.aiDodgeRetry=now+.12;
+  if(!goal)return null;
+  e.aiDodgeX=goal.x;e.aiDodgeZ=goal.z;e.aiDodgeY=goal.y;
+  e.aiDodgeUntil=Math.min(now+.56,e.aiSurvivalUntil);
+  e.aiDodgeProgressAt=now;e.aiDodgeProgressX=e.x;e.aiDodgeProgressZ=e.z;e.aiDodgeProgressY=e.feetY;
+  e.aiSurvivalCommitted=true;
+ }
+ const target={x:e.aiDodgeX,z:e.aiDodgeZ,feetY:e.feetY,aiMemory:true};
+ const dx=target.x-e.x,dz=target.z-e.z,dist=Math.hypot(dx,dz);
+ let heading=dist>.025?{dx:dx/dist,dz:dz/dist,cityStep:dist}:{dx:0,dz:0,cityStep:0};
+ if(!e.airborne&&dist>.025&&typeof cityTrafficHeading==='function'){
+  const traffic=cityTrafficHeading(e,target);if(traffic)heading=traffic;
+ }
+ e.aiTactic='survival-aim-dodge';
+ return {target,heading,seen:!!e.aiVisible,response:true,airY:e.aiDodgeY,aimDodge:true};
+}
 
 // F restores the first damaged defense in strict order: hull, physical suit,
 // energy barrier. No artificial cooldown; each action is paid from energy.
@@ -11473,7 +17169,7 @@ function useAbility(type){const g=game;if(!g||g.state!=='playing')return;const p
    if(body.hullDist>radius)continue;
    const exposure=areaVisibility(origin,body.points);
    if(exposure<=0){blocked++;continue;}
-   hurtEnemy(e,66*power,{penetration:.82});
+   hurtEnemy(e,66*power,{penetration:.82,source:{kind:'pulse',x:p.x,z:p.z,feetY:p.feetY||0,at:g.t}});
    if(!e.dead)e.stun=Math.max(e.stun||0,1.8);
    count++;
   }
@@ -11490,10 +17186,20 @@ function useAbility(type){const g=game;if(!g||g.state!=='playing')return;const p
   emitPulseFx(origin.x,origin.y,origin.z);
   toast('ЭМИ-ВОЛНА · '+radius.toFixed(1)+' м · '+count+' ЦЕЛЕЙ'+(blocked?' · УКРЫТО '+blocked:''),1.25);
  }if(type==='shield'){p.shield=p.shieldDuration;emitShieldFx(p.x,(p.feetY||0)+1,p.z)}}
+// Stage172: ordinary large bosses can engage jetpack pilots on upper decks.
+// A symmetric 70-degree cone is deliberately below a perfect vertical shot:
+// flight remains useful for dodging, not an immunity to ground-boss fire.
 function enemyFire(e,pattern=0){
+ const BOSS_MAX_SHOT_PITCH=70*Math.PI/180;
  e.attackPulse=.19;
  const g=game,p=pattern===8&&e.lockTarget?e.lockTarget:g.p;
- const dx=p.x-e.x,dz=p.z-e.z,base=Math.atan2(dx,dz);
+ // Modest airborne motion prediction is based exclusively on recent visible
+ // samples, never player positions acquired from behind solid cover.
+ const predictive=e.airborne&&e.aiEnabled&&e.aiVisible&&pattern!==8;
+ const lead=predictive?Math.min(.72,.30+.035*Math.hypot(p.x-e.x,p.z-e.z)):0;
+ const predictedX=p.x+(predictive?clamp((e.aiTrackVX||0)*lead,-2.1,2.1):0);
+ const predictedZ=p.z+(predictive?clamp((e.aiTrackVZ||0)*lead,-2.1,2.1):0);
+ const dx=predictedX-e.x,dz=predictedZ-e.z,base=Math.atan2(dx,dz);
  const count=pattern===9?3:pattern===10?2:([1,10,5,12,3,8,1,2][pattern]||1);
  const spread=pattern===2?.14:pattern===4?.08:pattern===7?.2:pattern===9?.14:pattern===10?.10:0;
  const eY=1.1+(Number.isFinite(e.feetY)?e.feetY:floorHeight(e.x,e.z));
@@ -11507,14 +17213,29 @@ function enemyFire(e,pattern=0){
   if(pattern===8)speed*=1.5;if(pattern===6)speed*=.56;
   if(pattern===3)speed*=.88;if(pattern===7)speed*=1.45;
   if(pattern===9)speed*=1.23;if(pattern===10)speed*=1.14;
-  // Flying enemies must fire at true 3D distance. Old ground enemies retain
-  // their original bounded vertical aiming to preserve their established balance.
-  const vy=e.airborne?rise/length3*speed:
-    (pattern===1||pattern===3||pattern===5?0:
-      clamp(rise/Math.max(.4,horizontal/speed),-speed*.60,speed*.60));
-  const flatSpeed=e.airborne?horizontal/length3*speed:speed;
+  // Airborne enemies already use full 3D aim. Preserve the original
+  // ordinary ground-robot rules and improve ONLY the large ground bosses.
+  // Previously their |vy| <= .60*horizontalSpeed meant at most ~31 degrees,
+  // so a flying player could sit safely above even a nearby boss.
+  const radial=pattern===1||pattern===3||pattern===5;
+  const elevatedBoss=!!e.boss&&!e.megaBoss;
+  const bossPitch=elevatedBoss?clamp(Math.atan2(rise,Math.max(.05,horizontal)),
+    -BOSS_MAX_SHOT_PITCH,BOSS_MAX_SHOT_PITCH):0;
+  // Radial attacks retain their old flat ring for ground targets, but form
+  // an elevated ring when the pilot is genuinely above or below the boss.
+  const pitch=elevatedBoss?(radial&&Math.abs(rise)<1.35?0:bossPitch):0;
+  const vy=e.airborne?rise/length3*speed:elevatedBoss?Math.sin(pitch)*speed:
+    (radial?0:clamp(rise/Math.max(.4,horizontal/speed),-speed*.60,speed*.60));
+  const flatSpeed=e.airborne?horizontal/length3*speed:
+    elevatedBoss?Math.cos(pitch)*speed:speed;
+  // At steep angles the ground distance understates actual travel. Allow
+  // aimed heavy shots time to reach high decks; keep radial salvos shorter
+  // to avoid accumulating dozens of projectiles on mobile devices.
+  const flightLife=elevatedBoss?Math.min(radial?9:13,
+    Math.max(pattern===6?10:7,length3/Math.max(.25,speed)+.75)):
+    (pattern===6?10:7);
   g.bullets.push({x:e.x,y:eY,z:e.z,vx:Math.sin(a)*flatSpeed,vy,
-   vz:Math.cos(a)*flatSpeed,life:pattern===6?10:7,
+   vz:Math.cos(a)*flatSpeed,life:flightLife,
    radius:pattern===6?.27:e.boss?.13:.095,
    damage:e.damage*(pattern===6?1.5:pattern===7?.8:1),from:'enemy',col:e.color});
  }
@@ -11543,24 +17264,28 @@ function bossGroundWaveReach(e,p){
 // Airborne robots are independently simulated in all arenas. Their height is
 // real physics state (not an animation-only offset), used by 3D projectiles,
 // cover checks, ray hits and collision; never snap it to a ground support.
-function updateFlyingRobot(e,p,dt){
+function updateFlyingRobot(e,p,dt,response=null){
  const time=Number(game?.t)||0;
  const r=enemyBodyRadius(e),height=enemyBodyHeight(e);
  const low=worldTerrainFootprint(e.x,e.z,r)+.13;
  const high=Math.max(low,ceilingHeight()-enemyBodyHeight(e)-.08);
- let feet=Number.isFinite(e.feetY)?e.feetY:low;
- feet=clamp(feet,low,high);
- const variant=e.type;
- const offset=variant==='skyguard'?2.55:variant==='stormray'?1.45:
-    variant==='skyhunter'?2.05:1.35;
- const amplitude=variant==='stormray'?.72:variant==='skyhunter'?.47:.27;
+ // Hover limits are TARGETS, not permission to teleport across a contact.
+ const feet=Number.isFinite(e.feetY)?e.feetY:low;
+ const variant=e.type,ecology=typeof ENDEMIC_AIR==='undefined'?null:ENDEMIC_AIR[variant];
+ const offset=ecology?.offset??(variant==='skyguard'?2.55:variant==='stormray'?1.45:
+    variant==='skyhunter'?2.05:1.35);
+ const amplitude=ecology?.amplitude??(variant==='stormray'?.72:variant==='skyhunter'?.47:.27);
  const phase=time*(variant==='stormray'?2.05:1.23)+e.id*.73;
- const target=clamp((Number.isFinite(p.feetY)?p.feetY:0)+offset+
-   Math.sin(phase)*amplitude,low,high);
- const speed=variant==='stormray'?3.9:variant==='skyhunter'?3.15:
-   variant==='skyguard'?2.2:2.6;
+ // The vertical channel must obey the SAME LOS/memory contract as XY.
+ // Previously a hidden pilot could still be tracked through floors by Y.
+ const observed=e.aiEnabled&&typeof tacticalTarget==='function'?tacticalTarget(e,time):p;
+ const observedFeet=observed&&Number.isFinite(observed.feetY)?observed.feetY:e.feetY;
+ const target=clamp(response&&Number.isFinite(response.airY)?response.airY:
+   (observed?observedFeet+offset:e.feetY)+(observed?Math.sin(phase)*amplitude:0),low,high);
+ const speed=ecology?.vertical??(variant==='stormray'?3.9:variant==='skyhunter'?3.15:
+   variant==='skyguard'?2.2:2.6);
  const desired=clamp(target-feet,-speed*dt,speed*dt);
- let next=clamp(feet+desired,low,high);
+ let next=feet+desired;
  if(next>feet){
   const barrier=worldLowestContact(worldDeckHeadBarrier(e.x,e.z,r,feet+height,next+height),
    worldSolidHeadBarrier(e.x,e.z,r,feet+height,next+height));
@@ -11571,7 +17296,9 @@ function updateFlyingRobot(e,p,dt){
   if(barrier!==null)next=Math.max(next,barrier+.018);
  }
  next=worldActorVerticalLimit(e.x,e.z,feet,next,height,worldActorBlockers(e,r,false,true));
- next=clamp(next,low,high);
+ // Contact padding may stop motion, but must never reverse it or exceed
+ // the requested step. Do not re-clamp to the preferred hover band.
+ next=clamp(next,Math.min(feet,feet+desired),Math.max(feet,feet+desired));
  if(!worldSolidBodyCollision(e.x,e.z,r,next,height))e.feetY=next;
  else e.feetY=feet;
  const blocked=target>(e.feetY||0)+.30&&desired>.001&&
@@ -11580,33 +17307,131 @@ function updateFlyingRobot(e,p,dt){
    Math.max(0,(e.airLiftBlocked||0)-dt*1.3);
  if(e.stun>0)return;
 
- const dx=p.x-e.x,dz=p.z-e.z,dist=Math.hypot(dx,dz)||.0001;
- const heightGap=((Number.isFinite(p.feetY)?p.feetY:0)+1.05)-(e.feetY+1.1);
+ const remembered=observed;
+ // A robot with no sensor contact holds its position. It cannot steer toward
+ // an unseen live coordinate just because the player moved behind a wall.
+ const chase=remembered||{x:e.x,z:e.z,feetY:e.feetY};
+ const dx=chase.x-e.x,dz=chase.z-e.z,dist=Math.hypot(dx,dz)||.0001;
+ const heightGap=((Number.isFinite(chase.feetY)?chase.feetY:0)+1.05)-(e.feetY+1.1);
  const dist3=Math.hypot(dist,heightGap);
- const heading=enemyHeading(e,p);
+ const heading=response?response.heading:remembered?enemyHeading(e,chase):{dx:0,dz:0};
  let vx=0,vz=0;
- if(e.airLiftBlocked>.22 && heightGap>1.2){
+ if(response){vx=heading.dx;vz=heading.dz;}
+ else if(e.airLiftBlocked>.22 && heightGap>1.2){
   // When beneath a bridge / airborne platform, orbit *out* of its footprint
   // before trying to climb. Vertical collision still prevents clipping through.
   const awayX=-dx/dist,awayZ=-dz/dist;
   vx=awayX*.92+(-awayZ)*e.orbit*.35;
   vz=awayZ*.92+awayX*e.orbit*.35;
- }else if(dist>6.0){vx=heading.dx;vz=heading.dz;}
- else if(dist<3.2){vx=-dx/dist;vz=-dz/dist;}
+ }else if(!remembered){vx=0;vz=0;}
+ else if(e.aiEnabled&&!e.aiVisible){
+  // Search the last verified position instead of orbiting an unseen ghost.
+  if(dist>.65){vx=heading.dx;vz=heading.dz;}
+ }
+ else if(dist>(typeof tacticalAirBand==='function'?tacticalAirBand(e).far:6.0)){
+  vx=heading.dx;vz=heading.dz;
+ }
+ else if(dist<(typeof tacticalAirBand==='function'?tacticalAirBand(e).near:3.2)){vx=-dx/dist;vz=-dz/dist;}
  else{vx=-dz/dist*e.orbit*.66;vz=dx/dist*e.orbit*.66;}
  const mag=Math.hypot(vx,vz)||1;
- enemyMove(e,vx/mag*e.speed*dt,vz/mag*e.speed*dt,enemyBodyRadius(e));
+ const step=Math.min(e.speed*dt,response?.heading?.cityStep??Infinity);
+ enemyMove(e,vx/mag*step,vz/mag*step,enemyBodyRadius(e));
  // Distances, cover and muzzle height are all 3D; flying enemies do not fire
  // through platforms merely because the player is nearby on the map.
  if(e.attack<=0){
-  if(dist3<e.range&&enemyCombatClear(e,p,1.1,1.05)){
-   enemyFire(e,variant==='skyhunter'?9:variant==='stormray'?10:0);
-   e.attack=variant==='skyguard'?2.5:variant==='skyhunter'?2.18:
-     variant==='stormray'?1.65:1.9;
+  if((!e.aiEnabled||e.aiVisible)&&dist3<e.range&&enemyCombatClear(e,p,1.1,1.05)){
+   enemyFire(e,ecology?.pattern??(variant==='skyhunter'?9:variant==='stormray'?10:0));
+   e.attack=ecology?.fire??(variant==='skyguard'?2.5:variant==='skyhunter'?2.18:
+     variant==='stormray'?1.65:1.9);
   }else e.attack=.24;
  }
 }
-function updateEnemies(dt){const g=game,p=g.p;for(let e of g.enemies){if(e.dead)continue;e.spawn+=dt;e.flash=Math.max(0,e.flash-dt);e.stun=Math.max(0,e.stun-dt);
+// Stage140: the finale boss circles BETWEEN eight airborne outposts. The
+// central orbit (radius 21–25m) leaves clearance to all outposts (>29m).
+// All three coordinates are real; neither bullets nor the boss use a fake
+// render-only altitude. Phase II tightens the orbit and accelerates salvos.
+function finalMegaBossShoot(e,p){
+ const g=game;if(!g||g.bullets.length>28)return;
+ const fromY=e.feetY+4.75,targetY=(p.feetY||0)+1.05;
+ const dx=p.x-e.x,dz=p.z-e.z,dy=targetY-fromY;
+ const d=Math.hypot(dx,dy,dz)||1;
+ if(d>76||!enemyCombatClear(e,p,4.75,1.05))return;
+ const count=e.hp<e.maxhp*.35?3:e.hp<e.maxhp*.70?2:1;
+ const speed=Math.max(12,16*Math.max(.70,Math.min(1.18,p.slowBullets||1)));
+ const a=Math.atan2(dx,dz),tilt=Math.atan2(dy,Math.hypot(dx,dz));
+ for(let i=0;i<count;i++){
+  const yaw=a+(i-(count-1)/2)*.095;
+  g.bullets.push({x:e.x,y:fromY,z:e.z,
+   vx:Math.cos(tilt)*Math.sin(yaw)*speed,vy:Math.sin(tilt)*speed,
+   vz:Math.cos(tilt)*Math.cos(yaw)*speed,
+   radius:.24,life:6.3,damage:e.damage,megaBomb:true,
+   blastRadius:3.15,blastImpulse:8.0,
+   from:'enemy',col:[1,.46,.14]});
+ }
+ if((g.t-(e.lastBombWarning||-20))>4){
+  toast('⚠ КОЛОСС · ВЗРЫВНЫЕ ЗАРЯДЫ · УКЛОНЯЙСЯ!',1.2);
+  e.lastBombWarning=g.t;
+ }
+ sound(115,.18,'sawtooth',.07);
+}
+function updateFinalMegaBoss(e,p,dt,getAim=null){
+ const g=game;if(!g||e.dead)return;
+ if(e.stun>0){if(typeof tacticalAimClear==='function')tacticalAimClear(e);return;}
+ const c=Math.floor(mapSize/2)+.5,t=g.t;
+ const angry=e.hp<e.maxhp*.35;
+ const threat=typeof tacticalDamageThreat==='function'?tacticalDamageThreat(e,t):null;
+ const survival=typeof tacticalSurvivalWindow==='function'?tacticalSurvivalWindow(e,threat,t):0;
+ const dodge=typeof tacticalAimDodge==='function'?tacticalAimDodge(e,survival,t,getAim):null;
+ // The orbit stays within the verified central corridor. A damaged Leviathan
+ // changes its lane and altitude briefly, never abandons the arena.
+ const evade=survival?Math.sin(t*.83+(e.id||0))*.55:0;
+ const phase=t*(angry?.235:.17)+.48+evade;
+ const radius=angry?19.0:17.5;
+ if(!dodge){if(survival)e.aiTactic='survival-air-orbit';
+ else if(e.aiTactic==='survival-air-orbit'||e.aiTactic==='survival-aim-dodge')e.aiTactic='engage';}
+ const targetX=dodge?dodge.target.x:c+Math.cos(phase)*radius,targetZ=dodge?dodge.target.z:c+Math.sin(phase)*radius;
+ // Stage143: taller vertical hunt. The Leviathan changes altitude over 11m,
+ // so upper platforms become combat routes rather than static scenery.
+ const targetY=dodge?dodge.airY:16.6+11.2*(.5+.5*Math.sin(t*.205+1.0+(survival?1.15:0)))+(angry?.7:0);
+ const body=enemyBodyHeight(e),low=worldTerrainFootprint(e.x,e.z,enemyBodyRadius(e))+.5;
+ const high=Math.max(low,ceilingHeight()-body-.4);
+ // Smooth 3D pursuit, never snap a falling/flying robot across geometry.
+ const dy=clamp(clamp(targetY,low,high)-e.feetY,-4.7*dt,4.7*dt);
+ const before=e.feetY;
+ let after=before+dy;
+ const r=enemyBodyRadius(e);
+ if(after>before){const stop=worldLowestContact(
+   worldDeckHeadBarrier(e.x,e.z,r,before+body,after+body),
+   worldSolidHeadBarrier(e.x,e.z,r,before+body,after+body));
+  if(stop!==null)after=Math.min(after,stop-body-.018);
+ }else if(after<before){const stop=worldHighestContact(
+   worldDeckFeetBarrier(e.x,e.z,r,before,after),
+   worldSolidFeetBarrier(e.x,e.z,r,before,after));
+  if(stop!==null)after=Math.max(after,stop+.018);
+ }
+ after=worldActorVerticalLimit(e.x,e.z,before,after,body,
+   worldActorBlockers(e,r,false,true));
+ after=clamp(after,Math.min(before,before+dy),Math.max(before,before+dy));
+ if(!worldSolidBodyCollision(e.x,e.z,r,after,body))e.feetY=after;
+ const dx=targetX-e.x,dz=targetZ-e.z,d=Math.hypot(dx,dz);
+ const speed=(angry?6.0:5.15)*dt;
+ if(d>.03)enemyMove(e,dx/d*Math.min(d,speed),dz/d*Math.min(d,speed),r);
+ const face=!e.aiEnabled||e.aiVisible?p:threat&&!threat.hazard?threat:null;
+ if(face)e.robotYaw=Math.atan2(face.x-e.x,face.z-e.z);
+ if(e.attack<=0){
+  if(!e.aiEnabled||e.aiVisible)finalMegaBossShoot(e,p);
+  e.attack=angry?1.58:e.hp<e.maxhp*.7?2.02:2.55;
+ }
+ if(!e.phase2&&e.hp<e.maxhp*.65){
+  e.phase2=true;toast('☠ КОЛОСС · ФАЗА II · ПЛОТНЫЙ ОГОНЬ',2);
+ }
+ if(!e.phase3&&angry){
+  e.phase3=true;toast('☠ КОЛОСС · ФАЗА III · ВОЗДУШНАЯ ОХОТА',2);
+ }
+}
+
+function updateEnemies(dt){const g=game,p=g.p;let aimSample,aimSampled=false;
+ const getAim=()=>{if(!aimSampled){aimSampled=true;aimSample=tacticalAimSample(p);}return aimSample;};if(typeof cityDensePrune==='function')cityDensePrune(g,Number(g.t)||0);for(let e of g.enemies){if(e.dead)continue;e.spawn+=dt;e.flash=Math.max(0,e.flash-dt);e.stun=Math.max(0,e.stun-dt);
  // Elite-freezing tools should interrupt boss attacks, not lock the boss for
  // the entire encounter. Repeated cryo/ion/pulse/device hits cannot extend a
  // 0.55-s interruption; after that, the boss regains control for 2.55 s.
@@ -11615,15 +17440,42 @@ function updateEnemies(dt){const g=game,p=g.p;for(let e of g.enemies){if(e.dead)
   else if(now<immuneEnd)e.stun=0;
   else if(e.stun>0){e.stunWindowEnd=now+.55;e.stunImmuneUntil=now+3.10;e.stun=Math.min(e.stun,.55);}
  }
- let d=distance(p,e),heading=e.airborne?{dx:0,dz:0}:enemyHeading(e,p),dx=heading.dx,dz=heading.dz;e.attack-=dt;e.trail+=dt;
- if(e.boss && !e.dead && e.hp<e.maxhp*.24){
+ let d=distance(p,e);
+ if(e.buildingGuard&&!e.guardAwake){
+  const gapY=Math.abs((p.feetY||0)-(e.feetY||0));
+  if(hypot(p.x-e.x,p.z-e.z)<12.5&&gapY<8.5)e.guardAwake=true;
+  else continue; // Remain at the assigned post until a real intrusion.
+ }
+ if(typeof tacticalScan==='function')tacticalScan(e,p,g);
+ if(e.boss&&!e.megaBoss&&typeof tacticalBossPhaseObserve==='function')
+  tacticalBossPhaseObserve(e,Number(g.t)||0);
+ const response=typeof tacticalDamageResponse==='function'?tacticalDamageResponse(e,Number(g.t)||0,getAim):null;
+ const tactical=response||(!e.megaBoss&&typeof tacticalHeading==='function'?tacticalHeading(e,p,!!e.aiVisible,Number(g.t)||0):null);
+ let pursue=tactical?tactical.target:p;
+ let bossGuided=false,roleGuided=false;
+ let heading=e.airborne?{dx:0,dz:0}:tactical?tactical.heading:enemyHeading(e,p);
+ if(!response&&!e.boss&&!e.airborne&&typeof tacticalSpeciesHeading==='function'){
+  const specialist=tacticalSpeciesHeading(e,Number(g.t)||0);
+  if(specialist){roleGuided=true;pursue=specialist.target;heading=specialist.heading;}
+ }
+ if(e.boss&&!e.megaBoss&&typeof tacticalBossGuidance==='function'){
+  const guided=response?null:tacticalBossGuidance(e,pursue,Number(g.t)||0);
+  if(guided){bossGuided=true;pursue=guided.target;heading=guided.heading;}
+  if(!response&&!guided&&typeof tacticalBossPhaseMove==='function'){
+   const phased=tacticalBossPhaseMove(e,pursue,Number(g.t)||0);
+   if(phased){bossGuided=true;pursue=phased.target;heading=phased.heading;}
+  }
+  if(typeof tacticalBossSignal==='function')tacticalBossSignal(e,Number(g.t)||0);
+ }
+ let dx=heading.dx,dz=heading.dz;e.attack-=dt;e.trail+=dt;
+ if(e.boss&&!e.megaMinion&&!e.megaBoss && !e.dead && e.hp<e.maxhp*.24){
   if(!e.phase3){e.phase3=true;e.damage*=1.12;e.ultTimer=3.3;toast('☠ ФАЗА III · УДАР ПО ПЛОЩАДИ · ПРЫГАЙ!',2.6);}
   if((e.ultWarn||0)>0){
    const prev=e.ultWarn;e.ultWarn=Math.max(0,e.ultWarn-dt);
    if(prev>0&&e.ultWarn===0){
     const near=hypot(p.x-e.x,p.z-e.z)<5.15;
     const nearHeight=Math.abs((p.feetY||0)-(e.feetY||0))<1.35;
-    if(near&&nearHeight&&p.grounded&&e.stun<=0&&bossGroundWaveReach(e,p))damagePlayer(16+Math.min(22,g.sector*.45),e);
+    if(near&&nearHeight&&p.grounded&&e.stun<=0&&bossGroundWaveReach(e,p))damagePlayer(stage214BossWaveDamage(g,e),e);
     burst(e.x,.18+(e.feetY||0),e.z,[1,.4,.12],28);
     sound(92,.32,'sawtooth',.13);
    }
@@ -11633,33 +17485,113 @@ function updateEnemies(dt){const g=game,p=g.p;for(let e of g.enemies){if(e.dead)
   }
  }
 
+ if(e.megaBoss){updateFinalMegaBoss(e,p,dt,getAim);continue;}
  if(e.telegraph>0){
   if(e.stun>0){e.telegraph=0;e.lockTarget=null;}
   else{e.telegraph-=dt;if(e.telegraph<=0&&e.lockTarget){enemyFire(e,8);e.lockTarget=null;}}
  }
  if(e.boss){if(e.hp<e.maxhp*.35&&!e.enraged){e.enraged=true;e.speed*=1.24;e.damage*=1.22;e.attack=Math.min(.3,e.attack);toast('☠ ФАЗА II · РЕЖИМ БЕШЕНСТВА',2.2);burst(e.x,1.2+(e.feetY||0),e.z,[1,.28,.42],28);}e.bossPhase+=dt;
 let variant=e.variant,phase=e.bossPhase;
-if(e.attack<=0&&d<19&&e.stun<=0){let attack=variant===0?(Math.floor(phase/4)%2?4:1):variant===1?(Math.floor(phase/5)%2?2:6):variant===2?2:variant===3?(Math.floor(phase/5)%2?7:5):variant===4?(Math.floor(phase/7)%2?6:2):variant===5?3:variant===6?(Math.floor(phase/5)%2?6:1):Math.floor(phase/4)%7;
-enemyFire(e,attack);e.attack=attack===1||attack===3?2.8:attack===6?2.1:variant===2?1.6:1.15;
+if(e.attack<=0&&d<19&&e.stun<=0&&(!tactical||tactical.seen)&&
+  enemyCombatClear(e,p,Math.min(2.4,enemyBodyHeight(e)*.62),1.05)){let attack=variant===0?(Math.floor(phase/4)%2?4:1):variant===1?(Math.floor(phase/5)%2?2:6):variant===2?2:variant===3?(Math.floor(phase/5)%2?7:5):variant===4?(Math.floor(phase/7)%2?6:2):variant===5?3:variant===6?(Math.floor(phase/5)%2?6:1):Math.floor(phase/4)%7;
+if(typeof tacticalBossAttack==='function')attack=tacticalBossAttack(e,p,attack);
+const previousAttack=attack;
+if(typeof tacticalBossPhaseAttack==='function')attack=tacticalBossPhaseAttack(e,p,attack,Number(g.t)||0);
+enemyFire(e,attack);
+if(typeof tacticalBossPhaseShot==='function')tacticalBossPhaseShot(e,attack);
+// Choosing a faster pattern cannot reduce the cooldown compared to Stage179.
+// Preserve the previous decision's pause as a lower bound (not an added buff).
+const previousCooldown=previousAttack===1||previousAttack===3?2.8:
+ previousAttack===6?2.1:variant===2?1.6:1.15;
+const selectedCooldown=attack===1||attack===3?2.8:
+ attack===6?2.1:variant===2?1.6:1.15;
+e.attack=Math.max(previousCooldown,selectedCooldown);
 if(attack===1||attack===3)toast('⚠ РАДИАЛЬНЫЙ ЗАЛП · УКЛОНЯЙСЯ!',1.1);
 if(attack===6)toast('⚠ ПЛАЗМЕННАЯ БОМБА!',1.1);
 if(variant===6&&d<8){moveEntity(p,-dx*.43,-dz*.43,.25);toast('⚠ ГРАВИТАЦИОННАЯ ВОРОНКА',1)}
-if(variant===0&&d>2&&Math.floor(phase/7)!==Math.floor((phase-dt)/7)){enemyMove(e,dx*1.8,dz*1.8,e.radius*.45)}
+if(!response&&variant===0&&d>2&&Math.floor(phase/7)!==Math.floor((phase-dt)/7)){enemyMove(e,dx*1.8,dz*1.8,enemyBodyRadius(e))}
 }
 let summonEvery=variant===2?4.2:variant===7?4.5:variant===4?9.3:7.5;
-if(phase>summonEvery&&Math.floor(phase/summonEvery)!==Math.floor((phase-dt)/summonEvery)&&g.enemies.filter(z=>!z.dead&&!z.boss).length<6){spawnEnemy(variant===2?'medic':pick(['scout','charger','shooter']),false);if(variant===2||variant===7)spawnEnemy('scout',false)}
-if((d>3.5||!enemyDirectRoute(e,p))&&e.stun<=0)enemyMove(e,dx*e.speed*dt,dz*e.speed*dt,e.radius*.5);else if(d<2&&e.stun<=0)enemyMove(e,-dx*.55*dt,-dz*.55*dt,e.radius*.5);// Ranged fire and physical melee use separate cooldowns. Previously
+if(g.sector%5!==0&&!e.megaMinion&&!e.legacyBoss&&phase>summonEvery&&Math.floor(phase/summonEvery)!==Math.floor((phase-dt)/summonEvery)&&g.enemies.filter(z=>!z.dead&&!z.boss).length<6){
+ // Boss sectors also belong to their ecosystem. The 100th level's original
+ // garrison / surface-only reinforcement contract remains completely separate.
+ const biome=endemicBlock(g.sector),aerial=ceilingHeight()>=7.4&&!!biome.air;
+ const helper=variant===2?'medic':(aerial&&Math.random()<.35?biome.air:biome.ground);
+ spawnEnemy(helper,false);
+ if(variant===2||variant===7)spawnEnemy('scout',false);
+ }
+if(response){
+ if(e.stun<=0){const step=Math.min(e.speed*dt,response.heading.cityStep??Infinity);
+  enemyMove(e,dx*step,dz*step,enemyBodyRadius(e));}
+}else if(pursue&&(bossGuided?
+  Math.hypot(pursue.x-e.x,pursue.z-e.z)>.55:
+  distance(pursue,e)>(tactical&&!tactical.seen?.70:3.5)||!enemyDirectRoute(e,pursue)||
+  g.sector===100&&Number.isFinite(pursue.feetY)&&Math.abs(pursue.feetY-e.feetY)>.65)&&e.stun<=0)
+ {const step=Math.min(e.speed*dt,heading.cityStep??Infinity);
+  enemyMove(e,dx*step,dz*step,enemyBodyRadius(e));}
+else if(pursue&&d<2&&e.stun<=0&&(!tactical||tactical.seen))
+ enemyMove(e,-dx*.55*dt,-dz*.55*dt,enemyBodyRadius(e));// Ranged fire and physical melee use separate cooldowns. Previously
  // e.attack was reset by each projectile volley, suppressing boss melee.
  e.meleeTimer=Math.max(0,(e.meleeTimer||0)-dt);
  if(d<1.35&&e.meleeTimer<=0&&e.stun<=0&&enemyMeleeReach(e,p)){
   damagePlayer(e.damage*.72,e);e.meleeTimer=1.65;e.attackPulse=Math.max(e.attackPulse||0,.24);
  }
  continue}
-if(e.airborne){updateFlyingRobot(e,p,dt);continue;}
-if(e.type==='medic'){if(e.trail>.75){e.trail=0;for(let f of g.enemies)if(!f.dead&&f!==e&&distance(e,f)<4&&enemyCombatClear(e,f,1.1,1.1))f.hp=Math.min(f.maxhp,f.hp+9)}}if(e.stun>0)continue;let chase=e.type==='scout'||e.type==='brute'||e.type==='charger'||e.type==='raider',stopDist=chase?1.1:e.type==='sniper'?8:5;if(d>stopDist||(!chase&&!enemyDirectRoute(e,p))){let mul=chase&&e.type==='charger'&&e.attack<.4?1.9:e.type==='raider'&&e.attack<.40?1.7:1;enemyMove(e,dx*e.speed*dt*mul,dz*e.speed*dt*mul,e.radius*.45)}else if(d<2.5&&!chase){enemyMove(e,-dx*e.speed*dt*.7,-dz*e.speed*dt*.7,e.radius*.45)}else if(!chase&&d<e.range&&d>3&&enemyDirectRoute(e,p)){enemyMove(e,-dz*e.orbit*e.speed*dt*.31,dx*e.orbit*e.speed*dt*.31,e.radius*.45)}if(e.attack<=0){if(chase&&d<1.55&&enemyMeleeReach(e,p)){damagePlayer(e.damage,e);e.attack=.75+(e.type==='brute'?.42:0)}else if(!chase&&d<e.range&&enemyDirectRoute(e,p)&&enemyCombatClear(e,p,1.25,1.05)){if(e.type==='sniper'){
-  e.telegraph=.86;e.lockTarget={x:p.x,z:p.z,feetY:p.feetY||0};e.attack=2.9;
- }else{enemyFire(e,e.type==='artillery'?6:0);e.attack=e.type==='artillery'?3.15:e.type==='warden'?1.95:1.7}}else{e.attack=.26}}}
-g.enemies=g.enemies.filter(x=>!x.dead);if(g.portalReady)return;if(g.spawned>=g.target&&g.enemies.length===0&&g.target>0)maybeFinishMission(g)}
+if(e.airborne){updateFlyingRobot(e,p,dt,response);continue;}
+if(e.type==='medic'&&e.trail>.75){
+ e.trail=0;
+ for(const f of g.enemies)if(!f.dead&&f!==e&&distance(e,f)<4&&
+     enemyCombatClear(e,f,1.1,1.1))f.hp=Math.min(f.maxhp,f.hp+9);
+}
+if(e.stun>0)continue;
+const role=typeof enemyBehaviorRole==='function'?enemyBehaviorRole(e.type):e.type;
+const chaser=role==='scout'||role==='brute'||role==='charger'||role==='raider';
+const target=pursue,engaged=!tactical||tactical.seen;
+const stopDist=!engaged?.70:chaser?1.1:role==='sniper'?8:5;
+const targetDistance=target?distance(e,target):Infinity;
+const reposition=(engaged&&Number.isFinite(e.aiGoalX)&&Number.isFinite(e.aiGoalZ)&&
+ Math.hypot(e.aiGoalX-e.x,e.aiGoalZ-e.z)>.57)||
+ (roleGuided&&Math.hypot(e.aiSpeciesGoalX-e.x,e.aiSpeciesGoalZ-e.z)>.36);
+// Stage184: a planar melee distance is not arrival on a different floor.
+const cityHeightPursuit=g.sector===100&&Number.isFinite(target?.feetY)&&
+ Math.abs(target.feetY-(e.feetY||0))>.65;
+// Stage199: an investigator may finish a verified crossing transit even
+// inside the remembered stopping band; never override combat/species guidance.
+if(response){
+ const step=Math.min(e.speed*dt,response.heading.cityStep??Infinity);
+ enemyMove(e,dx*step,dz*step,enemyBodyRadius(e));
+}else if(target&&(targetDistance>stopDist||reposition||cityHeightPursuit||(!engaged&&!roleGuided&&heading.cityTransit)||(!chaser&&!enemyDirectRoute(e,target)))){
+ const mul=chaser&&role==='charger'&&e.attack<.4?1.9:
+  role==='raider'&&e.attack<.40?1.7:1;
+ if(roleGuided&&typeof tacticalSpeciesMove==='function')
+  tacticalSpeciesMove(e,dx*e.speed*dt*mul,dz*e.speed*dt*mul,enemyBodyRadius(e));
+ else {const step=Math.min(e.speed*dt*mul,heading.cityStep??Infinity);
+  enemyMove(e,dx*step,dz*step,enemyBodyRadius(e));}
+}else if(target&&!engaged&&!roleGuided&&cityTrafficFinishArrival(e,target,dt,Number(g.t)||0)){
+ // Arrival relief consumes this frame's sole movement budget.
+}else if(target&&engaged&&d<2.5&&!chaser){
+ enemyMove(e,-dx*e.speed*dt*.7,-dz*e.speed*dt*.7,enemyBodyRadius(e));
+}else if(target&&engaged&&!chaser&&d<e.range&&d>3&&enemyDirectRoute(e,p)){
+ enemyMove(e,-dz*e.orbit*e.speed*dt*.31,dx*e.orbit*e.speed*dt*.31,enemyBodyRadius(e));
+}
+if(e.attack<=0){
+ if(engaged&&chaser&&d<1.55&&enemyMeleeReach(e,p)){
+  damagePlayer(e.damage,e);e.attack=.75+(role==='brute'?.42:0);
+ }else if(engaged&&!chaser&&d<e.range&&
+           enemyCombatClear(e,p,1.25,1.05)){
+  // A projectile needs a clear firing lane, not a walkable route to the
+  // pilot. Low barricades / ledges must not silence a trapped ranged unit.
+  if(role==='sniper'){
+   e.telegraph=.86;e.lockTarget={x:p.x,z:p.z,feetY:p.feetY||0};e.attack=2.9;
+  }else{
+   enemyFire(e,role==='artillery'?6:0);
+   e.attack=role==='artillery'?3.15:role==='warden'?1.95:1.7;
+  }
+ }else e.attack=.26;
+}
+
+}
+g.enemies=g.enemies.filter(x=>!x.dead);if(typeof cityNavEndFrame==='function')cityNavEndFrame(g);if(g.portalReady)return;if(g.spawned>=g.target&&g.enemies.length===0&&g.target>0)maybeFinishMission(g)}
 // Robot animation rig V: movements are driven by measured locomotion rather
 // than simply advancing the clock. Turn angular momentum, braking and strafing
 // each have their own low-pass signals. All fields are serializable in saves.
@@ -11667,12 +17599,15 @@ const updateEnemiesBeforeRobotRig=updateEnemies;
 updateEnemies=function(dt){
  const g=game;if(!g)return;
  const start=new Map();
- for(const e of g.enemies)if(!e.dead)start.set(e.id,[e.x,e.z]);
+ // Stage159: stationary sentries do not need per-frame gait/servo updates
+ // until the player approaches or damages them. Keep their resting pose fixed
+ // and skip temporary motion snapshots for dormant guards on mobile.
+ for(const e of g.enemies)if(!e.dead&&!(e.buildingGuard&&!e.guardAwake))start.set(e.id,[e.x,e.z]);
  updateEnemiesBeforeRobotRig(dt);
  const safeDt=Math.max(.001,Math.min(.045,dt));
  for(const e of g.enemies){
-  if(e.dead)continue;
-  const kind=e.boss?'boss':e.airborne?'drone':e.type,profile=robotAnimationProfile(kind);
+  if(e.dead||(e.buildingGuard&&!e.guardAwake))continue;
+  const kind=e.boss?'boss':e.airborne?'drone':(typeof enemyBehaviorRole==='function'?enemyBehaviorRole(e.type):e.type),profile=robotAnimationProfile(kind);
   const from=start.get(e.id);
   const vx=from?(e.x-from[0])/safeDt:0,vz=from?(e.z-from[1])/safeDt:0;
   const speed=Math.hypot(vx,vz),prev=Number(e.robotMotion)||0;
@@ -11681,7 +17616,12 @@ updateEnemies=function(dt){
   if(!Number.isFinite(e.robotCycle))e.robotCycle=(e.id||0)*.67;
   // Step phase advances by traveled distance. If robot stops, feet stop.
   e.robotCycle+=speed*safeDt*profile.gait*.78;
-  const desired=Math.atan2(g.p.x-e.x,g.p.z-e.z);
+  // When contact is lost, body/eyes point to the last confirmed location,
+  // not to the player's unseen present coordinates.
+  const observed=e.aiEnabled&&typeof tacticalTarget==='function'?tacticalTarget(e,g.t):null;
+  const face=(!e.aiEnabled||e.aiVisible)?g.p:observed;
+  const desired=face?Math.atan2(face.x-e.x,face.z-e.z):
+    (Number.isFinite(e.robotYaw)?e.robotYaw:0);
   if(!Number.isFinite(e.robotYaw))e.robotYaw=desired;
   if(!Number.isFinite(e.robotEyeYaw))e.robotEyeYaw=desired;
   const oldYaw=e.robotYaw;
@@ -11720,6 +17660,35 @@ updateEnemies=function(dt){
  }
 };
 
+function finalMegaBlast(b){
+ const g=game;if(!g||g.sector!==100)return;
+ const p=g.p,origin=v3(b.x,b.y,b.z),target=v3(p.x,(p.feetY||0)+1.02,p.z);
+ burst(b.x,b.y,b.z,[1,.42,.10],22);
+ sound(85,.23,'sawtooth',.10);
+ const dist=Math.hypot(target.x-origin.x,target.y-origin.y,target.z-origin.z);
+ const radius=b.blastRadius||3.15;
+ if(dist>radius+.43)return;
+ // Move the LOS origin a few cm back towards the shooter when a bomb hits
+ // solid cover, so rayWall does not start INSIDE a wall and zero all blasts.
+ const v=Math.hypot(b.vx,b.vy,b.vz)||1;
+ const testOrigin=v3(origin.x-b.vx/v*.065,origin.y-b.vy/v*.065,
+  origin.z-b.vz/v*.065);
+ const exposed=areaVisibility(testOrigin,[target]);
+ if(!(exposed>.01))return; // A closed wall/deck shields both damage and push.
+ const falloff=Math.max(.16,1-dist/(radius+.48))*exposed;
+ damagePlayer((b.damage||35)*falloff,b);
+ if(g.t-(p.lastMegaBlastAt||-100)<.28)return;
+ p.lastMegaBlastAt=g.t;
+ let hx=p.x-origin.x,hz=p.z-origin.z;
+ let norm=Math.hypot(hx,hz);
+ if(norm<.08){hx=b.vx;hz=b.vz;norm=Math.hypot(hx,hz)||1;}
+ const force=(b.blastImpulse||8)*Math.max(.24,falloff);
+ p.blastVX=clamp((p.blastVX||0)+hx/norm*force,-11,11);
+ p.blastVZ=clamp((p.blastVZ||0)+hz/norm*force,-11,11);
+ if(p.flying)p.blastLift=Math.max(p.blastLift||0,force*.40);
+ else{p.grounded=false;p.vy=Math.max(p.vy||0,force*.43);}
+}
+
 function updateBullets(dt){
  let g=game,p=g.p;
  for(const b of g.bullets){
@@ -11733,9 +17702,13 @@ function updateBullets(dt){
    const body=rayEllipsoid(o,d,v3(p.x,(p.feetY||0)+1.03,p.z),.42+b.radius,.89+b.radius,.42+b.radius,length);
    if(body!==null&&(!solid||body<solid.t)){
     b.x=o.x+d.x*body;b.y=o.y+d.y*body;b.z=o.z+d.z*body;
-    damagePlayer(b.damage,b);b.dead=true;burst(b.x,b.y,b.z,b.col,7);
+    b.dead=true;
+    if(b.megaBomb)finalMegaBlast(b);
+    else{damagePlayer(b.damage,b);burst(b.x,b.y,b.z,b.col,7);}
    }else if(solid){
-    b.x=solid.x;b.y=solid.y;b.z=solid.z;b.dead=true;burst(b.x,b.y,b.z,b.col,4);
+    b.x=solid.x;b.y=solid.y;b.z=solid.z;b.dead=true;
+    if(b.megaBomb)finalMegaBlast(b);
+    else burst(b.x,b.y,b.z,b.col,4);
    }else{b.x+=delta.x;b.y+=delta.y;b.z+=delta.z;}
   }
   b.life-=dt;
@@ -11752,7 +17725,7 @@ function updateBullets(dt){
    p.bodyArmor=Math.min(p.bodyArmorMax||0,(p.bodyArmor||0)+(p.bodyArmorMax||0)*.06);
    toast('БРОНЕПЛАСТИНЫ · БАРЬЕР + РЕМОНТ КОСТЮМА',1.2);
   }
-  if(e.type==='credits'){save.credits+=8+Math.ceil(g.sector*.5);g.totalCredits+=8+Math.ceil(g.sector*.5);}
+  if(e.type==='credits'){const points=8+Math.ceil(g.sector*.5);g.score+=points;g.totalCredits+=points;toast('+'+points+' ОЧКОВ · НЕ КРЕДИТЫ',.8);}
   sound(560,.08,'sine',.07);
  }
  g.loot=g.loot.filter(x=>x.life>0);
@@ -11765,7 +17738,7 @@ function toggleArsenal(){
  if(!game||game.state!=='playing')return;
  if(arsenalOpened){closeArsenal();return;}
  const el=$('weaponDrawer');
- el.innerHTML=`<div class="arsenalTop"><span>⟡ ВЫБЕРИ ОРУЖИЕ</span><button id="arsenalClose" aria-label="Закрыть выбор оружия">✕</button></div><div class="arsenalGrid">${weapons.map((w,i)=>`<button class="arsenalChoice ${game.p.weapon===i?'current':''}" data-wpn="${i}"><b>${w.icon}</b><span>${i+1}. ${w.short}</span></button>`).join('')}</div>`;
+ el.innerHTML=`<div class="arsenalTop"><span>⟡ ВЫБЕРИ ОРУЖИЕ</span><button id="arsenalClose" aria-label="Закрыть выбор оружия">✕</button></div><div class="arsenalGrid">${weapons.map((w,i)=>`<button class="arsenalChoice ${game.p.weapon===i?'current':''}" data-wpn="${i}" ${i===PHASE_WEAPON_INDEX&&!phaseWeaponAvailable()?'disabled title="Купить в ангаре"':''}><b>${w.icon}</b><span>${i+1}. ${w.short}${i===PHASE_WEAPON_INDEX&&!phaseWeaponAvailable()?' · 🔒':''}</span></button>`).join('')}</div>`;
  el.classList.add('open');arsenalOpened=true;
  el.querySelector('#arsenalClose').onclick=closeArsenal;
  el.querySelectorAll('[data-wpn]').forEach(b=>b.onclick=()=>{switchWeapon(Number(b.dataset.wpn));closeArsenal()});
@@ -11831,9 +17804,7 @@ function sprintMotionState(p,moving,dt,regenApplied=0){
  if(p.energy<=.3)p.sprintTired=true;
  return true;
 }
-function update(dt){const g=game,p=g.p;if(g.state!=='playing'||arsenalOpened)return;updateDashDistanceWhileHeld();g.t+=dt;g.sectorTime+=dt;navClock-=dt;if(navClock<=0||navFieldDestroyed!==(Number(g.nodesDestroyed)||0)||
- navFieldWorldCount!==worldSolidCount||navFieldEquipment!==worldEquipmentGrid()||
- navFieldMap!==mapCells||navFieldHeights!==heightCells||navFieldWorld!==worldSolidGrid)rebuildNavigation();p.walk=0;p.cooldown=Math.max(-dt,p.cooldown-dt);p.heatLock=Math.max(0,p.heatLock-dt);p.heat=Math.max(0,p.heat-dt*(p.heatLock>0?22:25));p.recoil=Math.max(0,p.recoil-dt*4);p.shotGlow=Math.max(0,(p.shotGlow||0)-dt);p.equipAnim=Math.max(0,(p.equipAnim||0)-dt*2.2);p.iframes=Math.max(0,p.iframes-dt);p.shield=Math.max(0,p.shield-dt);for(const cd of Object.keys(p.abilityCooldowns||{}))p.abilityCooldowns[cd]=Math.max(0,p.abilityCooldowns[cd]-dt);const energyBeforeRegen=p.energy;p.energy=Math.min(p.maxEnergy,p.energy+p.regen*dt);const regenApplied=p.energy-energyBeforeRegen;p.hp=Math.min(p.maxhp,p.hp+p.healRegen*dt);p.armorDelay=Math.max(0,(p.armorDelay||0)-dt);if(p.armorDelay<=0&&p.armor<p.maxArmor&&p.energy>12){const a=Math.min(p.maxArmor-p.armor,(p.armorRegen||2.6)*dt/1.5);p.armor+=a;p.energy=Math.max(0,p.energy-a*.5);}if(g.combo>0&&g.t-g.comboAt>5)g.combo=0;
+function update(dt){const g=game,p=g.p;if(g.state!=='playing'||arsenalOpened)return;updateDashDistanceWhileHeld();g.t+=dt;g.sectorTime+=dt;navClock-=dt;if(navClock<=0||!navFieldCurrent())rebuildNavigation(true);p.walk=0;p.cooldown=Math.max(-dt,p.cooldown-dt);p.heatLock=Math.max(0,p.heatLock-dt);p.heat=Math.max(0,p.heat-dt*(p.heatLock>0?22:25));p.recoil=Math.max(0,p.recoil-dt*4);p.shotGlow=Math.max(0,(p.shotGlow||0)-dt);p.equipAnim=Math.max(0,(p.equipAnim||0)-dt*2.2);p.iframes=Math.max(0,p.iframes-dt);p.shield=Math.max(0,p.shield-dt);for(const cd of Object.keys(p.abilityCooldowns||{}))p.abilityCooldowns[cd]=Math.max(0,p.abilityCooldowns[cd]-dt);const energyBeforeRegen=p.energy;p.energy=Math.min(p.maxEnergy,p.energy+p.regen*dt);const regenApplied=p.energy-energyBeforeRegen;p.jetpackRegenApplied=regenApplied;p.hp=Math.min(p.maxhp,p.hp+p.healRegen*dt);p.armorDelay=Math.max(0,(p.armorDelay||0)-dt);if(p.armorDelay<=0&&p.armor<p.maxArmor&&p.energy>12){const a=Math.min(p.maxArmor-p.armor,(p.armorRegen||2.6)*dt/1.5);p.armor+=a;p.energy=Math.max(0,p.energy-a*.5);}if(g.combo>0&&g.t-g.comboAt>5)g.combo=0;
 p.hitFlash=Math.max(0,(p.hitFlash||0)-dt);
 if(key('ArrowLeft'))p.yaw+=dt*1.95;if(key('ArrowRight'))p.yaw-=dt*1.95;
 // Plain ↑/↓ now choose teleport distance. Alt+↑/↓ keeps accessible camera
@@ -11841,7 +17812,12 @@ if(key('ArrowLeft'))p.yaw+=dt*1.95;if(key('ArrowRight'))p.yaw-=dt*1.95;
 const pitchArrows=(typeof touchOnly!=='undefined'&&touchOnly)||key('AltLeft')||key('AltRight');
 if(pitchArrows&&key('ArrowUp'))p.pitch=clamp(p.pitch+dt*.95,-1.0,1.0);
 if(pitchArrows&&key('ArrowDown'))p.pitch=clamp(p.pitch-dt*.95,-1,1);
-let mx=(key('KeyD')?1:0)-(key('KeyA')?1:0),mz=(key('KeyW')?1:0)-(key('KeyS')?1:0);mx+=input.mx;mz+=input.mz;let mag=hypot(mx,mz);if(mag>1){mx/=mag;mz/=mag}const sprinting=sprintMotionState(p,mag>0,dt,regenApplied);if(mag){const flightScale=p.flying?flightSpeedMultiplier('horizontal')*normalizeFlightThrottle(save.settings.flightHorizontal):1;let dx=(Math.sin(p.yaw)*mz-Math.cos(p.yaw)*mx)*p.speed*flightScale*(sprinting?1.48:1)*dt;let dz=(Math.cos(p.yaw)*mz+Math.sin(p.yaw)*mx)*p.speed*flightScale*(sprinting?1.48:1)*dt;moveEntity(p,dx,dz);p.walk=1}updateVertical(p,dt);if(input.fire)shoot();spawnWave(dt);updateEnemies(dt);updateRobotDebris(dt);updatePlayerOrdnance(dt);updateBullets(dt);updateDevices(dt);updateMission(dt);if(g.portalReady&&physicalPortalContact(p)){portalNext()}}
+let mx=(key('KeyD')?1:0)-(key('KeyA')?1:0),mz=(key('KeyW')?1:0)-(key('KeyS')?1:0);mx+=input.mx;mz+=input.mz;let mag=hypot(mx,mz);if(mag>1){mx/=mag;mz/=mag}const sprinting=sprintMotionState(p,mag>0,dt,regenApplied);if(mag){const flightScale=p.flying?(p.jetpackType===2?1:flightSpeedMultiplier('horizontal')*normalizeFlightThrottle(save.settings.flightHorizontal)):1;let dx=(Math.sin(p.yaw)*mz-Math.cos(p.yaw)*mx)*p.speed*flightScale*(sprinting?1.48:1)*dt;let dz=(Math.cos(p.yaw)*mz+Math.sin(p.yaw)*mx)*p.speed*flightScale*(sprinting?1.48:1)*dt;moveEntity(p,dx,dz);p.walk=1}
+if(Math.abs(p.blastVX||0)+Math.abs(p.blastVZ||0)>0.01){
+ moveEntity(p,(p.blastVX||0)*dt,(p.blastVZ||0)*dt);
+ const damping=Math.exp(-3.4*dt);
+ p.blastVX*=damping;p.blastVZ*=damping;
+}updateVertical(p,dt);if(input.fire)shoot();spawnWave(dt);updateEnemies(dt);updateRobotDebris(dt);updatePlayerOrdnance(dt);updateBullets(dt);updateDevices(dt);updateMission(dt);if(g.portalReady&&physicalPortalContact(p)){portalNext()}}
 // STAGE100: the extraction gate is a real 3D destination. The old 2D
 // distance-only trigger could finish a level through a narrow steel rail,
 // inside machinery or while standing on a bridge directly ABOVE the portal.
@@ -11865,14 +17841,14 @@ function physicalPortalContact(p){
  return !hit||hit.t>=span-.002;
 }
 function portalNext(){
- const g=game;if(!g||g.state!=='playing')return;
- recordLevelCompleted(g);
+ const g=game;if(!stage214Campaign(g)||g.state!=='playing'||!g.portalReady||!saveBranchCurrent())return;
+ g.rewardResult=stage214Settle(g,'victory');recordLevelCompleted(g);
  g.state=g.sector>=CAMPAIGN_MAX_LEVEL?'victory':'upgrade';
  save.best=Math.max(save.best,save.campaign.highestUnlocked);
- save.credits+=10+g.sector*2;
+ g.pendingUpgrade=null;
  if(document.pointerLockElement)document.exitPointerLock();
  if(g.state==='victory'){
-  save.checkpoint=null;persist();showFinalVictory();return;
+  showFinalVictory();return;
  }
  showUpgrade();
 }
@@ -11880,7 +17856,6 @@ function recordLevelCompleted(g){
  const level=clamp(Math.floor(g.sector),1,CAMPAIGN_MAX_LEVEL);
  const progress=save.campaign;
  const rec=progress.records[level]||{};
- const firstWin=!(Number(rec.wins)>0)&&level>progress.completedThrough;
  progress.completedThrough=Math.max(progress.completedThrough,level);
  progress.highestUnlocked=Math.max(progress.highestUnlocked,Math.min(CAMPAIGN_MAX_LEVEL,level+1));
  if(Math.floor((progress.highestUnlocked-1)/CAMPAIGN_CHAPTER_SIZE)>campaignPage)campaignPage=Math.floor((progress.highestUnlocked-1)/CAMPAIGN_CHAPTER_SIZE);
@@ -11892,13 +17867,10 @@ function recordLevelCompleted(g){
  const medal=hp>=g.p.maxhp*.8?'gold':hp>=g.p.maxhp*.4?'silver':'bronze';
  const rank={bronze:1,silver:2,gold:3};
  const medals=rank[medal]>rank[rec.medal||'bronze']?medal:(rec.medal||medal);
- const missionRating=missionStars(g);if(g.mission)save.credits+=4+missionRating*4;
+ const missionRating=missionStars(g);
  progress.records[level]={...rec,missionType:g.mission?.type||'purge',bestStars:Math.max(Number(rec.bestStars)||0,missionRating),wins:(Number(rec.wins)||0)+1,bestScore:Math.max(Number(rec.bestScore)||0,score),
    bestTime:rec.bestTime==null?time:Math.min(rec.bestTime,time),medal:medals,lastClearedAt:Date.now()};
- // The later 99%+ armor tiers must be economically reachable without
- // endlessly farming early levels. First-clear bonuses scale by chapter.
- if(firstWin)save.credits+=15+Math.floor(level*1.5)+Math.round(level*20+level*level*.25);
- persist();
+ // Settlement and checkpoint are persisted together by portalNext/showUpgrade.
 }
 
 function toast(txt,time=1.5){const x=$('toast');x.textContent=txt;x.classList.add('show');clearTimeout(toast.id);toast.id=setTimeout(()=>x.classList.remove('show'),time*1000)}
@@ -11912,9 +17884,25 @@ function portalRoute(p,limit=200){
  return game?.portalReady?missionRouteTo(p,portal,limit):[];
 }
 function navArrow(p,target){let angle=Math.atan2(target.x-p.x,target.z-p.z)-p.yaw;let i=((Math.round(angle*4/Math.PI)%8)+8)%8;return ['↑','↗','→','↘','↓','↙','←','↖'][i]}
+// A health bar is presentation, not encounter state. Never clear g.boss here:
+// mission logic and checkpoint compatibility may still need the original object.
+function syncBossHud(g=game){
+ const wrap=$('bossWrap'),title=$('bossTitle'),fill=$('bossFill');
+ if(!wrap||!title||!fill)return;
+ const isPrimary=e=>!!e&&e.boss&&!e.legacyBoss&&!e.megaMinion&&!e.dead&&Number.isFinite(e.hp)&&e.hp>0&&Number.isFinite(e.maxhp)&&e.maxhp>0;
+ const active=g&&g.sector%5===0&&!g.preview&&!(typeof mpMatch!=='undefined'&&mpMatch?.active)?(g.enemies||[]):[];
+ const boss=active.includes(g?.boss)&&isPrimary(g.boss)?g.boss:active.find(isPrimary);
+ if(!boss){wrap.style.display='none';fill.style.width='0%';title.textContent='';return;}
+ const name=boss.megaBoss?'КОЛОСС НЕБЕСНОГО РАЗЛОМА':bossNames[boss.variant]||bossNames[(Math.floor(g.sector/5)-1)%bossNames.length]||'БОСС';
+ title.textContent=name;fill.style.width=clamp(boss.hp/boss.maxhp*100,0,100)+'%';wrap.style.display='block';
+}
 function updateHud(force=false){const g=game;if(!g||g.state!=='playing')return;const p=g.p;for(const [ability,id] of [['dash','dashTouch'],['pulse','pulseTouch'],['shield','shieldTouch'],['heal','healTouch']]){const btn=$(id);if(!btn)continue;const left=p.abilityCooldowns?.[ability]||0,active=ability==='shield'&&(p.shield||0)>.01;btn.dataset.cooldown=active?'АКТИВНА':left>.1?Math.ceil(left)+'с':'';btn.classList.toggle('recharging',left>.1&&!active);btn.classList.toggle('abilityActive',active);}$('hpFill').style.width=(p.hp/p.maxhp*100)+'%';$('energyFill').style.width=(p.energy/p.maxEnergy*100)+'%';$('armorFill').style.width=(p.maxArmor?p.armor/p.maxArmor*100:0)+'%';$('hpLabel').textContent=Math.ceil(p.hp)+'/'+Math.ceil(p.maxhp);$('energyLabel').textContent=Math.ceil(p.energy)+'/'+Math.ceil(p.maxEnergy);$('armorLabel').textContent=Math.round(p.armor)+'/'+Math.round(p.maxArmor)+(p.armorDelay>0?' ⌛':p.armor<p.maxArmor?' ↻':'');
  $('bodyArmorFill').style.width=(p.bodyArmorMax>0?p.bodyArmor/p.bodyArmorMax*100:0)+'%';
- $('bodyArmorLabel').textContent=p.bodyArmorMax>0?Math.ceil(p.bodyArmor)+'/'+Math.ceil(p.bodyArmorMax):'НЕТ';$('altimeter').textContent=p.flying?'✈ ПОЛЁТ · '+(p.feetY||0).toFixed(1)+' м':(p.feetY||0)>.15?'⤒ '+(p.feetY||0).toFixed(1)+' м':'';$('weaponName').textContent=weapons[p.weapon].icon+' '+weapons[p.weapon].short;$('weaponStats').textContent='НАГРЕВ '+Math.round(p.heat)+'% · '+(p.weapon+1)+'/'+weapons.length;$('killText').textContent='УНИЧТОЖЕНО '+g.kills+' · '+g.spawned+'/'+g.target;$('scoreText').textContent='ОЧКИ '+g.score.toLocaleString('ru');$('combo').textContent=g.combo>2?'КОМБО ×'+g.combo:'';const goal=g.portalReady?portal:(g.boss&&!g.boss.dead?g.boss:null);$('zoneText').textContent=(typeof stageName==='function'?stageName(g.sector):sectorArchitecture)+' · УЗЛЫ '+(g.nodes.length-g.nodesDestroyed)+'/'+g.nodes.length;const nearDevice=(g.devices||[]).filter(d=>!d.used).sort((a,b)=>distance(a,p)-distance(b,p))[0];
+ $('bodyArmorLabel').textContent=p.bodyArmorMax>0?Math.ceil(p.bodyArmor)+'/'+Math.ceil(p.bodyArmorMax):'НЕТ';$('altimeter').textContent=p.flying?'✈ ПОЛЁТ · '+(p.feetY||0).toFixed(1)+' м':(p.feetY||0)>.15?'⤒ '+(p.feetY||0).toFixed(1)+' м':'';$('weaponName').textContent=weapons[p.weapon].icon+' '+weapons[p.weapon].short;$('weaponStats').textContent='НАГРЕВ '+Math.round(p.heat)+'% · '+(p.weapon+1)+'/'+weapons.length;$('killText').textContent=g.sector%5===0?
+  'БОССЫ '+((g.sector===100?3:1)-[...g.enemies,...(g.deferredEnemyRestores||[])].filter(e=>!e.dead&&(e.megaBoss||e.megaMinion||(e.boss&&!e.legacyBoss))).length)+'/'+(g.sector===100?3:1)+
+  ' · ВРАГИ '+(g.enemies.filter(e=>!e.dead).length+(g.deferredEnemyRestores?.filter(e=>!e.dead).length||0)+(typeof bossEncounterPendingSurvivors==='function'?bossEncounterPendingSurvivors(g):0))+
+  (typeof bossEncounterCommandersAlive==='function'&&bossEncounterCommandersAlive(g)?' · ВОЛНЫ':' · ЗАЧИСТКА'):
+  'УНИЧТОЖЕНО '+g.kills+' · '+g.spawned+'/'+g.target+(g.deferredEnemyRestores?.length?' · ВОССТ. '+g.deferredEnemyRestores.length:'');$('scoreText').textContent='ОЧКИ '+g.score.toLocaleString('ru');$('combo').textContent=g.combo>2?'КОМБО ×'+g.combo:'';const goal=g.portalReady?portal:(g.boss&&!g.boss.dead?g.boss:null);$('zoneText').textContent=(typeof stageName==='function'?stageName(g.sector):sectorArchitecture)+' · УЗЛЫ '+(g.nodes.length-g.nodesDestroyed)+'/'+g.nodes.length;const nearDevice=(g.devices||[]).filter(d=>!d.used).sort((a,b)=>distance(a,p)-distance(b,p))[0];
  const devHelp=$('deviceHint');if(devHelp){
   const close=nearDevice&&distance(nearDevice,p)<3.15;
   devHelp.textContent=close?(nearDevice.kind==='relay'?'⌁ РЕТРАНСЛЯТОР':nearDevice.kind==='coil'?'⚠ РАЗРЯДНИК':nearDevice.kind==='repair'?'✚ РЕМОНТНАЯ СТАНЦИЯ':'ϟ ЭНЕРГОСТАНЦИЯ')+' · '+(nearDevice.kind==='coil'?'подойди и удерживайся рядом':'подойди для активации')+(nearDevice.charge>0?' · '+Math.round(nearDevice.charge*100)+'%':''):'';
@@ -11925,7 +17913,7 @@ function updateHud(force=false){const g=game;if(!g||g.state!=='playing')return;c
  const wall=rayWall(from,aim,24),node=rayNode(from,aim,wall?wall.t:24);
  const label=$('eventLabel');const foe=node?null:rayEnemy(from,aim,wall?wall.t:24);
  if(node){label.textContent='◇ '+NODE_TYPES[node.node.type].name+' · '+Math.ceil(Math.max(0,node.node.hp))+' HP';label.style.opacity='.92';label.style.color=['#ffd0a0','#a1f1ff','#bbffcb'][node.node.type]}
- else if(foe){const e=foe.enemy;label.textContent='◈ '+(e.boss?'БОСС ':e.type.toUpperCase())+' · КОРПУС '+Math.ceil(Math.max(0,e.hp))+(e.maxProtection>0?' · ЗАЩИТА '+Math.ceil(Math.max(0,e.protection||0))+'/'+e.maxProtection:'');label.style.opacity='.92';label.style.color='#ffc886';}
+ else if(foe){const e=foe.enemy;label.textContent='◈ '+(e.megaMinion?'ПОМОЩНИК БОССА':e.boss?'БОСС':e.bossCoreGuard?'ОХРАНА БОССА':e.type.toUpperCase())+' · КОРПУС '+Math.ceil(Math.max(0,e.hp))+(e.maxProtection>0?' · ЗАЩИТА '+Math.ceil(Math.max(0,e.protection||0))+'/'+e.maxProtection:'');label.style.opacity='.92';label.style.color='#ffc886';}
  else label.style.opacity='0';
  const route=g.portalReady?portalRoute(p,4):[];const next=route[1]||portal;const walk=g.portalReady?portalFlow()?.[Math.floor(p.z)*mapSize+Math.floor(p.x)]:0;const waypoint=!g.portalReady?missionWaypoint(g):null;const missionWalk=waypoint?missionRouteTo(p,waypoint,5):[];const nextMission=missionWalk[1]||waypoint;const missionDist=waypoint?missionField(waypoint)?.[Math.floor(p.z)*mapSize+Math.floor(p.x)]:0;const closeToGate=g.portalReady&&distance(p,portal)<1.18;
  const deniedByPhysics=closeToGate&&!physicalPortalContact(p);
@@ -11935,28 +17923,115 @@ function updateHud(force=false){const g=game;if(!g||g.state!=='playing')return;c
   (Math.abs(gateHeight-floorHeight(portal.x,portal.z))>1.80?
    '◇ ПОРТАЛ · ДРУГОЙ ЭТАЖ — СПУСТИСЬ К ВХОДУ':
    '◇ ПОРТАЛ · ПРОХОД ПЕРЕКРЫТ ФИЗИЧЕСКИ'):null;
- $('navSignal').textContent=g.portalReady?(entryWarning||((walk===32767||walk==null||route.length<2&&!closeToGate)&&route.length<2?'◇ ПОРТАЛ · НЕТ ПРОВЕРЕННОГО ПУТИ':'◇ МАРШРУТ '+navArrow(p,next)+(walk<32767&&Math.abs(gateHeight-floorHeight(p.x,p.z))<.26?' · '+walk+' м':''))):waypoint?(missionWalk.length<2&&!missionReached?'◆ ЦЕЛЬ · НЕТ ПРОВЕРЕННОГО ПУТИ':'◆ ЦЕЛЬ '+navArrow(p,nextMission)+(missionDist<32767&&Math.abs(gateHeight-floorHeight(p.x,p.z))<.26?' · '+missionDist+' м':'')):goal?'☠ БОСС · '+Math.round(distance(p,goal))+' м':'◈ '+(typeof stageName==='function'?stageName(g.sector):sectorArchitecture)+' · '+mapSize+'×'+mapSize;$('reticleShield').style.opacity=p.shield>0?.82:0;if(g.boss)$('bossFill').style.width=clamp(g.boss.hp/g.boss.maxhp*100,0,100)+'%';drawMinimap();}
+ $('navSignal').textContent=g.portalReady?(entryWarning||((walk===32767||walk==null||route.length<2&&!closeToGate)&&route.length<2?'◇ ПОРТАЛ · НЕТ ПРОВЕРЕННОГО ПУТИ':'◇ МАРШРУТ '+navArrow(p,next)+(walk<32767&&Math.abs(gateHeight-floorHeight(p.x,p.z))<.26?' · '+walk+' м':''))):waypoint?(missionWalk.length<2&&!missionReached?'◆ ЦЕЛЬ · НЕТ ПРОВЕРЕННОГО ПУТИ':'◆ ЦЕЛЬ '+navArrow(p,nextMission)+(missionDist<32767&&Math.abs(gateHeight-floorHeight(p.x,p.z))<.26?' · '+missionDist+' м':'')):goal?'☠ БОСС · '+Math.round(distance(p,goal))+' м':'◈ '+(typeof stageName==='function'?stageName(g.sector):sectorArchitecture)+' · '+mapSize+'×'+mapSize;// Guide toward a surviving streamed-out guard once the original commanders
+ // are gone and no current active enemies remain. Virtual unused posts are excluded.
+ if(g.sector===100&&!g.portalReady&&g.enemies.every(e=>e.dead)&&
+    typeof bossEncounterPendingSurvivors==='function'&&bossEncounterPendingSurvivors(g)>0){
+  const pending=(g.finalGuardState?.posts||[]).filter(x=>x.status==='pending'&&x.snapshot&&x.snapshot.hp>0)
+   .sort((a,b)=>distance(p,a)-distance(p,b))[0];
+  if(pending)$('navSignal').textContent='⌖ ОСТАЛАСЬ ОХРАНА '+navArrow(p,pending)+' · '+Math.round(distance(p,pending))+' м · ВЫСОТА '+Math.round(pending.y||0)+' м';
+ }
+ if(g.deferredEnemyRestores?.length&&g.enemies.every(e=>e.dead))$('navSignal').textContent='⌛ ВОССТАНОВЛЕНИЕ ПРОТИВНИКОВ · '+g.deferredEnemyRestores.length;
+ $('reticleShield').style.opacity=p.shield>0?.82:0;syncBossHud(g);drawMinimap();}
+// Stage173: the very same physical search is used on initial checkpoint
+// loading and for deferred enemies after other actors vacate occupied tiles.
+// It NEVER invents a position inside a wall or silently discards an enemy.
+function checkpointEnemyPlacement(e,exhaustive=true){
+ const restoreEnemyClear=(e,x,z,feet,r,height)=>{
+  if(!Number.isFinite(x)||!Number.isFinite(z)||!Number.isFinite(feet))return false;
+  if(x<1||z<1||x>=mapSize-1||z>=mapSize-1)return false;
+  if(feet<floorHeight(x,z)+(e.airborne?.115:-.245))return false;
+  if(e.airborne&&feet+enemyBodyHeight(e)>ceilingHeight()-.015)return false;
+  return enemySpawnSpaceClear(x,z,r,height,feet,.26);
+ };
+ const r=Math.max(enemyBodyRadius(e),enemyCrowdRadius(e),e.boss?.84:e.airborne?.66:.48);
+  const height=enemyBodyHeight(e),originalX=Number.isFinite(e.x)?e.x:spawnX;
+  const originalZ=Number.isFinite(e.z)?e.z:spawnZ;
+  const originalFeet=Number.isFinite(e.feetY)?e.feetY:
+   floorHeight(originalX,originalZ)+(e.airborne?.13:0);
+  let placement=null;
+  const tryPosition=(x,z,feet)=>{
+   if(!restoreEnemyClear(e,x,z,feet,r,height))return false;
+   placement={x,z,feetY:feet};return true;
+  };
+ // Most checkpoints take the zero-displacement path. A pre-Stage15 drone
+  // intersecting the underside of a bridge is first lowered at the SAME spot.
+  tryPosition(originalX,originalZ,originalFeet);
+  const lower=floorHeight(originalX,originalZ)+(e.airborne?.13:0);
+  if(!placement&&e.airborne)tryPosition(originalX,originalZ,lower);
+  // Small deterministic local searches before considering the rest of the map.
+  // Walking robots preserve the actual floor/deck; flyers retain altitude.
+  for(const distance of [.7,1.0,1.4,1.9,2.6,3.6,5.0]){
+   if(placement)break;
+   for(let k=0;k<24;k++){
+    const angle=(k+(Number(e.id)||0)%24)*TAU/24;
+    const x=originalX+Math.cos(angle)*distance,z=originalZ+Math.sin(angle)*distance;
+    const support=e.airborne?originalFeet:supportHeight({feetY:originalFeet},x,z);
+    if(!e.airborne&&Math.abs(support-originalFeet)>.245)continue;
+    if(tryPosition(x,z,support))break;
+   }
+  }
+  // A crowded or now-obstructed old floor can still contain a valid location
+  // farther away. Scan every actual tile deterministically, same layer first.
+  for(let pass=0;exhaustive&&pass<2&&!placement;pass++){
+   for(let z=1;z<mapSize-1&&!placement;z++)for(let x=1;x<mapSize-1;x++){
+    if(mapCells[z]?.[x]!==0)continue;
+    const cx=x+.5,cz=z+.5;
+    const feet=pass===0?(e.airborne?originalFeet:
+     supportHeight({feetY:originalFeet},cx,cz)):
+     floorHeight(cx,cz)+(e.airborne?.13:0);
+    if(pass===0&&!e.airborne&&Math.abs(feet-originalFeet)>.245)continue;
+    if(tryPosition(cx,cz,feet))break;
+   }
+  }
+ return placement;
+}
+// Run a bounded retry every few seconds, not an expensive full-map scan per frame.
+// All combat properties, original IDs and campaign counters remain unchanged.
+function retryDeferredEnemyRestores(dt){
+ const g=game,pending=g?.deferredEnemyRestores;
+ if(!Array.isArray(pending)||!pending.length)return;
+ g.deferredRestoreClock=(Number(g.deferredRestoreClock)||0)-dt;
+ if(g.deferredRestoreClock>0)return;
+ const e=pending.shift();
+ if(!e||e.dead){g.deferredRestoreClock=.6;return;}
+ e.recoveryTries=Math.max(0,Math.floor(Number(e.recoveryTries)||0))+1;
+ const place=checkpointEnemyPlacement(e,e.recoveryTries%5===0);
+ if(place){Object.assign(e,place);delete e.recoveryTries;g.enemies.push(e);
+  if(e.boss&&!e.legacyBoss&&!e.megaMinion&&!g.boss)g.boss=e;
+ }else pending.push(e);
+ g.deferredRestoreClock=pending.length?2.0:0;
+}
 
 function drawMinimap(){
-  const m=mm,w=m.canvas.width,h=m.canvas.height,g=game;if(!g)return;
-  m.clearRect(0,0,w,h);m.fillStyle='#040c19';m.fillRect(0,0,w,h);
+  if(!game)return;
   const visible=miniZoom?Math.min(mapSize,25):mapSize;
-  const x0=miniZoom?clamp(g.p.x-visible/2,0,mapSize-visible):0;
-  const z0=miniZoom?clamp(g.p.z-visible/2,0,mapSize-visible):0;
+  const x0=miniZoom?clamp(game.p.x-visible/2,0,mapSize-visible):0;
+  const z0=miniZoom?clamp(game.p.z-visible/2,0,mapSize-visible):0;
+  drawSectorMap(mm,visible,x0,z0,miniZoom);
+  $('radarLabel').textContent=(miniZoom?'КАРТА: ПРИБЛИЖЕНИЕ':'КАРТА: ВЕСЬ СЕКТОР')+(deckHeight(game.p.x,game.p.z)>0&&game.p.feetY>BRIDGE_Y-.3?' · УРОВЕНЬ 2':' · УРОВЕНЬ 1');
+  if(sectorMapActive())drawFullSectorMap();
+}
+// Same geometry, route, mission markers and live actors as the radar. The
+// expanded display uses CSS-pixel coordinates and a separate HiDPI canvas.
+function drawSectorMap(m,visible,x0,z0,local,full=false,w=m.canvas.width,h=m.canvas.height){
+  const g=game;if(!g||!(visible>0))return;
+  m.clearRect(0,0,w,h);m.fillStyle='#040c19';m.fillRect(0,0,w,h);
   const scale=w/visible;
-  for(let iz=0;iz<=visible;iz++)for(let ix=0;ix<=visible;ix++){
+  for(let iz=0;iz<(full?Math.ceil(z0+visible)-Math.floor(z0):Math.floor(visible)+1);iz++)for(let ix=0;ix<(full?Math.ceil(x0+visible)-Math.floor(x0):Math.floor(visible)+1);ix++){
     let x=Math.floor(x0+ix),z=Math.floor(z0+iz);
     if(x>=mapSize||z>=mapSize)continue;
-    const elevated=floorHeightAtCell(x,z),upper=deckAtCell(x,z);m.fillStyle=mapCells[z][x]?'#1a293b':upper>0?'#a0b5aa':elevated>1.1?'#726e62':elevated>.65?'#58666b':elevated>.22?'#314858':((x+z)%2?'#0d293d':'#143850');
+    const elevated=floorHeightAtCell(x,z),upper=deckAtCell(x,z),slice=full&&sectorMapView.slice,sliceY=(g.p.feetY||0)+.9;m.fillStyle=mapCells[z][x]||slice&&elevated>sliceY?'#1a293b':upper>0&&(!slice||Math.abs(upper-(g.p.feetY||0))<1.4)?'#a0b5aa':elevated>1.1?'#726e62':elevated>.65?'#58666b':elevated>.22?'#314858':((x+z)%2?'#0d293d':'#143850');
     m.fillRect((x-x0)*scale,(z-z0)*scale,scale+.15,scale+.15);
   }
   m.save();m.beginPath();m.rect(0,0,w,h);m.clip();
+  if(full)drawSectorMapSolids(m,scale,x0,z0,visible);
   const plot=(x,z)=>[(x-x0)*scale,(z-z0)*scale];
   if(g.portalReady){
     const path=portalRoute(g.p,Math.ceil(mapSize*mapSize*.75));
     if(path.length>1){
       m.beginPath();path.forEach((q,i)=>{const [xx,zz]=plot(q.x,q.z);if(i===0)m.moveTo(xx,zz);else m.lineTo(xx,zz)});
-      m.strokeStyle='#6afde6df';m.lineWidth=miniZoom?2.8:1.7;m.setLineDash([4,3]);m.stroke();m.setLineDash([]);
+      m.strokeStyle='#6afde6df';m.lineWidth=local?2.8:1.7;m.setLineDash([4,3]);m.stroke();m.setLineDash([]);
     }
   }
   // Stair access markers: entrances to the second floor are always visible.
@@ -11964,40 +18039,134 @@ function drawMinimap(){
     for(const side of [-1,1]){
       const [px,pz]=plot(b.x+side*13,b.z);
       if(px>=-6&&pz>=-6&&px<w+6&&pz<h+6){
-        m.fillStyle='#ffc97d';m.beginPath();m.arc(px,pz,miniZoom?3.3:2.2,0,TAU);m.fill();
+        m.fillStyle='#ffc97d';m.beginPath();m.arc(px,pz,local?3.3:2.2,0,TAU);m.fill();
         m.strokeStyle='#ffe5a9';m.lineWidth=1;m.stroke();
       }
     }
   }
   for(const f of mapFeatures){let [x,z]=plot(f.x,f.z);if(x<-3||x>w+3||z<-3||z>h+3)continue;
-    m.strokeStyle='#44f6e388';m.lineWidth=miniZoom?1.3:.95;m.beginPath();m.arc(x,z,miniZoom?3:2,0,TAU);m.stroke();
+    m.strokeStyle='#44f6e388';m.lineWidth=local?1.3:.95;m.beginPath();m.arc(x,z,local?3:2,0,TAU);m.stroke();
   }
   if(!g.portalReady){const wp=missionWaypoint(g),route=wp?missionRouteTo(g.p,wp,Math.ceil(mapSize*mapSize*.75)):[];
-   if(route.length>1){m.beginPath();route.forEach((pt,i)=>{const [xx,zz]=plot(pt.x,pt.z);if(i)m.lineTo(xx,zz);else m.moveTo(xx,zz);});m.strokeStyle='#f8e07cca';m.lineWidth=miniZoom?2.4:1.4;m.setLineDash([3,4]);m.stroke();m.setLineDash([]);}
+   if(route.length>1){m.beginPath();route.forEach((pt,i)=>{const [xx,zz]=plot(pt.x,pt.z);if(i)m.lineTo(xx,zz);else m.moveTo(xx,zz);});m.strokeStyle='#f8e07cca';m.lineWidth=local?2.4:1.4;m.setLineDash([3,4]);m.stroke();m.setLineDash([]);}
   }
   if(g.mission?.type==='recovery')for(const c of g.mission.caches)if(!c.got){const [x,z]=plot(c.x,c.z);const active=missionItemActive(g,c,'recovery');m.fillStyle=active?'#e5f8ff':'#687884';m.shadowColor=active?'#38dcff':'#33404b';m.shadowBlur=active?9:0;m.beginPath();m.moveTo(x,z-4.7);m.lineTo(x+4.7,z);m.lineTo(x,z+4.7);m.lineTo(x-4.7,z);m.closePath();m.fill();m.shadowBlur=0;}
   if(g.arenaEvent?.phase==='warning'){const a=g.arenaEvent;const [x,z]=plot(a.x,a.z);m.strokeStyle=a.kind==='thermal'?'#ff844f':'#73e5ff';m.lineWidth=2;m.beginPath();m.arc(x,z,a.r*scale,0,TAU);m.stroke();}
   for(const d of (g.devices||[]))if(!d.used){
     const [dx,dz]=plot(d.x,d.z),color=d.kind==='relay'&&!missionItemActive(g,d,'relay')?'#68737b':d.kind==='coil'?'#ff7257':d.kind==='relay'?'#ffe08c':d.kind==='repair'?'#71f7ad':'#78dfff';
-    m.save();m.fillStyle=color;m.shadowColor=color;m.shadowBlur=miniZoom?6:3;
-    m.fillRect(dx-(miniZoom?3:2),dz-(miniZoom?3:2),miniZoom?6:4,miniZoom?6:4);m.restore();
+    m.save();m.fillStyle=color;m.shadowColor=color;m.shadowBlur=local?6:3;
+    m.fillRect(dx-(local?3:2),dz-(local?3:2),local?6:4,local?6:4);m.restore();
   }
-  for(const n of g.nodes)if(!n.dead){const [x,z]=plot(n.x,n.z);m.fillStyle=['#ff873f','#65deff','#77ff94'][n.type];m.fillRect(x-2.4,z-2.4,4.8,4.8);}if(g.portalReady){const [x,z]=plot(portal.x,portal.z);m.shadowBlur=10;m.shadowColor='#7affef';m.fillStyle='#76ffed';m.beginPath();m.arc(x,z,miniZoom?5:3,0,TAU);m.fill();m.shadowBlur=0;}
-  for(const e of g.enemies){if(e.dead)continue;const [x,z]=plot(e.x,e.z);m.fillStyle=e.boss?'#ffcf7a':e.airborne?'#73ebff':'#ff6c96';m.beginPath();m.arc(x,z,e.boss?5:e.airborne?2.8:2.1,0,TAU);m.fill();
-    if(e.airborne&&e.feetY>(g.p.feetY||0)+2){m.strokeStyle='#b5fcff';m.lineWidth=1.2;m.beginPath();m.arc(x,z,miniZoom?5.0:3.9,0,TAU);m.stroke();}
-    if(e.boss&&e.ultWarn>0){m.strokeStyle='#ff8748';m.lineWidth=2;m.beginPath();m.arc(x,z,5.15*scale,0,TAU);m.stroke();}
+  for(const n of g.nodes)if(!n.dead){const [x,z]=plot(n.x,n.z);m.fillStyle=['#ff873f','#65deff','#77ff94'][n.type];m.fillRect(x-2.4,z-2.4,4.8,4.8);}if(g.portalReady){const [x,z]=plot(portal.x,portal.z);m.shadowBlur=10;m.shadowColor='#7affef';m.fillStyle='#76ffed';m.beginPath();m.arc(x,z,local?5:3,0,TAU);m.fill();m.shadowBlur=0;}
+  for(const e of g.enemies){if(e.dead)continue;const [x,z]=plot(e.x,e.z);m.fillStyle=e.boss?'#ffcf7a':e.bossCoreGuard?'#ffd75b':e.airborne?'#73ebff':'#ff6c96';m.beginPath();m.arc(x,z,e.boss?5:e.bossCoreGuard?3.6:e.airborne?2.8:2.1,0,TAU);m.fill();
+    if(e.bossCoreGuard){m.strokeStyle='#fff0a0';m.lineWidth=1.25;m.beginPath();m.arc(x,z,local?6:4.7,0,TAU);m.stroke();}
+    if(e.airborne&&e.feetY>(g.p.feetY||0)+2){m.strokeStyle='#b5fcff';m.lineWidth=1.2;m.beginPath();m.arc(x,z,local?5.0:3.9,0,TAU);m.stroke();}
+    if(e.boss&&!e.megaBoss&&!e.airborne&&e.ultWarn>0){m.strokeStyle='#ff8748';m.lineWidth=2;m.beginPath();m.arc(x,z,5.15*scale,0,TAU);m.stroke();}
+  }
+  // Previously encountered alive guards are shown as pink diamonds after
+  // all original commanders die. Unvisited virtual posts are excluded.
+  if(g.sector===100&&!g.portalReady&&typeof bossEncounterCommandersAlive==='function'&&
+     !bossEncounterCommandersAlive(g))for(const post of g.finalGuardState?.posts||[]){
+   if(post.status!=='pending'||!post.snapshot||post.snapshot.hp<=0)continue;
+   const [hx,hz]=plot(post.x,post.z);m.fillStyle='#ff9dc7';
+   m.beginPath();m.moveTo(hx,hz-4);m.lineTo(hx+4,hz);m.lineTo(hx,hz+4);m.lineTo(hx-4,hz);m.closePath();m.fill();
   }
   if(typeof mpMatchActors==='function')for(const other of mpMatchActors()){
    const [rx,rz]=plot(other.x,other.z);m.fillStyle='#67ebff';m.strokeStyle='#061a2a';m.lineWidth=1.2;
-   m.beginPath();m.arc(rx,rz,miniZoom?4.2:3.2,0,TAU);m.fill();m.stroke();
+   m.beginPath();m.arc(rx,rz,local?4.2:3.2,0,TAU);m.fill();m.stroke();
   }
   const [x,z]=plot(g.p.x,g.p.z);
   m.save();m.translate(x,z);/* Canvas map uses +Z downward while the arrow is drawn pointing upward.
      Rotate by PI-yaw so the arrow points along the actual forward velocity:
      (sin(yaw),cos(yaw)) in map coordinates. */m.rotate(Math.PI-g.p.yaw);m.fillStyle='#eaffff';m.shadowColor='#a9ffff';m.shadowBlur=7;
   m.beginPath();m.moveTo(0,-6);m.lineTo(4,5);m.lineTo(0,2);m.lineTo(-4,5);m.closePath();m.fill();m.restore();m.restore();
-  m.fillStyle='#c8f2fa';m.font='bold 13px system-ui';m.textAlign='left';m.fillText(miniZoom?'◈ РАДАР':'◈ ВЕСЬ СЕКТОР',7,15);
-  $('radarLabel').textContent=(miniZoom?'КАРТА: ПРИБЛИЖЕНИЕ':'КАРТА: ВЕСЬ СЕКТОР')+(deckHeight(g.p.x,g.p.z)>0&&g.p.feetY>BRIDGE_Y-.3?' · УРОВЕНЬ 2':' · УРОВЕНЬ 1');
+  if(!full){m.fillStyle='#c8f2fa';m.font='bold 13px system-ui';m.textAlign='left';m.fillText(local?'◈ РАДАР':'◈ ВЕСЬ СЕКТОР',7,15);}
+}
+// Presentation-only view state. Never serialized, never changes campaign map.
+const sectorMapView={owner:null,sector:0,grid:null,zoom:1,x:0,z:0,slice:false,locked:false,previousFocus:null};
+function sectorMapActive(){return !!sectorMapView.owner&&sectorMapView.owner===game&&sectorMapView.sector===game?.sector&&sectorMapView.grid===mapCells&&game?.state==='playing';}
+function sectorMapPauses(){return sectorMapActive()&&!(typeof mpMatch!=='undefined'&&mpMatch?.active);}
+function sectorMapClamp(){const v=mapSize/sectorMapView.zoom;sectorMapView.x=clamp(sectorMapView.x,0,mapSize-v);sectorMapView.z=clamp(sectorMapView.z,0,mapSize-v);}
+function sectorMapZoom(factor,ax=.5,az=.5){
+ if(!sectorMapActive())return;
+ const old=mapSize/sectorMapView.zoom;
+ sectorMapView.zoom=clamp(sectorMapView.zoom*factor,1,Math.max(1,mapSize/12));
+ const next=mapSize/sectorMapView.zoom;
+ sectorMapView.x+=(old-next)*clamp(ax,0,1);sectorMapView.z+=(old-next)*clamp(az,0,1);
+ sectorMapClamp();drawFullSectorMap();
+}
+function sectorMapPan(dx,dz){if(!sectorMapActive())return;sectorMapView.x+=dx;sectorMapView.z+=dz;sectorMapClamp();drawFullSectorMap();}
+function sectorMapReset(center=false){
+ if(!sectorMapActive())return;
+ sectorMapView.zoom=center?Math.max(1,mapSize/25):1;
+ const v=mapSize/sectorMapView.zoom;
+ sectorMapView.x=center?game.p.x-v/2:0;sectorMapView.z=center?game.p.z-v/2:0;
+ sectorMapClamp();drawFullSectorMap();
+}
+let sectorMapSolidsCache=null;
+function drawSectorMapSolids(m,scale,x0,z0,visible){
+ // Actual registered collision boxes, deduplicated by identity. A horizontal
+ // height slice avoids painting roofs as ground-floor walls. The overview is
+ // deliberately a projection, not a promise of a walkable path at all heights.
+ if(!sectorMapSolidsCache||sectorMapSolidsCache.grid!==worldSolidGrid||sectorMapSolidsCache.count!==worldSolidCount){
+  const items=new Set();for(const bucket of worldSolidGrid)if(bucket)for(const solid of bucket)items.add(solid);
+  sectorMapSolidsCache={grid:worldSolidGrid,count:worldSolidCount,items:[...items]};
+ }
+ const y=(Number(game.p.feetY)||0)+.9,slice=sectorMapView.slice;
+ m.lineWidth=.75;
+ for(const solid of sectorMapSolidsCache.items){
+  const [a,b,c,d,e,f]=solid.box;if(d<x0||a>x0+visible||f<z0||c>z0+visible)continue;
+  if(slice&&(y<b||y>=e))continue;
+  const ground=b<=floorHeight(clamp((a+d)/2,0,mapSize-1),clamp((c+f)/2,0,mapSize-1))+.25;
+  m.fillStyle=slice||ground?'#758294aa':'#75b7c133';
+  m.fillRect((a-x0)*scale,(c-z0)*scale,(d-a)*scale,(f-c)*scale);
+  if(!slice&&!ground&&Math.min(d-a,f-c)*scale>=2){m.strokeStyle='#91ced66b';m.strokeRect((a-x0)*scale,(c-z0)*scale,(d-a)*scale,(f-c)*scale);}
+ }
+}
+function drawFullSectorMap(){
+ if(!sectorMapActive())return;
+ const c=$('sectorMapCanvas');if(!c)return;const rect=c.parentElement.getBoundingClientRect();
+ const size=Math.floor(Math.min(rect.width,rect.height));if(size<1)return;
+ c.style.width=size+'px';c.style.height=size+'px';
+ const ratio=Math.min(2,window.devicePixelRatio||1),pixels=Math.max(1,Math.round(size*ratio));
+ if(c.width!==pixels||c.height!==pixels){c.width=pixels;c.height=pixels;}
+ const m=c.getContext('2d');if(!m)return;m.setTransform(pixels/size,0,0,pixels/size,0,0);
+ sectorMapClamp();drawSectorMap(m,mapSize/sectorMapView.zoom,sectorMapView.x,sectorMapView.z,true,true,size,size);
+ const p=game.p,live=typeof mpMatch!=='undefined'&&mpMatch?.active;
+ $('sectorMapTitle').textContent=live?'ТАКТИЧЕСКАЯ КАРТА · PVP':`${String(game.sector).padStart(2,'0')} · ${sectorArchitecture}`;
+ $('sectorMapInfo').textContent=`${mapSize} × ${mapSize} м · Высота ${(p.feetY||0).toFixed(1)} м · Масштаб ${sectorMapView.zoom.toFixed(1)}×`;
+ $('sectorMapStatus').textContent=game.preview?'ТРЕНИРОВКА ПРОДОЛЖАЕТСЯ':live?'СЕТЕВОЙ БОЙ ПРОДОЛЖАЕТСЯ':'ОДИНОЧНАЯ ИГРА НА ПАУЗЕ';
+ $('sectorMapSlice').textContent=sectorMapView.slice?'Срез на моей высоте':'Обзор всех высот';
+ $('sectorMapSlice').title=sectorMapView.slice?'Препятствия на высоте игрока; отметки целей показаны на всех этажах':'Проекция всех высот; навесы не означают закрытый проход на земле';
+ $('sectorMapSlice').setAttribute('aria-pressed',String(sectorMapView.slice));
+ $('sectorMapZoomIn').disabled=sectorMapView.zoom>=Math.max(1,mapSize/12)-.0001;
+ $('sectorMapZoomOut').disabled=sectorMapView.zoom<=1.0001;
+}
+function openSectorMap(){
+ const layer=$('sectorMapLayer');if(!layer||sectorMapView.owner||game?.state!=='playing'||mpChat.open||!$('overlay').classList.contains('hidden')||mpMatch?.paused)return false;
+ Object.assign(sectorMapView,{owner:game,sector:game.sector,grid:mapCells,zoom:1,x:0,z:0,slice:false,locked:document.pointerLockElement===glCanvas,previousFocus:document.activeElement});
+ if(typeof cancelRadarTap==='function')cancelRadarTap();
+ closeArsenal();mpChatClearInput();input.tapMoved=false;
+ pauseResumeGraceUntil=performance.now()+1500;
+ if(document.pointerLockElement)document.exitPointerLock();
+ $('hud').inert=true;layer.hidden=false;
+ $('sectorMapClose').focus({preventScroll:true});drawFullSectorMap();return true;
+}
+function closeSectorMap(resume=false){
+ if(typeof cancelMapKeyTap==='function')cancelMapKeyTap();
+ if(!sectorMapView.owner)return false;
+ const locked=sectorMapView.locked,focus=sectorMapView.previousFocus,owner=sectorMapView.owner;
+ Object.assign(sectorMapView,{owner:null,grid:null,locked:false,previousFocus:null});sectorMapSolidsCache=null;
+ if(typeof clearSectorMapPointers==='function')clearSectorMapPointers();
+ const layer=$('sectorMapLayer');if(layer)layer.hidden=true;
+ if(!mpChat.open)$('hud').inert=false;
+ mpChatClearInput();input.tapMoved=false;
+ lastFrame=performance.now();pauseResumeGraceUntil=lastFrame+1500;
+ if(resume&&game===owner&&game?.state==='playing'&&!mpChat.open){
+  if(locked&&!touchOnly){try{const promise=glCanvas.requestPointerLock?.();promise?.catch?.(()=>{});}catch(_){}}
+  else if(focus?.isConnected)focus.focus({preventScroll:true});
+ }
+ return true;
 }
 // Across a 100-level continuous run, uncapped exponential perks can trivialize
 // bosses (rapid fire, stacked shield duration). Caps keep a finite power curve;
@@ -12017,9 +18186,9 @@ function saveRun(){
  if((typeof mpMatch!=='undefined'&&mpMatch?.active)||
     (typeof mpMatchStarting!=='undefined'&&mpMatchStarting))return false;
  const g=game;if(!g||g.state==='dead'||g.state==='victory')return false;
- const keys=['sectorTime','t','target','spawned','waveDelay','enemies','bullets','tracers','projectiles','burstQueue','loot','nodes','nodesDestroyed','portalReady','idCounter','combo','comboAt','helpTime','totalCredits','decals','scorch','mission','arenaEvent','devices','robotDebris'];
+ const keys=['rewardDamage','rewardDamageKnown','rewardTimeKnown','rewardResult','legacyEconomyEncounter','sectorTime','t','target','spawned','waveDelay','enemies','bullets','tracers','projectiles','burstQueue','loot','nodes','nodesDestroyed','portalReady','idCounter','combo','comboAt','helpTime','totalCredits','decals','scorch','mission','arenaEvent','devices','robotDebris','finalGuardState','bossEncounter','deferredEnemyRestores'];
  const live={};for(const k of keys)live[k]=g[k];
- save.checkpoint={version:4,equipmentPhysicsVersion:1,archivePlinthVersion:1,actorRecoveryVersion:1,permanentFormula:'compound-v2',barrierFormula:'compound-v2',shieldRechargeModel:'after-duration-5s',mapSchema:(g.sector===legacyResumeSector?(legacyResumeDivisor===10?'v10':legacyResumeDivisor===12?'v12':legacyResumeDivisor===14?'v14':'v16'):'v18'),state:g.state==='upgrade'?'upgrade':'playing',sector:g.sector,player:{...g.p},permanentLevels:[...(g.appliedPerms||save.perms)],score:g.score,kills:g.kills,upgrades:{...g.upgrades},pendingUpgrade:g.pendingUpgrade||null,live};
+ save.checkpoint={version:4,rewardSchema:1,equipmentPhysicsVersion:1,archivePlinthVersion:1,actorRecoveryVersion:1,permanentFormula:'compound-v2',barrierFormula:'compound-v2',shieldRechargeModel:'after-duration-5s',mapSchema:(g.sector===100?'v34':stage162Converted(g.sector)?'v35':g.sector===legacyResumeSector?(legacyResumeDivisor===10?'v10':legacyResumeDivisor===12?'v12':legacyResumeDivisor===14?'v14':'v16'):'v18'),state:g.state==='upgrade'?'upgrade':'playing',sector:g.sector,player:{...g.p},permanentLevels:[...(g.appliedPerms||save.perms)],score:g.score,kills:g.kills,upgrades:{...g.upgrades},pendingUpgrade:g.pendingUpgrade||null,live};
  const ok=persist();if(!ok){saveNotice('⚠ БРАУЗЕР ЗАПРЕТИЛ СОХРАНЕНИЕ · ЭКСПОРТИРУЙ РЕЗЕРВНУЮ КОПИЮ');}return ok;
 }
 function restoreLiveCheckpoint(ck){
@@ -12183,72 +18352,36 @@ function restoreLiveCheckpoint(ck){
  // identity, damage, attack timer, boss/elite roles and mission sentinel ID;
  // only repair impossible coordinates. All restored actors must use the SAME
  // wall, 3D hull and crowd clearances as Stage95's fresh-spawn system.
- const storedEnemies=Array.isArray(g.enemies)?g.enemies.filter(e=>e&&!e.dead):[];
- // Ancient checkpoints sometimes omit their ID counter. Never reuse a live
- // robot ID when a subsequent wave spawns (mission sentinels depend on IDs).
+ // Preserve all live saved actors, including ones awaiting safe rematerialisation.
+ const storedDeferred=Array.isArray(g.deferredEnemyRestores)?g.deferredEnemyRestores.filter(e=>e&&!e.dead):[];
+ const storedEnemies=[...(Array.isArray(g.enemies)?g.enemies.filter(e=>e&&!e.dead):[]),...storedDeferred];
  g.idCounter=Math.max(0,Number(g.idCounter)||0,
   ...storedEnemies.map(e=>Number.isFinite(e?.id)?e.id:0));
- g.enemies=[]; // The placement test compares against ONLY already restored actors.
- const restoreEnemyClear=(e,x,z,feet,r,height)=>{
-  if(!Number.isFinite(x)||!Number.isFinite(z)||!Number.isFinite(feet))return false;
-  if(feet<floorHeight(x,z)+(e.airborne?.115:-.245))return false;
-  if(e.airborne&&feet+enemyBodyHeight(e)>ceilingHeight()-.015)return false;
-  // Returning melee opponents need only the real player footprint, not
-  // the deliberately large distance reserved for newly spawned robots.
-  return enemySpawnSpaceClear(x,z,r,height,feet,.26);
- };
+ g.enemies=[];g.deferredEnemyRestores=[];
  for(const e of storedEnemies){
   if(!e||typeof e!=='object')continue;
+  normalizeLowDeckEnemy(e);
   if(!e.boss&&['drone','skyhunter','skyguard','stormray'].includes(e.type))e.airborne=true;
-  const r=Math.max(enemyBodyRadius(e),enemyCrowdRadius(e),e.boss?.84:e.airborne?.66:.48);
-  const height=enemyBodyHeight(e),originalX=Number.isFinite(e.x)?e.x:spawnX;
-  const originalZ=Number.isFinite(e.z)?e.z:spawnZ;
-  const originalFeet=Number.isFinite(e.feetY)?e.feetY:
-   floorHeight(originalX,originalZ)+(e.airborne?.13:0);
-  let placement=null;
-  const tryPosition=(x,z,feet)=>{
-   if(!restoreEnemyClear(e,x,z,feet,r,height))return false;
-   placement={x,z,feetY:feet};return true;
-  };
-  // Most checkpoints take the zero-displacement path. A pre-Stage15 drone
-  // intersecting the underside of a bridge is first lowered at the SAME spot.
-  tryPosition(originalX,originalZ,originalFeet);
-  const lower=floorHeight(originalX,originalZ)+(e.airborne?.13:0);
-  if(!placement&&e.airborne)tryPosition(originalX,originalZ,lower);
-  // Small deterministic local searches before considering the rest of the map.
-  // Walking robots preserve the actual floor/deck; flyers retain altitude.
-  for(const distance of [.7,1.0,1.4,1.9,2.6,3.6,5.0]){
-   if(placement)break;
-   for(let k=0;k<24;k++){
-    const angle=(k+(Number(e.id)||0)%24)*TAU/24;
-    const x=originalX+Math.cos(angle)*distance,z=originalZ+Math.sin(angle)*distance;
-    const support=e.airborne?originalFeet:supportHeight({feetY:originalFeet},x,z);
-    if(!e.airborne&&Math.abs(support-originalFeet)>.245)continue;
-    if(tryPosition(x,z,support))break;
-   }
-  }
-  // A crowded or now-obstructed old floor can still contain a valid location
-  // farther away. Scan every actual tile deterministically, same layer first.
-  for(let pass=0;pass<2&&!placement;pass++){
-   for(let z=1;z<mapSize-1&&!placement;z++)for(let x=1;x<mapSize-1;x++){
-    if(mapCells[z]?.[x]!==0)continue;
-    const cx=x+.5,cz=z+.5;
-    const feet=pass===0?(e.airborne?originalFeet:
-     supportHeight({feetY:originalFeet},cx,cz)):
-     floorHeight(cx,cz)+(e.airborne?.13:0);
-    if(pass===0&&!e.airborne&&Math.abs(feet-originalFeet)>.245)continue;
-    if(tryPosition(cx,cz,feet))break;
-   }
-  }
+  const placement=checkpointEnemyPlacement(e,true);
   if(placement){Object.assign(e,placement);g.enemies.push(e);continue;}
-  // Never save a robot embedded in metal or invent a wall-free teleport.
-  // Release the unplaceable wave slot so the normal safe-spawn retry can run.
-  if(e.boss)g.spawned=0;
-  else if(g.sector%5!==0)g.spawned=Math.max(0,(g.spawned|0)-1);
-  if(g.mission?.sentinelId===e.id)g.mission.sentinelId=0;
-  g.waveDelay=Math.min(Number(g.waveDelay)||.6,.6);
+  // An unplaceable live actor MUST NOT be counted as killed or respawned.
+  // Retain its actual ID/HP/role and try again after space becomes available.
+  g.deferredEnemyRestores.push(e);
  }
- g.boss=g.enemies.find(e=>e.boss)||null;
+ g.deferredRestoreClock=1.5;
+ g.boss=[...g.enemies,...g.deferredEnemyRestores].find(e=>e.megaBoss||(e.boss&&!e.megaMinion&&!e.legacyBoss))||null;
+ // Stage171 migration: old checkpoints had no persistent encounter controller.
+ // Reconstruct it from actual survivors without resurrecting killed leaders.
+ if(g.sector%5===0){
+  if(typeof restoreBossEncounter==='function')restoreBossEncounter(g);
+  // A Stage170 victory could mark the portal ready while living guards
+  // were streamed out. The new full-clear rule must also inspect snapshots.
+ }
+ // A saved portal is never valid while a living actor awaits safe recovery,
+ // including ordinary non-boss missions and legacy checkpoints.
+ if(g.portalReady&&g.deferredEnemyRestores.length)g.portalReady=false;
+ if(g.sector%5===0&&g.portalReady&&(g.enemies.some(e=>!e.dead)||
+   (typeof bossEncounterPendingSurvivors==='function'&&bossEncounterPendingSurvivors(g)>0)))g.portalReady=false;
  g.p.abilityCooldowns=g.p.abilityCooldowns||{};
  // A Stage24 snapshot may carry the obsolete E/F and dash recharge timers.
  // Never reintroduce a cooldown after importing an old save.
@@ -12267,7 +18400,7 @@ function restoreLiveCheckpoint(ck){
  g.pendingUpgrade=ck.pendingUpgrade||null;g.state=ck.state==='upgrade'?'upgrade':'playing';
  navField=null;navClock=0;portalRouteField=null;decalDirty=true;
  $('sectorText').textContent=String(g.sector).padStart(2,'0')+' · '+sectorArchitecture;
- $('gun').dataset.gun=String(g.p.weapon);$('bossWrap').style.display=g.boss?'block':'none';
+ $('gun').dataset.gun=String(g.p.weapon);if(typeof syncBossHud==='function')syncBossHud(g);
 }
 // Auto-save during combat and on app/browser lifecycle transitions.
 setInterval(()=>{if(game&&game.state!=='dead')saveRun();},2600);
@@ -12275,6 +18408,8 @@ addEventListener('pagehide',()=>{if(game&&game.state!=='dead')saveRun();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&game&&game.state!=='dead')saveRun();});
 
 function panel(html){
+ if(typeof closeSectorMap==='function')closeSectorMap(false);
+ if(typeof cancelRadarTap==='function')cancelRadarTap();
  if(typeof mpChatClose==='function'&&!html.includes('id="mpLobbyChat"'))mpChatClose(false);
  const content=$('panel');
  const buildLabel=`<div class="buildReleaseStamp" aria-label="Версия игры">NEON RIFT 3D · V${GAME_BUILD} · ${GAME_RELEASE}</div>`;
@@ -12294,7 +18429,7 @@ function panel(html){
 
 
 const CAMPAIGN_ZONE_NAMES=['Цитадель Разлома','Реакторные кварталы','Архивный пояс','Вертикальные доки','Атриумы времени','Глубины металла','Пограничные системы','Небесные крепости'];
-function stageName(stage){return MP_MAPS[stage-1]?.name||'СЕКТОР '+stage;}
+function stageName(stage){if(stage===100)return 'НЕБЕСНЫЙ РАЗЛОМ · КОЛОСС';const base=MP_MAPS[stage-1]?.name||'СЕКТОР '+stage;const sky=stage162SkyPlan(stage);return sky?base+' · '+sky.name:base;}
 function mapChapterMaximum(){return developerMaxChapter();}
 function updateCampaignRoute(){
  const grid=$('panel').querySelector('.campaignRoute');
@@ -12358,7 +18493,7 @@ function showCampaignMap(page=campaignPage){
  const rec=save.campaign.records[unlocked]||{};
  const nextTitle=stageName(unlocked);
  const heroIcon=unlocked%5===0?'♛':'◆';
- const rewardPrompt=pendingReward?`<div class="campaignPendingReward" role="status">🎁 Награда за уровень ${checkpoint.sector} ещё не выбрана. Выбери улучшение — затем автоматически начнётся уровень ${unlocked}.</div>`:'';
+ const rewardPrompt=pendingReward?`<div class="campaignPendingReward" role="status">🎁 Награда за уровень ${checkpoint.sector} уже рассчитана. Посмотри результат и продолжи кампанию.</div>`:'';
  panel(`<section class="campaignScreen" aria-label="Карта кампании">
  <div class="campaignTop"><div><div class="eyebrow">◈ ECLIPSE PROTOCOL · КАМПАНИЯ ${devMode?'· DEV':''}</div><h1 class="campaignTitle">КАРТА <span style="color:#63f6ff">УРОВНЕЙ</span></h1><div class="smalltext">${devMode?'Тестовый режим: все 100 уровней открыты. Выбери главу или введи номер уровня.':'Пять глав, 100 уровней. Выбирай пройденные или следующий открытый уровень.'}</div></div>
  <div class="campaignCounter"><strong>${done}</strong><small>УРОВНЕЙ ПРОЙДЕНО</small></div></div>
@@ -12369,8 +18504,8 @@ function showCampaignMap(page=campaignPage){
  <div class="campaignPagination"><button id="prevChapter" ${campaignPage===0?'disabled':''} aria-label="Предыдущая глава">‹</button><span style="font-weight:900;font-size:12px">${campaignPage+1} / ${maxPage}</span><button id="nextChapter" ${campaignPage>=maxPage-1?'disabled':''} aria-label="Следующая глава">›</button></div></div>
  <div class="campaignProgressOuter"><div class="campaignProgressInner" style="width:${(chapterDone/CAMPAIGN_CHAPTER_SIZE*100).toFixed(2)}%"></div></div>
  <div class="campaignRoute"><svg class="campaignWires" aria-hidden="true"></svg>${nodes.join('')}</div></div>
- <div class="campaignDetails" id="campaignStageDetail"><strong>Уровень ${unlocked}: ${nextTitle}</strong><div>${pendingReward?`Сначала забери награду за уровень ${checkpoint.sector}. После выбора начнётся уровень ${unlocked}.`:'Нажми на открытую клетку карты, чтобы увидеть рекорд и начать прохождение.'}</div></div>
- <div class="campaignActions"><button id="mapPlayNext" class="primary">${pendingReward?`🎁 ВЫБРАТЬ НАГРАДУ · ${checkpoint.sector} → ${unlocked}`:nextCanResume?`↪ ПРОДОЛЖИТЬ ЗАБЕГ · ${checkpoint.sector}`:done>=CAMPAIGN_MAX_LEVEL?'▶ ПОВТОРИТЬ ФИНАЛ · 100':`▶ ИГРАТЬ · УРОВЕНЬ ${unlocked}`}</button>${checkpoint&&!nextCanResume?`<button id="mapResume" class="secondary">${checkpoint.state==='upgrade'?`🎁 НАГРАДА · ${checkpoint.sector}`:`↪ ПРОДОЛЖИТЬ ${checkpoint.sector}`}</button>`:''}<button id="mapHangar" class="secondary">⚙ АНГАР</button><button id="mapBack" data-esc-action class="secondary">← МЕНЮ</button></div>
+ <div class="campaignDetails" id="campaignStageDetail"><strong>Уровень ${unlocked}: ${nextTitle}</strong><div>${pendingReward?`Итоги уровня ${checkpoint.sector} сохранены. Продолжи кампанию.`:'Нажми на открытую клетку карты, чтобы увидеть рекорд и начать прохождение.'}</div>${stage214BriefHTML(unlocked)}</div>
+ <div class="campaignActions"><button id="mapPlayNext" class="primary">${pendingReward?`🎁 ИТОГИ УРОВНЯ · ${checkpoint.sector} → ${unlocked}`:nextCanResume?`↪ ПРОДОЛЖИТЬ ЗАБЕГ · ${checkpoint.sector}`:done>=CAMPAIGN_MAX_LEVEL?'▶ ПОВТОРИТЬ ФИНАЛ · 100':`▶ ИГРАТЬ · УРОВЕНЬ ${unlocked}`}</button>${checkpoint&&!nextCanResume?`<button id="mapResume" class="secondary">${checkpoint.state==='upgrade'?`🎁 НАГРАДА · ${checkpoint.sector}`:`↪ ПРОДОЛЖИТЬ ${checkpoint.sector}`}</button>`:''}<button id="mapHangar" class="secondary">⚙ АНГАР</button><button id="mapBack" data-esc-action class="secondary">← МЕНЮ</button></div>
  ${devMode?'<div class="devStageJump"><label for="devStageNumber">БЫСТРЫЙ ПЕРЕХОД К УРОВНЮ</label><input id="devStageNumber" type="number" min="1" max="100" value="'+first+'"><button id="devStageGo" class="primary">▶ ЗАПУСТИТЬ</button><button id="devStageChapter" class="secondary">ПОКАЗАТЬ НА КАРТЕ</button></div>':''}
  <p class="campaignNote">Прогресс кампании сохраняется после победы. Портал завершает уровень и открывает следующий. Повтор старых уровней не сбрасывает достижения.</p>
  <div class="backupActions"><button class="secondary" data-export-save>⬇ ЭКСПОРТ</button><button class="secondary" data-import-save>⬆ ИМПОРТ</button></div>
@@ -12384,7 +18519,7 @@ function showCampaignMap(page=campaignPage){
      const rec=save.campaign.records[stage]||{};
      const completed=stage<=save.campaign.completedThrough;
      const medal=rec.medal==='gold'?'★ Золото':rec.medal==='silver'?'◆ Серебро':rec.medal==='bronze'?'● Бронза':'—';
-     detail.innerHTML=`<strong>Уровень ${stage} · ${stageName(stage)}</strong><div>${completed?'✓ Пройден':'➤ Текущий доступный'} ${stage%5===0?'· ♛ БОСС':''}</div><div>Миссия: ${missionInfo(stage).icon} ${missionInfo(stage).name} — ${missionInfo(stage).hint}</div><div>Побед: ${rec.wins||0} · Попыток: ${rec.attempts||0} · Медаль: ${medal}${rec.bestStars?' · '+ '★'.repeat(rec.bestStars):''}${rec.bestScore?' · Рекорд: '+rec.bestScore:''}</div>${pendingReward&&stage===unlocked?`<div class="campaignPendingReward">Забери улучшение за уровень ${checkpoint.sector} — после выбора сразу начнётся уровень ${stage}.</div>`:''}<button id="playSelected" class="primary" style="margin-top:9px">${pendingReward&&stage===unlocked?`🎁 НАГРАДА ${checkpoint.sector} → УРОВЕНЬ ${stage}`:nextCanResume&&stage===unlocked?'↪ ПРОДОЛЖИТЬ ЗАБЕГ · УРОВЕНЬ '+stage:completed?'▶ ПОВТОРИТЬ · УРОВЕНЬ '+stage:'▶ НАЧАТЬ · УРОВЕНЬ '+stage}</button>`;
+     detail.innerHTML=`<strong>Уровень ${stage} · ${stageName(stage)}</strong><div>${completed?'✓ Пройден':'➤ Текущий доступный'} ${stage%5===0?'· ♛ БОСС':''}</div><div>Миссия: ${missionInfo(stage).icon} ${missionInfo(stage).name} — ${missionInfo(stage).hint}</div><div>Зачтено из лимита: ${normalizeRewardRecord(rec.rewardLedger,stage214Config(stage),completed).credited} ◈</div>${stage214BriefHTML(stage)}<div>Побед: ${rec.wins||0} · Попыток: ${rec.attempts||0} · Медаль: ${medal}${rec.bestStars?' · '+ '★'.repeat(rec.bestStars):''}${rec.bestScore?' · Рекорд: '+rec.bestScore:''}</div>${pendingReward&&stage===unlocked?`<div class="campaignPendingReward">Посмотри итоги уровня ${checkpoint.sector} и продолжи кампанию.</div>`:''}<button id="playSelected" class="primary" style="margin-top:9px">${pendingReward&&stage===unlocked?`🎁 НАГРАДА ${checkpoint.sector} → УРОВЕНЬ ${stage}`:nextCanResume&&stage===unlocked?'↪ ПРОДОЛЖИТЬ ЗАБЕГ · УРОВЕНЬ '+stage:completed?'▶ ПОВТОРИТЬ · УРОВЕНЬ '+stage:'▶ НАЧАТЬ · УРОВЕНЬ '+stage}</button>`;
      $('playSelected').onclick=()=>nextCanResume&&stage===unlocked?startGame(true):startGame(false,stage);
      detail.scrollIntoView({block:'nearest',behavior:'smooth'});
    });
@@ -12411,8 +18546,8 @@ function showCampaignMap(page=campaignPage){
 // guard, NOT server authentication: the owner can inspect any bundled HTML.
 // Trial purchases and campaign wins use a separate save, never the real one.
 function developerCredits(){return devMode?'∞':String(save.credits);}
-function developerCanAfford(cost){return devMode||save.credits>=cost;}
-function developerBuy(cost){if(!developerCanAfford(cost))return false;if(!devMode)save.credits-=cost;return true;}
+function developerCanAfford(cost){return devMode||(!saveConflict&&save.credits>=cost);}
+function developerBuy(cost){if(!developerCanAfford(cost)||!saveBranchCurrent())return false;if(!devMode)save.credits-=cost;return true;}
 function developerStageAccessible(stage){return Number.isInteger(stage)&&stage>=1&&stage<=CAMPAIGN_MAX_LEVEL&&(devMode||stage<=save.campaign.highestUnlocked);}
 function developerMaxChapter(){return devMode?Math.ceil(CAMPAIGN_MAX_LEVEL/CAMPAIGN_CHAPTER_SIZE):Math.floor((save.campaign.highestUnlocked-1)/CAMPAIGN_CHAPTER_SIZE)+1;}
 
@@ -12524,7 +18659,7 @@ function showDeveloperPanel(){
 const MP_PUBLISHABLE_KEY='pk_live_3faca90fc2e0eb3f14b34a1bc453242cfe73e937';
 // v44: host starts the match when P2P channels are connected. Player
 // readiness/ready messages and roster fields are no longer part of protocol.
-const MP_VERSION=44,MP_CAP=8,MP_PREFIX='NR-',MP_ALPHABET='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const MP_VERSION=45,MP_CAP=8,MP_PREFIX='NR-',MP_ALPHABET='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 // Shared campaign/PvP catalog: one stable ID and unique title per seeded sector.
 const MP_MAPS=Object.freeze([
  ['citadel','ЦИТАДЕЛЬ'],['reactor','РЕАКТОРНЫЕ КОЛЬЦА'],['temple','БАСТИОНЫ НАД ПЛОЩАДЬЮ'],
@@ -12560,7 +18695,7 @@ const MP_MAPS=Object.freeze([
  ['sector-091','ЦИТАДЕЛЬ ПОСЛЕДНЕГО КОЛЬЦА'],['sector-092','РЕАКТОР «СВЕРХНОВАЯ»'],['sector-093','БАСТИОНЫ «КРАЙ ЭКЛИПСА»'],
  ['sector-094','ДОКИ «ТЁМНАЯ ОРБИТА»'],['sector-095','АМФИТЕАТР БЕСКОНЕЧНЫХ КАРНИЗОВ'],['sector-096','ВЕРФИ «ПОСЛЕДНИЙ КОВЧЕГ»'],
  ['sector-097','ГОРОД «НЕБЕСНАЯ РЕШЁТКА»'],['sector-098','ТРАНЗИТ «БЕЗДНА»'],['sector-099','ОБСЕРВАТОРИЯ «ЭКЛИПС»'],
- ['sector-100','КАНЬОН ПОСЛЕДНЕГО РАЗЛОМА']
+ ['sector-100','НЕБЕСНЫЙ МЕГОГОРОД ЛЕВИАФАНА']
 ].map(([id,name],index)=>Object.freeze({id,name,sector:index+1})));
 let mpWire=null,mpRoom=null,mpEpoch=0,mpPending=null,mpScreenError='',mpSignalingLost=false;
 function mpSignalingOnline(){return !!(mpWire?.ws?.readyState===1&&!mpSignalingLost);}
@@ -12677,17 +18812,24 @@ function mpHome(message=''){
  <button class="secondary mpBack" id="mpBack" data-esc-action>← ГЛАВНОЕ МЕНЮ</button>`);
  $('mpOpenHost').onclick=mpHostForm;$('mpOpenJoin').onclick=()=>mpJoinForm();$('mpBack').onclick=menu;
 }
-// The generator uses (sector - 1) % 18 for new maps. Keep grouping purely
-// presentational: the wire catalog, IDs and actual sector seeds stay unchanged.
-const MP_MAP_FAMILIES=Object.freeze(MP_MAPS.slice(0,18).map((m,index)=>Object.freeze({
- id:m.id,name:m.name,maps:Object.freeze(MP_MAPS.filter(item=>(item.sector-1)%18===index))
-})));
+// The first 99 sectors retain their original 18 architectural families.
+// Sector 100 is the separately authored finale (buildFinalMegaArena), not the
+// procedural canyon the catalog used to call it. Give that real arena a 19th
+// *presentation-only* category without changing its existing network ID/seed.
+const MP_FINALE_ID='sector-100';
+const MP_MAP_FAMILIES=Object.freeze([
+ ...MP_MAPS.slice(0,18).map((m,index)=>Object.freeze({
+  id:m.id,name:m.name,maps:Object.freeze(MP_MAPS.filter(item=>item.id!==MP_FINALE_ID&&(item.sector-1)%18===index))
+ })),
+ Object.freeze({id:'leviathan-finale',name:'ФИНАЛЬНАЯ АРЕНА ЛЕВИАФАНА',
+  maps:Object.freeze([mpMap(MP_FINALE_ID)]),special:true})
+]);
 function mpMapLabel(m){return String(m.sector).padStart(2,'0')+' · '+m.name;}
 function mpMapFamilyMarkup(selectedId=MP_MAPS[0].id){
  return MP_MAP_FAMILIES.map((family,index)=>{
   const selected=family.maps.find(m=>m.id===selectedId);
   const cards=family.maps.map(m=>`<div class="mpMapCard"><label class="mpMapChoose"><input type="radio" name="mpMap" value="${m.id}" ${m.id===selectedId?'checked':''}><span>${mpEscape(mpMapLabel(m))}</span></label><button type="button" class="mpPreviewBtn" data-preview-map="${m.id}" aria-label="Посмотреть ${mpEscape(mpMapLabel(m))}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg><span>Посмотреть</span></button></div>`).join('');
-  return `<details class="mpMapFamily${selected?' mpMapFamilySelected':''}" name="mpMapFamilies" data-family="${index+1}"><summary><span class="mpFamilyNumber" aria-hidden="true">${String(index+1).padStart(2,'0')}</span><span class="mpFamilyTitle"><strong>${mpEscape(family.name)}</strong><small>${selected?'Выбрана: '+mpEscape(mpMapLabel(selected)):''}</small></span><span class="mpFamilyCount">${family.maps.length} карт</span><span class="mpFamilyChevron" aria-hidden="true"></span></summary><div class="mpFamilyMaps" role="group" aria-label="${mpEscape(family.name)}">${cards}</div></details>`;
+  return `<details class="mpMapFamily${family.special?' mpMapFamilyFinale':''}${selected?' mpMapFamilySelected':''}" name="mpMapFamilies" data-family="${index+1}"><summary><span class="mpFamilyNumber" aria-hidden="true">${String(index+1).padStart(2,'0')}</span><span class="mpFamilyTitle"><strong>${mpEscape(family.name)}</strong><small>${selected?'Выбрана: '+mpEscape(mpMapLabel(selected)):''}</small></span><span class="mpFamilyCount">${family.maps.length} карт</span><span class="mpFamilyChevron" aria-hidden="true"></span></summary><div class="mpFamilyMaps" role="group" aria-label="${mpEscape(family.name)}">${cards}</div></details>`;
  }).join('');
 }
 function mpBindMapFamilies(){
@@ -12714,7 +18856,8 @@ function mpBindMapFamilies(){
   const m=mpMap(e.target.value);if(!m)return;
   status.textContent=mpMapLabel(m);
   for(const group of groups){
-   const selected=Number(group.dataset.family)===(m.sector-1)%18+1;
+   const family=MP_MAP_FAMILIES[Number(group.dataset.family)-1];
+   const selected=!!family?.maps.some(item=>item.id===m.id);
    group.classList.toggle('mpMapFamilySelected',selected);
    group.querySelector('.mpFamilyTitle small').textContent=selected?'Выбрана: '+mpMapLabel(m):'';
   }
@@ -12723,7 +18866,7 @@ function mpBindMapFamilies(){
 function mpHostForm(){
  panel(`<div class="eyebrow">СЕТЕВАЯ ИГРА / СОЗДАТЬ</div><h2>Новая комната</h2>
  <label class="mpField"><input id="mpHostNick" maxlength="40" autocomplete="nickname" aria-label="Ваш ник" placeholder="Ваш ник"></label>
- <fieldset class="mpField"><legend>КАРТА · ${MP_MAPS.length}</legend><div class="mpMapSelected" id="mpMapSelected" aria-live="polite">01 · ${MP_MAPS[0].name}</div><div class="mpMapHint">18 семейств · выберите карту или осмотрите её без подключения</div><div id="mpMapFamilies" class="mpMaps mpMapFamilies" role="group" aria-label="Архитектурные семейства карт">${mpMapFamilyMarkup()}</div></fieldset>
+ <fieldset class="mpField"><legend>КАРТА · ${MP_MAPS.length}</legend><div class="mpMapSelected" id="mpMapSelected" aria-live="polite">01 · ${MP_MAPS[0].name}</div><div class="mpMapHint">18 семейств + отдельная финальная арена Левиафана · можно осмотреть до подключения</div><div id="mpMapFamilies" class="mpMaps mpMapFamilies" role="group" aria-label="Архитектурные семейства карт">${mpMapFamilyMarkup()}</div></fieldset>
  <label class="mpField">РЕЖИМ<select id="mpMode"><option value="ffa">Каждый за себя</option><option value="teams">Команды (голубая / оранжевая)</option></select></label>
  <label class="mpField">ЭКИПИРОВКА<select id="mpEquipment"><option value="owned">Выбор из 10 базовых видов оружия</option><option value="equal">Одинаковое оружие для всех</option></select></label>
  <label class="mpField" id="mpWeaponWrap" hidden>СТАРТОВОЕ ОРУЖИЕ<select id="mpWeapon">${weapons.map((w,i)=>`<option value="${i}">${mpEscape(w.short)}</option>`).join('')}</select></label>
@@ -12904,7 +19047,7 @@ function mpLobby(){
  <label class="mpField">КОД КОМНАТЫ<input id="mpCodeValue" readonly value="${mpEscape(r.code)}"></label>
  <div class="mpGrid"><button class="secondary" id="mpCopyCode">▣ КОПИРОВАТЬ КОД</button>${url?'<button class="secondary" id="mpCopyLink">↗ КОПИРОВАТЬ ССЫЛКУ</button>':''}</div>
  <div class="mpRoomSummary"><div>Карта: <b>${mpEscape(m?.name||'—')}</b></div><div>Режим: <b>${settings.mode==='teams'?'КОМАНДЫ':'КАЖДЫЙ ЗА СЕБЯ'}</b></div>
- <div>Экипировка: <b>${settings.equipment==='equal'?'ОДИНАКОВАЯ · '+mpEscape(weapons[settings.weapon]?.short||''):'ВЫБОР ИЗ 10 БАЗОВЫХ ВИДОВ'}</b></div>
+ <div>Экипировка: <b>${settings.equipment==='equal'?'ОДИНАКОВАЯ · '+mpEscape(weapons[settings.weapon]?.short||''):'ВЫБОР ИЗ 11 БАЗОВЫХ ВИДОВ'}</b></div>
  <div>Дружественный огонь: <b>ВКЛ</b></div><div>До победы: <b>${settings.scoreLimit} очков</b></div>
  <div>Время: <b>${settings.timeLimitSec/60} мин.</b></div></div>
  <h3>Игроки · ${r.players.length}/${MP_CAP}</h3><ol class="mpPlayers">${users}</ol>
@@ -13293,7 +19436,8 @@ function mpMatchSpawnPositions(roster,settings={}){
 function mpMatchActor(spawn){
  return {x:spawn.x,z:spawn.z,feetY:supportHeight(spawn,spawn.x,spawn.z),vy:0,grounded:true,
   yaw:0,pitch:0,walk:0,energy:100,maxEnergy:100,speed:3.05,
-  flightUnlocked:true,flying:false,shield:0,abilityCooldowns:{dash:0,pulse:0,shield:0,heal:0},
+  flightUnlocked:true,flying:false,jetpackType:-1,jetpackHover:false,jetpackLocked:false,
+  shield:0,abilityCooldowns:{dash:0,pulse:0,shield:0,heal:0},
   weapon:0,bodyArmorType:-1,bodyArmor:0,bodyArmorMax:0,shotGlow:0,
   hp:100,maxhp:100,armor:30,maxArmor:30,cooldown:0,heat:0,heatLock:0,
   armorTier:0,bodyArmorReduction:0,armorDelay:0,damage:1,rate:1,heatMod:1,
@@ -13440,7 +19584,7 @@ function mpMatchStartTraining(){
  }
 }
 function mpMatchInput(){
- if(mpMatch?.paused||mpMatch?.round?.ended||document.hidden||arsenalOpened||(typeof mpChat!=='undefined'&&mpChat.open))
+ if(mpMatch?.paused||mpMatch?.round?.ended||document.hidden||arsenalOpened||(typeof mpChat!=='undefined'&&mpChat.open)||(typeof sectorMapActive==='function'&&sectorMapActive()))
   return {mx:0,mz:0,j:false,s:false,yaw:game.p.yaw,pitch:game.p.pitch,f:false,w:game.p.weapon,
    ...(typeof mp6Input==='function'?mp6Input(false):{})};
  if(input.jumpQueued&&mpMatch)mpMatch.jumpUntil=Date.now()+140;
@@ -13498,6 +19642,8 @@ function mpMatchMove(p,cmd,dt,others=[]){
  if(cmd.j&&p.grounded){p.grounded=false;p.vy=JUMP_VELOCITY;}
  if(!p.grounded){
   p.vy-=JUMP_GRAVITY*dt;const from=p.feetY;p.feetY+=p.vy*dt;
+  const landingSpeed=Math.max(0,-p.vy);
+  let staticLanding=false;
   if(p.vy>0){
    const prevHead=from+PLAYER_SOLID_HEIGHT,nextHead=p.feetY+PLAYER_SOLID_HEIGHT;
    const bar=worldLowestContact(worldDeckHeadBarrier(p.x,p.z,.25,prevHead,nextHead),
@@ -13507,11 +19653,14 @@ function mpMatchMove(p,cmd,dt,others=[]){
   if(p.vy<0){
    const landing=worldHighestContact(worldDeckFeetBarrier(p.x,p.z,.25,from,p.feetY),
     worldSolidFeetBarrier(p.x,p.z,.25,from,p.feetY));
-   if(landing!==null){p.feetY=Math.max(p.feetY,landing+.004);p.vy=0;p.grounded=true;}
+   if(landing!==null){p.feetY=Math.max(p.feetY,landing+.004);p.vy=0;p.grounded=true;staticLanding=true;}
   }
   const limited=worldActorVerticalLimit(p.x,p.z,from,p.feetY,PLAYER_SOLID_HEIGHT,blockers);
   if(limited!==p.feetY){p.grounded=p.feetY<from;p.feetY=limited;p.vy=0;}
-  if(p.feetY<=floor){p.feetY=floor;p.vy=0;p.grounded=true;}
+  if(p.feetY<=floor){p.feetY=floor;p.vy=0;p.grounded=true;
+   if(typeof landingDustStaticFloor==='function')staticLanding=staticLanding||landingDustStaticFloor(p.x,p.z,floor,.25);
+  }
+  if(staticLanding&&p.grounded&&typeof emitLandingDust==='function')emitLandingDust(p,landingSpeed);
  }
  const ceiling=Math.max(floor,ceilingHeight()-PLAYER_SOLID_HEIGHT-.2);
  if(p.feetY>ceiling){p.feetY=ceiling;p.vy=Math.min(0,p.vy);}
@@ -13577,6 +19726,14 @@ function mpMatchFast(peer,data){
    if(missedHit&&typeof mpCombatPlayerHitFx==='function')
     mpCombatPlayerHitFx(next.id*4,{x:p.x+1,y:p.feetY+1.2,z:p.z});
    if(typeof mp6ApplyActorState==='function')mp6ApplyActorState(p,next,actor.id===m.self);
+   if(actor.id!==m.self&&typeof emitLandingDust==='function'&&typeof landingDustStaticFloor==='function'){
+    const before=actor.lastLandingSnapshot;
+    if(before&&!before.g&&next.g&&before.vy < -2.8&&next.hp>0&&
+     !next.fl&&!next.rs&&Math.hypot(next.x-before.x,next.z-before.z)<1.3&&
+     next.h<before.h+.15&&landingDustStaticFloor(next.x,next.z,next.h,.25))
+     emitLandingDust({x:next.x,z:next.z,feetY:next.h},-before.vy);
+    actor.lastLandingSnapshot={g:!!next.g,vy:next.vy,x:next.x,z:next.z,h:next.h};
+   }
    actor.kills=next.k;actor.deaths=next.d;actor.respawnAt=next.rs?m.tick+next.rs:0;
    actor.invulnUntil=next.iv?m.tick+next.iv:0;
    if(actor.id===m.self){
@@ -13930,7 +20087,7 @@ function mpCombatPlayerHitFx(code,source){
  if(id===m.self&&!blocked)m.hurtPulse=Math.max(m.hurtPulse||0,.14);
 }
 function mpCombatReceiveEffect(data){
- if(!mpMatch?.active||data.token!==mpMatch.token||!['shot','blast','down','spawn','dash','pulse','shield','heal'].includes(data.type)||
+ if(!mpMatch?.active||data.token!==mpMatch.token||!['shot','blast','down','spawn','dash','pulse','shield','heal','phase'].includes(data.type)||
   !Number.isInteger(data.gun)||data.gun<0||data.gun>=weapons.length||
   !Array.isArray(data.a)||data.a.length!==3||!Array.isArray(data.b)||data.b.length!==3||
   (data.h!==undefined&&(!['shot','blast'].includes(data.type)||!Array.isArray(data.h)||
@@ -13990,6 +20147,9 @@ function mpCombatReceiveEffect(data){
   // not a visible extra laser. Campaign also renders only the actual orb.
   if(w.mode!=='projectile')emitShotTracer(a,b,w,w.shots>1?.48:1,localView);
  }
+ else if(data.type==='phase'){
+  emitPhaseFx(a.x,a.y,a.z,1);emitPhaseFx(b.x,b.y,b.z,1);
+ }
  else if(data.type==='dash'){
   // The network dash path is intentionally visible to other participants.
   game.tracers.push({a,b,localView:false,life:.24,maxLife:.24,r:.10,col:[.3,1,.97]});
@@ -14033,7 +20193,7 @@ function mpCombatReceiveEffect(data){
 // Keep host-authoritative collision and each client's displayed projectile
 // at the SAME physical radius as the single-player ordnance (Stage78).
 // Covers close grazing hits on brackets, railings, shutters and gunport edges.
-function mpProjectileRadius(w){return w?.name?.includes('ГРОМ')?.20:.13;}
+function mpProjectileRadius(w){return w?.phase?.165:w?.name?.includes('ГРОМ')?.20:.13;}
 function mpCombatOrdnance(){
  return mpMatch.projectiles.slice(0,72).map(s=>({x:+s.pos.x.toFixed(2),y:+s.pos.y.toFixed(2),
   z:+s.pos.z.toFixed(2),vx:+s.v.x.toFixed(1),vy:+s.v.y.toFixed(1),vz:+s.v.z.toFixed(1),
@@ -14078,6 +20238,10 @@ function mpCombatShot(shooter,w){
  const muzzle=operatorMuzzlePoint(shooter.p,gun);
  if(w.mode==='projectile'){
   const m=mpMatch;
+  if(w.phase){
+   if(m.projectiles.length<72)m.projectiles.push({shooter:shooter.id,w,rad:mpProjectileRadius(w),pos:muzzle,v:{x:d.x*w.speed,y:d.y*w.speed,z:d.z*w.speed},life:6.8});
+   mpCombatEmit('shot',muzzle,mpCombatPoint(muzzle,d,1.5),gun,shooter.id);return;
+  }
   const wall=rayWall(o,d,w.range),limit=wall?Math.min(w.range,wall.t):w.range;
   const target=mpCombatTarget(shooter,o,d,limit);
   const direction=directionFromMuzzle(o,d,muzzle,target?.t??limit);
@@ -14112,6 +20276,11 @@ function mpCombatProjectileStep(dt){
  for(const s of m.projectiles){
   const shooter=m.actors.get(s.shooter);
   if(!shooter){s.life=0;continue;}
+  if(s.w.phase){const hit=phaseAdvanceProjectile(s,dt,true,(o,d,limit)=>mpCombatTarget(shooter,o,d,limit));
+   if(hit){s.life=0;const origin=mpCombatOrigin(shooter.p);
+    const others=[...m.actors.values()].filter(a=>a!==shooter&&a.p.hp>0&&a.respawnAt<=m.tick).map(a=>({x:a.p.x,z:a.p.z,feet:a.p.feetY,height:PLAYER_SOLID_HEIGHT,radius:.67}));
+    if(phaseTeleportActor(shooter.p,hit,others,false)){mpCombatEmit('phase',origin,mpCombatOrigin(shooter.p),weapons.indexOf(s.w),shooter.id);}
+   }continue;}
   const old=s.pos,travel=Math.hypot(s.v.x,s.v.y,s.v.z)*dt;
   if(travel<=.00001){s.life=0;continue;}
   const dir={x:s.v.x*dt/travel,y:s.v.y*dt/travel,z:s.v.z*dt/travel};
@@ -15154,8 +21323,9 @@ function mpChatFollowComposer(){
  if(mpChat.open&&!mpChat.readerBrowsing&&document.activeElement===$('mpChatInput')){const box=mpChatScrollBox();if(box)box.scrollTop=box.scrollHeight;}
 }
 function mpChatOpen(){
- if(!mpChatEnsure()||mpChat.open||(!mpChatInBattle()&&!$('mpLobbyChat')))return false;
+ if((typeof sectorMapActive==='function'&&sectorMapActive())||!mpChatEnsure()||mpChat.open||(!mpChatInBattle()&&!$('mpLobbyChat')))return false;
  const layer=$('mpChatLayer');if(!layer)return false;
+ if(typeof cancelMapKeyTap==='function')cancelMapKeyTap();
  mpChat.previousFocus=document.activeElement;mpChat.locked=document.pointerLockElement===glCanvas;
  mpChat.viewportBase=Math.max(window.innerHeight||0,window.visualViewport?.height||0);
  mpChat.imeReported=false;mpChat.imeDismissed=false;mpChat.imeFocusAt=0;
@@ -15439,7 +21609,7 @@ function wireDashDistanceSettings(){
 }
 let pauseResumeGraceUntil=0;
 function unpauseGame(){
- if(!game||game.state!=='paused')return false;
+ if(!game||game.state!=='paused'||!saveBranchCurrent())return false;
  game.state='playing';
  $('overlay').classList.add('hidden');
  $('hud').classList.add('show');
@@ -15450,7 +21620,7 @@ function unpauseGame(){
 
 function menu(){closeArsenal();game=null;input.fire=false;if(document.pointerLockElement)document.exitPointerLock();const cp=save.checkpoint;panel(`<div class="eyebrow">▣ ROBOT FOUNDRY VI · РАЗРУШАЕМАЯ БРОНЯ</div><div class="logo">NEON <em>RIFT</em><small>ECLIPSE PROTOCOL</small></div>${devMode?'<div class="devFlag">🛠 DEV · ТЕСТОВЫЙ ПРОГРЕСС · ∞ КРЕДИТЫ</div>':''}<div class="scenehint">FOUNDRY VI · БРОНЕПЛАСТИНЫ · ОСКОЛКИ · 100 КАРТ · 7 МИССИЙ</div><div class="lede">Портал разлома разрушает миры. Пройди <b>100 уровней в пяти главах</b>, переживи волны машин, уничтожь владык разлома и усили свой боевой костюм. Каждый пятый сектор — особый босс.</div><div class="quickstats"><div><b>${save.campaign.completedThrough}</b><span>ПРОЙДЕНО УРОВНЕЙ</span></div><div><b>${developerCredits()}</b><span>КРЕДИТЫ</span></div><div><b>${save.kills}</b><span>ВСЕГО ПОБЕД</span></div></div><div class="row"><button id="campaignMap" class="primary">◈ КАРТА УРОВНЕЙ</button>${cp?`<button id="resume" class="secondary">↪ ПРОДОЛЖИТЬ · ${Number.isInteger(Number(cp.sector))?Number(cp.sector):'⚠'}</button>`:''}<button id="newRun" class="secondary">▶ НОВЫЙ ЗАБЕГ · УРОВЕНЬ ${save.campaign.highestUnlocked}</button><button id="hangar" class="secondary">⚙ АНГАР / УСИЛЕНИЯ</button><button id="devToggle" class="secondary">${devMode?'⚙ ВЫЙТИ ИЗ DEV':'⌘ РЕЖИМ РАЗРАБОТЧИКА'}</button>${devMode?'<button id="devSettings" class="secondary">⚿ ПАРОЛЬ / СБРОС DEV</button>':''}</div>
 ${fpsSettingsHTML('menuFpsLimit')}
-<div class="backupActions"><button class="secondary" data-export-save>⬇ ЭКСПОРТ ПРОГРЕССА</button><button class="secondary" data-import-save>⬆ ИМПОРТ ПРОГРЕССА</button></div><div class="smalltext">${storageAvailable?'✓ Автосохранение: каждые 2,6 секунды, при паузе и закрытии страницы.':'⚠ Браузер запрещает запись. Экспортируй копию.'} Для переноса сохранения между файлами HTML и браузерами используй экспорт/импорт.</div><div class="line"></div><div class="smalltext"><b class="accent">ПК:</b> WASD — движение, пробел — прыжок, V/двойной пробел — полёт (если есть лётный костюм), удерживать Space/Shift — набор/снижение высоты; мышь — осмотр, ЛКМ — стрельба, 1–9/0 — оружие. <b>E — фазовый рывок без перезарядки</b>, ↑/↓ — его дальность; <b>F — восстановление по очереди: корпус → бронекостюм → энергобарьер (без ожидания, пока хватает энергии).</b> <b>Q — ЭМИ-импульс без перезарядки</b> (52 энергии); <b>C — временная защитная сфера</b> (50 энергии, перезарядка 5 секунд после окончания действия, но без заряда энергобарьера). Радиус и урон Q улучшаются в ангаре сложными процентами. F5 — камера, G — полный экран, M — масштаб карты, Esc — открыть паузу в бою; на экранах с кнопкой «Меню» — в меню; в арсенале — закрыть. В сетевой паузе Esc возвращает в бой. При полёте [ / ] меняют горизонтальную, , / . — вертикальную скорость; также есть ползунки прямо на игровом экране.<br><b class="accent">Телефон:</b> левый джойстик — движение, касание поля — выстрел, свайп — обзор; значки ➤ (рывок), ✚ (восстановление), ◈ (защитная сфера), ✺ (импульс), ⤒ (прыжок). Для лётных костюмов появляются ✈ / ↑ / ↓. Скорости полёта, дальность рывка и режим камеры настраиваются в паузе. <b>«Арсенал»</b> открывает список оружия; мини-карта меняет масштаб по касанию.</div><div class="note">Десять видов оружия, разные классы роботов, разрушаемые энергоядра, элитные противники и следы на стенах. Третья степень графики наиболее требовательна. В меню и на паузе отрисовка 3D отключается для экономии GPU. Игра работает без Интернета, внешних библиотек, регистрации и оплаты. Автосохранение текущего боя и экспорт резервной копии в JSON. ${glReady?'Аппаратный WebGL-движок активен.':'Работает программный 3D-режим, если WebGL недоступен.'}</div>`);$('campaignMap').onclick=()=>showCampaignMap();$('newRun').onclick=()=>startGame(false,save.campaign.highestUnlocked);if(cp)$('resume').onclick=()=>startGame(true);$('hangar').onclick=hangar;$('devToggle').onclick=()=>devMode?developerLeave():showDeveloperPanel();if(devMode)$('devSettings').onclick=showDeveloperPanel;wireBackupButtons();wireFpsSettings()}
+<div class="backupActions"><button class="secondary" data-export-save>⬇ ЭКСПОРТ ПРОГРЕССА</button><button class="secondary" data-import-save>⬆ ИМПОРТ ПРОГРЕССА</button></div><div class="smalltext">${storageAvailable?'✓ Автосохранение: каждые 2,6 секунды, при паузе и закрытии страницы.':'⚠ Браузер запрещает запись. Экспортируй копию.'} Для переноса сохранения между файлами HTML и браузерами используй экспорт/импорт.</div><div class="line"></div><div class="smalltext"><b class="accent">ПК:</b> WASD — движение, пробел — прыжок, V/двойной пробел — полёт (если есть лётный костюм), удерживать Space/Shift — набор/снижение высоты; мышь — осмотр, ЛКМ — стрельба, 1–9/0 и − для №11 — оружие. <b>E — фазовый рывок без перезарядки</b>, ↑/↓ — его дальность; <b>F — восстановление по очереди: корпус → бронекостюм → энергобарьер (без ожидания, пока хватает энергии).</b> <b>Q — ЭМИ-импульс без перезарядки</b> (52 энергии); <b>C — временная защитная сфера</b> (50 энергии, перезарядка 5 секунд после окончания действия, но без заряда энергобарьера). Радиус и урон Q улучшаются в ангаре сложными процентами. F5 — камера, G — полный экран, M — масштаб мини-карты, двойное M — большая карта, M/Esc — закрыть большую карту, Shift+M — быстрый масштаб мини-карты, Esc — открыть паузу в бою; на экранах с кнопкой «Меню» — в меню; в арсенале — закрыть. В сетевой паузе Esc возвращает в бой. При полёте [ / ] меняют горизонтальную, , / . — вертикальную скорость; также есть ползунки прямо на игровом экране.<br><b class="accent">Телефон:</b> левый джойстик — движение, касание поля — выстрел, свайп — обзор; значки ➤ (рывок), ✚ (восстановление), ◈ (защитная сфера), ✺ (импульс), ⤒ (прыжок). Для лётных костюмов появляются ✈ / ↑ / ↓. Скорости полёта, дальность рывка и режим камеры настраиваются в паузе. <b>«Арсенал»</b> открывает список оружия; мини-карта меняет масштаб по касанию, двойное касание открывает большую карту.</div><div class="note">Одиннадцать видов оружия, разные классы роботов, разрушаемые энергоядра, элитные противники и следы на стенах. Третья степень графики наиболее требовательна. В меню и на паузе отрисовка 3D отключается для экономии GPU. Игра работает без Интернета, внешних библиотек, регистрации и оплаты. Автосохранение текущего боя и экспорт резервной копии в JSON. ${glReady?'Аппаратный WebGL-движок активен.':'Работает программный 3D-режим, если WebGL недоступен.'}</div>`);$('campaignMap').onclick=()=>showCampaignMap();$('newRun').onclick=()=>startGame(false,save.campaign.highestUnlocked);if(cp)$('resume').onclick=()=>startGame(true);$('hangar').onclick=hangar;$('devToggle').onclick=()=>devMode?developerLeave():showDeveloperPanel();if(devMode)$('devSettings').onclick=showDeveloperPanel;wireBackupButtons();wireFpsSettings()}
 // Keep Stage32's complete single-player menu intact; add only the MP entry.
 const originalSinglePlayerMenu=menu;
 menu=function(){
@@ -15509,7 +21679,8 @@ function permShopHTML(suit){
    return `<div class="shopitem permUpgrade"><div><div class="permUpgradeTitle"><strong>${x.name}</strong><span class="accent">LVL ${lv}/${PERM_MAX_LEVEL}</span></div><small>${x.desc}</small><span class="permNow">Сейчас: ${permCurrentStat(i,suit)}</span></div><button class="secondary" data-up="${i}" ${!developerCanAfford(cost)||lv>=PERM_MAX_LEVEL?'disabled':''}>${lv>=PERM_MAX_LEVEL?'МАКС':cost+' ◈'}</button></div>`;
   }).join('')}</div></details>`).join('');
 }
-function permPrice(i){return (i===2?18:45)*(save.perms[i]+1);}
+const PERM_PRICE_BASE=[42,48,19,35,35,26,32,43,30,29,30,30];
+function permPrice(i){const rank=clamp(Math.floor(Number(save.perms[i])||0),0,PERM_MAX_LEVEL);return stage214Premium(Math.round((PERM_PRICE_BASE[i]||42)*(rank+1)*(1+rank*.012)),rank,12,39,.55);}
 function weaponShopHTML(){
  return weapons.map((base,i)=>{
   const w=combatWeapon(i);
@@ -15517,7 +21688,9 @@ function weaponShopHTML(){
    const lv=gunPathLevel(i,path),cost=gunPrice(i,path),text=GUN_PATH_LABELS[path];
    return `<div class="shopitem"><div><strong>${text[0]} <span class="accent">${lv}/${WEAPON_MAX_LEVEL}</span></strong><small>${text[1]}</small></div><button class="secondary" data-gun-up="${i}" data-mod="${path}" ${!developerCanAfford(cost)||lv>=WEAPON_MAX_LEVEL?'disabled':''}>${lv>=WEAPON_MAX_LEVEL?'МАКС':cost+' ◈'}</button></div>`;
   }).join('');
-  return `<details class="weaponShop" data-section="gun-${i}"><summary>${base.icon} ${base.short} <span>Урон ${Math.round(w.damage)} · Пробиваемость ${Math.round(w.penetration*100)}%${w.blast?' · Взрыв '+w.blast.toFixed(2)+' м':''}</span></summary><div class="smalltext"><b>${GUN_TACTICS[i]}</b><div>${gunNumericStats(i)}</div></div>${mods}</details>`;
+  const locked=i===PHASE_WEAPON_INDEX&&!save.phaseWeaponOwned;
+  const buy=locked?`<div class="shopitem"><div><strong>Открыть Фазовую сферу</strong><small>Разовая покупка для кампании. Сетевое оружие доступно всем на равных.</small></div><button class="secondary" data-buy-phase ${!developerCanAfford(PHASE_WEAPON_PRICE)?'disabled':''}>${PHASE_WEAPON_PRICE} ◈ КУПИТЬ</button></div>`:'';
+  return `<details class="weaponShop" data-section="gun-${i}"><summary>${base.icon} ${base.short} <span>${w.phase?(locked?'НЕ КУПЛЕНО':'ТЕЛЕПОРТ · БЕЗ УРОНА'):'Урон '+Math.round(w.damage)+' · Пробиваемость '+Math.round(w.penetration*100)+'%'}${w.blast?' · Взрыв '+w.blast.toFixed(2)+' м':''}</span></summary><div class="smalltext"><b>${GUN_TACTICS[i]}</b><div>${gunNumericStats(i)}</div></div>${buy}${locked?'':mods}</details>`;
  }).join('');
 }
 function armorShopHTML(){
@@ -15538,24 +21711,37 @@ function armorShopHTML(){
   return `<div class="shopitem"><button type="button" class="armorPreviewBtn" data-preview-armor="${i}" aria-label="Посмотреть костюм ${i+1}">◉</button><div class="armorDetails"><strong>${i+1}. ${item.name} <span class="accent">${owned?'LVL '+lv+'/20':'НЕ КУПЛЕН'}</span></strong><small>Прочность ${dura.toFixed(1).replace(/\.?0+$/,'').replace('.',',')} · снижение урона ${reduce}% · ${i>=9?'ПОЛЁТ СРАЗУ':'полёт с LVL 10'}<br>Каждый LVL: +${step} п.п. защиты (до предела) · +8% к предыдущей прочности</small>${flightRows}</div><div class="armorShopButtons">${buttons}</div></div>`;
  }).join('');
 }
+function jetpackShopHTML(){
+ const selected=jetpackEquipped();
+ return JETPACK_CATALOG.map((pack,i)=>{
+  const owned=save.jetpacks.owned[i]===true;
+  const action=owned?`<button class="secondary" data-equip-pack="${i}" ${selected===i?'disabled':''}>${selected===i?'НАДЕТ':'НАДЕТЬ'}</button>`:
+   `<button class="secondary" data-buy-pack="${i}" ${!developerCanAfford(pack.price)?'disabled':''}>${pack.price} ◈ КУПИТЬ</button>`;
+  return `<div class="shopitem"><div class="armorDetails"><strong>🚀 ${pack.name} <span class="accent">${owned?'КУПЛЕН':'НЕ КУПЛЕН'}${selected===i?' · НАДЕТ':''}</span></strong><small>${pack.detail}<br>Энергия: ${pack.drain.toLocaleString('ru-RU',{maximumFractionDigits:4})} ед./с во время работы · броня 0 · без прокачки.</small></div><div class="armorShopButtons">${action}</div></div>`;
+ }).join('');
+}
 function hangar(section='',previousScroll=0,openPermSections=[]){
- const suit=equippedArmorStats();
+ const suit=equippedArmorStats(),packId=jetpackEquipped();
  const next=clamp(save.campaign?.highestUnlocked||1,1,CAMPAIGN_MAX_LEVEL);
  const suggested=recommendedArmorId(next),suggestedSuit=BODY_ARMOR_CATALOG[suggested];
  panel(`<div class="eyebrow">МЕЖСЕКТОРНАЯ БАЗА</div><h1>АНГАР <span class="accent">/ МОДУЛИ</span></h1>
- <p class="lede">Постоянная прокачка. Улучшения каждого из 10 орудий независимы. Купленная физическая броня надевается отдельно от энергетического барьера.</p>
+ <p class="lede">Постоянная прокачка. Улучшения каждого из 11 орудий независимы. Купленная физическая броня надевается отдельно от энергетического барьера.</p>
  <h3>◈ КРЕДИТЫ: ${developerCredits()}${devMode?' · ТЕСТОВЫЙ АНГАР':''}</h3>
- <div class="note"><b class="accent">СОВЕТ ДЛЯ УРОВНЯ ${next}:</b> костюм №${suggested+1} «${suggestedSuit.name}» (${suggestedSuit.price} ◈). Если тяжело — улучшай защиту и любимое оружие. Даже неудачные попытки приносят кредиты.</div>
+ <div class="note"><b class="accent">СОВЕТ ДЛЯ УРОВНЯ ${next}:</b> костюм №${suggested+1} «${suggestedSuit.name}» (${suggestedSuit.price} ◈). Не нужно покупать каждый костюм подряд: копи на следующую ступень. Если тяжело — улучшай защиту и любимое оружие. Неудачная попытка может дать ограниченную доплату за новый лучший прогресс; повтор без улучшения ничего не начисляет.</div>
  <div class="smalltext"><b>F</b> — ремонт: корпус → костюм → барьер. <b>E</b> — рывок. <b>Q</b> — ЭМИ (52 энергии). <b>C</b> — защитная сфера (50 энергии, перезарядка 5 с после окончания). <b>Esc</b> — назад. На телефоне способности работают через кнопки.</div>
  <h3>Общие модернизации</h3><p class="smalltext">Выбери категорию. Все проценты начисляются от предыдущего уровня; «Сейчас» — значение без временных бонусов забега.</p>
  <div class="permCategories">${permShopHTML(suit)}</div>
  <h3>Оружейная мастерская · 20 уровней каждого свойства</h3><p class="smalltext">Пробиваемость — доля урона, проходящая мимо защиты робота. Радиус взрыва применяется к ракетам, ионным зарядам и гранатам; у остальных видов вместо этого свои профильные улучшения.</p>
  <div class="shopitems">${weaponShopHTML()}</div>
+ <h3>Экипировка · один предмет одновременно</h3>
+ <p class="smalltext">Ранец не защищает от урона и использует основную энергию. Надеть ранец и бронекостюм одновременно нельзя, но купленные предметы остаются в коллекции. Базовый прыжок робота выше на 20%. В кампании ранцы управляются Space / кнопкой «ТЯГА» (гравитационный — V / ПОЛЁТ).</p>
+ <details class="gearCategory" data-section="jetpacks"><summary>🚀 РЕАКТИВНЫЕ РАНЦЫ <span>3 модели · ${packId>=0?'надет: '+JETPACK_CATALOG[packId].name:'не надет'}</span></summary><div class="gearContents"><div class="row"><button id="removeJetpack" class="secondary" ${packId<0?'disabled':''}>СНЯТЬ РАНЕЦ</button></div><div class="shopitems">${jetpackShopHTML()}</div></div></details>
+ <details class="gearCategory" data-section="armor"><summary>⬡ БРОНЯ <span>${BODY_ARMOR_CATALOG.length} моделей · ${suit.id<0?'не надета':'надет: '+BODY_ARMOR_CATALOG[suit.id].name}</span></summary>
  <h3>Бронекостюмы · ${BODY_ARMOR_CATALOG.length} моделей</h3>
  <p class="smalltext">Текущий костюм: <b>${suit.id<0?'нет':BODY_ARMOR_CATALOG[suit.id].name}</b>. Бронекостюм сначала нужно купить и надеть. Каждый выдерживает ограниченное количество ударов, до 20 уровней усовершенствования. <b class="accent">Костюмы №10–16 дают полёт сразу после покупки и экипировки; костюмы №1–9 — после улучшения до LVL 10.</b> Прочность костюма растёт на +8% к предыдущему значению за уровень. В четырёх поздних моделях снижение урона достигает 97–99,95%; физический костюм изнашивается. Между секторами автоматически чинится 34% его максимальной прочности (после босса ещё 12%), ремонтные станции восстанавливают 18%, бронепластины — 6%. F восстанавливает корпус, затем костюм, затем энергобарьер. На ПК: дважды Space либо V — полёт; Space — вверх, Shift — вниз. Для полётных костюмов доступны независимые улучшения горизонтальной и вертикальной скоростей (+5% к предыдущей за уровень); их доли регулируются ползунками во время боя. На телефоне кнопки полёта остаются в бою, а настройки скоростей — в паузе.</p>
  <div class="row"><button id="removeArmor" class="secondary" ${suit.id<0?'disabled':''}>СНЯТЬ БРОНЕКОСТЮМ</button></div>
  <div class="operatorPreview"><canvas id="operatorCanvas" width="265" height="340" aria-label="Внешний вид выбранного бронекостюма"></canvas><div><strong id="operatorPreviewName">${suit.id<0?'БАЗОВАЯ ФОРМА':BODY_ARMOR_CATALOG[suit.id].name}</strong><p class="smalltext">Предпросмотр показывает внешний вид бронекостюма. В бою он отображается на 3D-персонаже при режиме третьего или второго лица (F5). Можно посмотреть ещё не купленную модель — это не покупка.</p><small>При смене костюма внешний вид обновляется после экипировки.</small></div></div>
- <div class="shopitems">${armorShopHTML()}</div>
+ <div class="shopitems">${armorShopHTML()}</div></details>
  <button id="back" data-esc-action class="primary">← ГЛАВНОЕ МЕНЮ</button>`);
  const previewCanvas=$('operatorCanvas');
  const showPreview=id=>{renderArmorPreview(previewCanvas,id);const el=$('operatorPreviewName');if(el)el.textContent=id<0?'БАЗОВАЯ ФОРМА':BODY_ARMOR_CATALOG[id].name;};
@@ -15566,70 +21752,119 @@ function hangar(section='',previousScroll=0,openPermSections=[]){
  $('panel').scrollTop=previousScroll;
  const refresh=id=>hangar(id,$('panel').scrollTop,Array.from(document.querySelectorAll('.permCategory[open]'),el=>el.dataset.section));
  $('back').onclick=menu;
- $('removeArmor').onclick=()=>{save.bodyArmor.equipped=-1;persist();refresh('armor');};
+ $('removeArmor').onclick=()=>{if(!saveBranchCurrent())return;save.bodyArmor.equipped=-1;persist();refresh('armor');};
+ $('removeJetpack').onclick=()=>{if(!saveBranchCurrent())return;save.jetpacks.equipped=-1;persist();refresh('jetpacks');};
+ document.querySelectorAll('[data-buy-pack]').forEach(el=>el.onclick=()=>{
+  const i=Number(el.dataset.buyPack),pack=JETPACK_CATALOG[i];
+  if(!pack||save.jetpacks.owned[i]||!developerCanAfford(pack.price))return;
+  if(!developerBuy(pack.price))return;save.jetpacks.owned[i]=true;equipJetpack(i);persist();refresh('jetpacks');
+ });
+ document.querySelectorAll('[data-equip-pack]').forEach(el=>el.onclick=()=>{
+  const i=Number(el.dataset.equipPack);if(!saveBranchCurrent()||!equipJetpack(i))return;
+  persist();refresh('jetpacks');
+ });
  document.querySelectorAll('[data-up]').forEach(el=>el.onclick=()=>{
   const i=Number(el.dataset.up);if(!Number.isInteger(i)||i<0||i>=PERM_COUNT)return;
   const cost=permPrice(i);
-  if(developerCanAfford(cost)&&save.perms[i]<PERM_MAX_LEVEL){developerBuy(cost);save.perms[i]++;persist();refresh(section);document.querySelector(`[data-up="${i}"]`)?.focus?.({preventScroll:true});}
+  if(developerCanAfford(cost)&&save.perms[i]<PERM_MAX_LEVEL){if(!developerBuy(cost))return;save.perms[i]++;persist();refresh(section);document.querySelector(`[data-up="${i}"]`)?.focus?.({preventScroll:true});}
+ });
+ document.querySelectorAll('[data-buy-phase]').forEach(el=>el.onclick=()=>{
+  if(save.phaseWeaponOwned||!developerCanAfford(PHASE_WEAPON_PRICE))return;
+  if(!developerBuy(PHASE_WEAPON_PRICE))return;save.phaseWeaponOwned=true;persist();refresh('gun-'+PHASE_WEAPON_INDEX);
  });
  document.querySelectorAll('[data-gun-up]').forEach(el=>el.onclick=()=>{
   const i=Number(el.dataset.gunUp),path=el.dataset.mod,cost=gunPrice(i,path);
-  if(!GUN_PATHS[i]?.includes(path)||gunPathLevel(i,path)>=WEAPON_MAX_LEVEL||!developerCanAfford(cost))return;
-  developerBuy(cost);save.weaponMods[i][path]=gunPathLevel(i,path)+1;
+  if(!GUN_PATHS[i]?.includes(path)||(i===PHASE_WEAPON_INDEX&&!save.phaseWeaponOwned)||gunPathLevel(i,path)>=WEAPON_MAX_LEVEL||!developerCanAfford(cost))return;
+  if(!developerBuy(cost))return;save.weaponMods[i][path]=gunPathLevel(i,path)+1;
   persist();refresh('gun-'+i);
  });
  document.querySelectorAll('[data-buy-armor]').forEach(el=>el.onclick=()=>{
   const i=Number(el.dataset.buyArmor),item=BODY_ARMOR_CATALOG[i];
   if(!item||Object.prototype.hasOwnProperty.call(save.bodyArmor.owned,i)||!developerCanAfford(item.price))return;
-  developerBuy(item.price);save.bodyArmor.owned[i]=0;save.bodyArmor.equipped=i;
+  if(!developerBuy(item.price))return;save.bodyArmor.owned[i]=0;save.bodyArmor.equipped=i;save.jetpacks.equipped=-1;
   persist();refresh('armor');
  });
  document.querySelectorAll('[data-equip-armor]').forEach(el=>el.onclick=()=>{
   const i=Number(el.dataset.equipArmor);
-  if(!Object.prototype.hasOwnProperty.call(save.bodyArmor.owned,i))return;
-  save.bodyArmor.equipped=i;persist();refresh('armor');
+  if(!saveBranchCurrent()||!Object.prototype.hasOwnProperty.call(save.bodyArmor.owned,i))return;
+  save.bodyArmor.equipped=i;save.jetpacks.equipped=-1;persist();refresh('armor');
  });
  document.querySelectorAll('[data-armor-up]').forEach(el=>el.onclick=()=>{
   const i=Number(el.dataset.armorUp),lv=Number(save.bodyArmor.owned[i]);
   if(!Number.isInteger(lv)||lv>=20)return;
   const cost=armorUpgradePrice(i);if(!developerCanAfford(cost))return;
-  developerBuy(cost);save.bodyArmor.owned[i]=lv+1;persist();refresh('armor');
+  if(!developerBuy(cost))return;save.bodyArmor.owned[i]=lv+1;persist();refresh('armor');
  });
  document.querySelectorAll('[data-flight-up]').forEach(el=>el.onclick=()=>{
   const i=Number(el.dataset.flightUp),axis=el.dataset.axis;
   if(!Number.isInteger(i)||!['horizontal','vertical'].includes(axis)||!Object.prototype.hasOwnProperty.call(save.bodyArmor.owned,i)||!armorGrantsFlight({id:i,level:save.bodyArmor.owned[i]}))return;
   const rank=flightResearchLevel(i,axis),cost=flightResearchPrice(i,axis);
   if(rank>=FLIGHT_MOD_MAX_LEVEL||!developerCanAfford(cost))return;
-  developerBuy(cost);save.bodyArmor.flightMods[i]??={horizontal:0,vertical:0};save.bodyArmor.flightMods[i][axis]=rank+1;
+  if(!developerBuy(cost))return;save.bodyArmor.flightMods[i]??={horizontal:0,vertical:0};save.bodyArmor.flightMods[i][axis]=rank+1;
   persist();refresh('armor');
  });
 }
 function defeatRecoveryCredits(g){
  if(!g||!(g.target>0))return 0;
- const kills=clamp((Number(g.kills)||0)/Math.max(1,g.target),0,1);
- const boss=g.boss?.maxhp>0?clamp(1-g.boss.hp/g.boss.maxhp,0,1):0;
- const progress=Math.max(kills,boss);
  const level=clamp(Math.floor(Number(g.sector)||1),1,CAMPAIGN_MAX_LEVEL);
+ let progress=0;
+ if(level%5===0){
+  // Stage175: a boss sector's g.target is 1 (or 3 in the finale), but its
+  // flying escorts, ground guards and infinite reinforcements all increment
+  // g.kills. Using kills/target made one tiny escort yield 100% defeat-credit
+  // recovery on every intentional suicide, breaking the entire economy.
+  const s=g.bossEncounter;
+  if(s?.initialized){
+   const total=Math.max(1,(Number(s.initialHeavy)||1)+(Number(s.initialGuards)||0));
+   const active=[...(g.enemies||[]),...(g.deferredEnemyRestores||[])]
+    .filter(e=>!e.dead&&(e.bossCoreGuard||
+     (e.boss&&!e.legacyBoss&&!e.bossWaveUnit)));
+   const remaining=active.length;
+   const damaged=active.reduce((acc,e)=>acc+(e.maxhp>0?
+    clamp(1-e.hp/e.maxhp,0,1):0),0);
+   progress=clamp((Math.max(0,total-remaining)+damaged)/total,0,1);
+  }else if(g.boss?.maxhp>0){
+   // Pre-Stage171 saves lack bossEncounter. Credit actual boss damage only.
+   progress=clamp(1-g.boss.hp/g.boss.maxhp,0,1);
+  }
+ }else progress=clamp((Number(g.kills)||0)/Math.max(1,g.target),0,1);
  return Math.round((40+2.5*level+.10*level*level)*progress*.75);
 }
 function showFinalVictory(){
  closeArsenal();const g=game;if(!g)return;
- g.state='victory';save.checkpoint=null;persist();
+ g.state='victory';save.checkpoint=null;const ok=persist();
  panel(`<div class="eyebrow">✦ ECLIPSE PROTOCOL · ФИНАЛ</div>
  <h1>КАМПАНИЯ <span class="accent">ЗАВЕРШЕНА</span></h1>
  <p class="lede">Все 100 уровней и пять глав пройдены! Финальный противник повержен. Твои постоянные улучшения, бронекостюмы и рекорды сохранены.</p>
  <div class="quickstats"><div><b>100 / 100</b><span>УРОВНЕЙ</span></div><div><b>${g.kills}</b><span>УБИЙСТВ В ФИНАЛЕ</span></div><div><b>${Math.floor(g.score).toLocaleString('ru')}</b><span>ОЧКОВ</span></div></div>
+ ${stage214RewardHTML(g)}
+ <div class="smalltext">${ok?'Прогресс сохранён.':'Сохранение недоступно — экспортируй резервную копию.'}</div><div class="backupActions"><button class="secondary" data-export-save>⬇ ЭКСПОРТ</button></div>
  <div class="row"><button id="finalMap" class="primary">◈ КАРТА КАМПАНИИ</button><button id="finalReplay" class="secondary">↻ ПОВТОРИТЬ ФИНАЛ</button><button id="finalMenu" data-esc-action class="secondary">⌂ МЕНЮ</button></div>`);
  $('finalMap').onclick=()=>showCampaignMap(4);
  $('finalReplay').onclick=()=>startGame(false,CAMPAIGN_MAX_LEVEL);
- $('finalMenu').onclick=menu;
+ $('finalMenu').onclick=menu;wireBackupButtons();
 }
 function showUpgrade(savedIDs=null){closeArsenal();const g=game;
  if(g.sector>=CAMPAIGN_MAX_LEVEL){showFinalVictory();return;}
- const opts=Array.isArray(savedIDs)&&savedIDs.length===3?savedIDs.map(id=>upgrades.find(x=>x.id===id)).filter(Boolean):pickUpgrades();
- g.state='upgrade';g.pendingUpgrade=opts.map(x=>x.id);saveRun();panel(`<div class="eyebrow">✓ УРОВЕНЬ ${g.sector} ПРОЙДЕН · ПРОГРЕСС СОХРАНЁН</div><h1>НАГРАДА <span class="accent">/ УРОВЕНЬ ${g.sector}</span></h1><p class="lede"><b>Выбери одно из трёх улучшений.</b> После выбора сразу начнётся уровень ${g.sector+1}. Если вернёшься на карту, награда останется доступной.</p><div class="missionWinBanner">${MISSION_TYPES[g.mission?.type||'purge'].icon} ${MISSION_TYPES[g.mission?.type||'purge'].name} · ${'★'.repeat(missionStars(g))}${'☆'.repeat(3-missionStars(g))} · БОНУС: ${4+missionStars(g)*4} ◈</div><div class="cards">${opts.map((x,i)=>`<button class="option" data-pick="${i}"><div class="ico">${x.icon}</div><strong>${x.name}</strong><p>${x.desc}</p><div class="tier">АДАПТАЦИЯ ${1+(g.upgrades[x.id]||0)}</div></button>`).join('')}</div><div class="smalltext">Награда за уровень ${g.sector} ещё не выбрана. После её получения начнётся уровень ${g.sector+1}.</div><div class="campaignActions"><button id="winMap" class="secondary">◈ КАРТА УРОВНЕЙ</button><button id="winReplay" class="secondary">↻ ПОВТОРИТЬ ${g.sector}</button><button id="winMenu" data-esc-action class="secondary">⌂ МЕНЮ</button></div>`);$('winMap').onclick=()=>showCampaignMap();$('winMenu').onclick=()=>{saveRun();menu()};$('winReplay').onclick=()=>startGame(false,g.sector);document.querySelectorAll('[data-pick]').forEach(el=>el.onclick=()=>{const x=opts[+el.dataset.pick];x.fn(g);g.upgrades[x.id]=(g.upgrades[x.id]||0)+1;g.pendingUpgrade=null;g.state='playing';enterSector(g.sector+1);saveRun();$('overlay').classList.add('hidden');$('hud').classList.add('show');toast('УЛУЧШЕНИЕ: '+x.name,2);})}
+ g.state='upgrade';g.pendingUpgrade=null;const ok=saveRun();
+ panel(`<div class="eyebrow">✓ УРОВЕНЬ ${g.sector} ПРОЙДЕН</div><h1>НАГРАДА <span class="accent">/ УРОВЕНЬ ${g.sector}</span></h1>${stage214RewardHTML(g)}<div class="smalltext">${ok?'Прогресс сохранён.':'Сохранение недоступно — экспортируй резервную копию.'}</div><div class="campaignActions"><button id="winNext" class="primary">▶ УРОВЕНЬ ${g.sector+1}</button><button id="winHangar" class="secondary">⚙ АНГАР</button><button id="winMap" class="secondary">◈ КАРТА УРОВНЕЙ</button><button id="winReplay" class="secondary">↻ ПОВТОРИТЬ ${g.sector}</button><button id="winMenu" data-esc-action class="secondary">⌂ МЕНЮ</button></div><div class="backupActions"><button class="secondary" data-export-save>⬇ ЭКСПОРТ</button></div>`);
+ $('winNext').onclick=()=>{
+  if(game!==g||g.state!=='upgrade'||!saveBranchCurrent())return;
+  const previous=save.checkpoint;
+  g.state='playing';enterSector(g.sector+1);
+  if(!saveRun()&&saveConflict&&!devMode){
+   // A different tab can still write while map generation is running. Keep
+   // the completed-sector snapshot in the local export branch, not a partial
+   // next sector. Never pretend it is safe to resume over the newer journal.
+   save.checkpoint=previous;menu();return;
+  }
+  $('overlay').classList.add('hidden');$('hud').classList.add('show');updateHud(true);
+ };
+ $('winMap').onclick=()=>showCampaignMap();$('winMenu').onclick=()=>{saveRun();menu()};$('winReplay').onclick=()=>startGame(false,g.sector);
+ $('winHangar').onclick=()=>{saveRun();game=null;hangar();};wireBackupButtons();
+}
 function flightPauseSettingsHTML(){
- if(!touchOnly||!game?.p?.flightUnlocked)return '';
+ if(!touchOnly||!game?.p?.flightUnlocked||game?.p?.jetpackType>=0)return '';
  const controls=[['horizontal','flightHorizontal','↔ ГОРИЗОНТАЛЬНАЯ'],['vertical','flightVertical','↕ ВЕРТИКАЛЬНАЯ']].map(([axis,id,label])=>{
   const value=Math.round(normalizeFlightThrottle(save.settings[id])*100);
   return `<div class="flightPauseControl"><label for="${id}PauseSlider">${label}<output id="${id}PauseValue" for="${id}PauseSlider">${value}%</output></label><input id="${id}PauseSlider" type="range" min="25" max="100" step="5" value="${value}" aria-label="${axis==='horizontal'?'Горизонтальная':'Вертикальная'} скорость полёта, процент от максимума"></div>`;
@@ -15642,7 +21877,7 @@ function pause(){
  if(typeof mpMatch!=='undefined'&&mpMatch?.active){mpMatchPause();return;}
  closeArsenal();game.state='paused';saveRun();input.fire=false;
  if(document.pointerLockElement)document.exitPointerLock();
- panel(`<div class="eyebrow">ПРИОСТАНОВЛЕНО</div><h1>ПАУЗА <span class="accent">Ⅱ</span></h1><p class="lede">Сектор ${game.sector}. Уничтожено ${game.kills} противников. Очки: ${game.score.toLocaleString('ru')}.</p><div class="row"><button class="primary" id="unpause">▶ ПРОДОЛЖИТЬ</button><button id="toMenu" data-esc-action class="secondary">⌂ В МЕНЮ</button><button id="pauseCampaign" class="secondary">◈ КАРТА УРОВНЕЙ</button></div><div class="backupActions"><button class="secondary" data-export-save>⬇ РЕЗЕРВНАЯ КОПИЯ</button><button class="secondary" data-import-save>⬆ ИМПОРТ</button></div><div class="note">${storageAvailable?'✓ Прогресс сохранён на этом устройстве':'⚠ Хранилище браузера недоступно — экспортируй сохранение!'}. При переходе в другой браузер или открытии HTML по другому пути используй экспорт/импорт.</div>${fpsSettingsHTML('pauseFpsLimit')}${dashDistanceSettingsHTML()}${flightPauseSettingsHTML()}<div class="line"></div><div class="row"><button class="secondary" id="cameraToggle">◫ КАМЕРА: ${cameraModeLabel()} (F5)</button><button class="secondary" id="mute">${save.settings.audio?'🔊 ЗВУК ВКЛ':'🔈 ЗВУК ВЫКЛ'}</button><button class="secondary" id="aim">${save.settings.aim?'⊕ АВТОНАВЕДЕНИЕ ВКЛ':'⊙ АВТОНАВЕДЕНИЕ ВЫКЛ'}</button><button class="secondary" id="quality">${['◈ ГРАФИКА: ЭКОНОМНАЯ','✧ ГРАФИКА: ВЫСОКАЯ','✦ ГРАФИКА: КИНО'][clamp(save.settings.quality|0,0,2)]}</button></div>`);
+ panel(`<div class="eyebrow">ПРИОСТАНОВЛЕНО</div><h1>ПАУЗА <span class="accent">Ⅱ</span></h1><p class="lede">Сектор ${game.sector}. Уничтожено ${game.kills} противников. Очки: ${game.score.toLocaleString('ru')}.</p><div class="row"><button class="primary" id="unpause">▶ ПРОДОЛЖИТЬ</button><button id="toMenu" data-esc-action class="secondary">⌂ В МЕНЮ</button><button id="pauseCampaign" class="secondary">◈ КАРТА УРОВНЕЙ</button></div>${stage214AttemptHTML(game)}<div class="backupActions"><button class="secondary" data-export-save>⬇ РЕЗЕРВНАЯ КОПИЯ</button><button class="secondary" data-import-save>⬆ ИМПОРТ</button></div><div class="note">${storageAvailable?'✓ Прогресс сохранён на этом устройстве':'⚠ Хранилище браузера недоступно — экспортируй сохранение!'}. При переходе в другой браузер или открытии HTML по другому пути используй экспорт/импорт.</div>${fpsSettingsHTML('pauseFpsLimit')}${dashDistanceSettingsHTML()}${flightPauseSettingsHTML()}<div class="line"></div><div class="row"><button class="secondary" id="cameraToggle">◫ КАМЕРА: ${cameraModeLabel()} (F5)</button><button class="secondary" id="mute">${save.settings.audio?'🔊 ЗВУК ВКЛ':'🔈 ЗВУК ВЫКЛ'}</button><button class="secondary" id="aim">${save.settings.aim?'⊕ АВТОНАВЕДЕНИЕ ВКЛ':'⊙ АВТОНАВЕДЕНИЕ ВЫКЛ'}</button><button class="secondary" id="quality">${['◈ ГРАФИКА: ЭКОНОМНАЯ','✧ ГРАФИКА: ВЫСОКАЯ','✦ ГРАФИКА: КИНО'][clamp(save.settings.quality|0,0,2)]}</button></div>`);
  $('unpause').onclick=unpauseGame;
  $('toMenu').onclick=()=>{saveRun();menu()};
  $('pauseCampaign').onclick=()=>showCampaignMap();
@@ -15661,8 +21896,10 @@ function pauseRefresh(){
  game.state='playing';pause();
  if(pane)pane.scrollTop=scroll;
 }
-function gameOver(){if(!game||game.state==='dead')return;closeArsenal();const g=game;g.state='dead';input.fire=false;save.checkpoint=null;const recovery=defeatRecoveryCredits(g);save.credits+=Math.floor(g.score/350)+recovery;save.best=Math.max(save.best,g.sector);persist();if(document.pointerLockElement)document.exitPointerLock();panel(`<div class="eyebrow">▣ СИГНАЛ ПОТЕРЯН</div><div class="logo">СИСТЕМА <em>ПОВРЕЖДЕНА</em></div><div class="lede">Твоё путешествие завершилось, но добытые технологии остались в ангаре. Следующий забег может стать сильнее.</div><div class="note">Данные противника сохранены: <b class="accent">+${recovery} ◈</b> кредитов за прогресс этой попытки. Если было трудно, попробуй усилить костюм и основное оружие.</div><div class="quickstats"><div><b>${g.sector}</b><span>СЕКТОР</span></div><div><b>${g.kills}</b><span>ПОБЕД</span></div><div><b>${g.score.toLocaleString('ru')}</b><span>ОЧКИ</span></div></div><div class="row"><button class="primary" id="retry">↻ СНОВА В БОЙ</button><button class="secondary" id="backMenu" data-esc-action>⌂ МЕНЮ</button><button class="secondary" id="gameOverMap">◈ КАРТА УРОВНЕЙ</button></div>`);$('retry').onclick=()=>startGame(false,g.sector);$('backMenu').onclick=menu;$('gameOverMap').onclick=()=>showCampaignMap()}
-function switchWeapon(to){if(!game||game.state!=='playing')return;const p=game.p;p.equipAnim=.9;p.weapon=to===undefined?(p.weapon+1)%weapons.length:clamp(to,0,weapons.length-1);p.cooldown=.18;$('gun').dataset.gun=String(p.weapon);$('gun').style.setProperty('--weapon-glow',`rgb(${weapons[p.weapon].color.map(v=>Math.round(v*255)).join(',')})`);toast(weapons[p.weapon].name,.8);sound(360,.06,'square',.05)}
+function gameOver(){if(!stage214Campaign(game)||game.state!=='playing')return;closeArsenal();const g=game;g.state='dead';input.fire=false;save.checkpoint=null;const recovery=stage214Settle(g,'defeat')?.delta||0;save.best=Math.max(save.best,g.sector);const ok=persist();if(document.pointerLockElement)document.exitPointerLock();panel(`<div class="eyebrow">▣ СИГНАЛ ПОТЕРЯН</div><div class="logo">СИСТЕМА <em>ПОВРЕЖДЕНА</em></div><div class="lede">Твоё путешествие завершилось, но добытые технологии остались в ангаре. Следующий забег может стать сильнее.</div><div class="note">Данные противника сохранены: <b class="accent">+${recovery} ◈</b> кредитов за улучшение результата этой попытки (в пределах лимита уровня). Если было трудно, попробуй усилить костюм и основное оружие.</div><div class="smalltext">${ok?'Прогресс сохранён.':'Сохранение недоступно — экспортируй резервную копию.'}</div><div class="backupActions"><button class="secondary" data-export-save>⬇ ЭКСПОРТ</button></div><div class="quickstats"><div><b>${g.sector}</b><span>СЕКТОР</span></div><div><b>${g.kills}</b><span>ПОБЕД</span></div><div><b>${g.score.toLocaleString('ru')}</b><span>ОЧКИ</span></div></div><div class="row"><button class="primary" id="retry">↻ СНОВА В БОЙ</button><button class="secondary" id="backMenu" data-esc-action>⌂ МЕНЮ</button><button class="secondary" id="gameOverMap">◈ КАРТА УРОВНЕЙ</button></div>`);$('retry').onclick=()=>startGame(false,g.sector);$('backMenu').onclick=menu;$('gameOverMap').onclick=()=>showCampaignMap();wireBackupButtons();}
+function switchWeapon(to){if(!game||game.state!=='playing')return;const p=game.p;let next=to===undefined?(p.weapon+1)%weapons.length:clamp(to,0,weapons.length-1);
+ if(next===PHASE_WEAPON_INDEX&&!phaseWeaponAvailable()){if(to!==undefined){toast('ФАЗОВАЯ СФЕРА: КУПИ В АНГАРЕ',1.8);return;}next=0;}
+ p.equipAnim=.9;p.weapon=next;p.cooldown=.18;$('gun').dataset.gun=String(p.weapon);$('gun').style.setProperty('--weapon-glow',`rgb(${weapons[p.weapon].color.map(v=>Math.round(v*255)).join(',')})`);toast(weapons[p.weapon].name,.8);sound(360,.06,'square',.05)}
 
 let ac=null;function audioStart(){if(!save.settings.audio)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume?.()}catch(e){}}
 function sound(freq=220,duration=.07,type='triangle',vol=.07){if(!ac||!save.settings.audio)return;try{let osc=ac.createOscillator(),gain=ac.createGain();osc.type=type;osc.frequency.setValueAtTime(freq,ac.currentTime);osc.frequency.exponentialRampToValueAtTime(Math.max(freq*.6,30),ac.currentTime+duration);gain.gain.setValueAtTime(vol,ac.currentTime);gain.gain.exponentialRampToValueAtTime(.001,ac.currentTime+duration);osc.connect(gain);gain.connect(ac.destination);osc.start();osc.stop(ac.currentTime+duration+.01)}catch(e){}}
@@ -15911,11 +22148,15 @@ menu=function(){
 let adaptiveScale=1,performanceSlow=0,performanceFast=0;function resize(){let dpr=glReady?Math.min(devicePixelRatio||1,save.settings.quality===0?(touchOnly?1.0:1.2):save.settings.quality===1?(touchOnly?1.18:1.65):(touchOnly?1.30:1.8)):Math.min(devicePixelRatio||1,1.2);dpr*=adaptiveScale;const w=Math.round(innerWidth*dpr),h=Math.round(innerHeight*dpr);if(glCanvas.width!==w||glCanvas.height!==h){glCanvas.width=w;glCanvas.height=h;glCanvas.style.width=innerWidth+'px';glCanvas.style.height=innerHeight+'px';if(glReady)gl.viewport(0,0,w,h)}}addEventListener('resize',resize);
 
 function refreshFlightButtons(){
- const p=game?.p,eligible=!!p?.flightUnlocked,active=eligible&&!!p?.flying;
+ const p=game?.p,eligible=!!p?.flightUnlocked,active=eligible&&!!p?.flying,pack=p?.jetpackType??-1;
  document.body.classList.toggle('flightUnlocked',eligible);
  document.body.classList.toggle('flying',active);
+ document.body.classList.toggle('jetpackThrust',pack===0||pack===1);
+ document.body.classList.toggle('jetpackAdvanced',pack===1);
+ document.body.classList.toggle('jetpackEquipped',pack>=0);
  const toggle=$('flightToggle');
- if(toggle){toggle.setAttribute('aria-pressed',String(active));toggle.textContent=active?'✈ ЛЕЧУ':'✈ ПОЛЁТ';}
+ if(toggle){toggle.setAttribute('aria-pressed',String(pack<2&&pack>=0?!!input.flyUp:active));toggle.textContent=pack<2&&pack>=0?'🚀 ТЯГА':active?'✈ ЛЕЧУ':'✈ ПОЛЁТ';}
+ const hover=$('hoverToggle');if(hover)hover.setAttribute('aria-pressed',String(!!p?.jetpackHover));
  refreshFlightTuning();
  requestAnimationFrame(positionMobileFlightControls);
 }
@@ -15989,7 +22230,7 @@ addEventListener('keydown',e=>{
 let lastDashRangeArrowAt=-Infinity;
 function textEntryTarget(target){return !!target?.matches?.('input,textarea,select,[contenteditable]')||!!target?.isContentEditable;}
 function keydown(e){
- if(mpChat.open)return;
+ if(mpChat.open||sectorMapActive())return;
  if(e.code==='Escape')return;
  if(textEntryTarget(e.target)&&!e.target.matches('#gl'))return;
  if(mpMatch?.active&&/^(ArrowUp|ArrowDown|BracketLeft|BracketRight|Comma|Period)$/.test(e.code)){e.preventDefault();return;}
@@ -16005,7 +22246,9 @@ function keydown(e){
   return;
  }
  if(e.code==='KeyW'&&!e.repeat&&game?.state==='playing'&&!arsenalOpened){const now=performance.now();input.sprint=now-input.lastWAt<325;input.lastWAt=now;}
- input.keys[e.code]=true;if(!game||game.state!=='playing')return;if(['Space','ShiftLeft','ShiftRight','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code))e.preventDefault();if(e.code==='Space')input.jumpHeld=true;if(e.repeat)return;if(e.code==='Space'){const now=performance.now();if(game.p.flightUnlocked&&now-input.lastSpaceAt<340){toggleFlight();input.lastSpaceAt=-Infinity;}else{if(!game.p.flying)queueJump();input.lastSpaceAt=now;}}if(e.code==='KeyV')toggleFlight();if(e.code==='KeyE')useAbility('dash');if(e.code==='KeyQ')useAbility('pulse');if(e.code==='KeyC')useAbility('shield');if(e.code==='KeyF')useAbility('heal');if(game.p.flightUnlocked&&['BracketLeft','BracketRight','Comma','Period'].includes(e.code)){const axis=['BracketLeft','BracketRight'].includes(e.code)?'horizontal':'vertical',delta=['BracketRight','Period'].includes(e.code)?.10:-.10;setFlightThrottle(axis,save.settings[axis==='horizontal'?'flightHorizontal':'flightVertical']+delta,true);}if(e.code==='KeyP')pause();if(e.code==='KeyR'){toggleArsenal();e.preventDefault();}if(e.code==='KeyG'){toggleFullscreen();e.preventDefault()};if(/^Digit[1-9]$/.test(e.code))switchWeapon(+e.code.slice(-1)-1);if(e.code==='Digit0')switchWeapon(9)}addEventListener('keydown',keydown);addEventListener('keyup',e=>{if(e.code==='KeyW')input.sprint=false;if(e.code==='Space')input.jumpHeld=false;input.keys[e.code]=false});function resetTransientInput(){
+ input.keys[e.code]=true;if(!game||game.state!=='playing')return;if(['Space','ShiftLeft','ShiftRight','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code))e.preventDefault();if(e.code==='Space')input.jumpHeld=true;if(e.repeat)return;if(e.code==='Space'){const now=performance.now();if(game.p.jetpackType===0||game.p.jetpackType===1){input.jumpQueued=false;}else if(game.p.flightUnlocked&&now-input.lastSpaceAt<340){toggleFlight();input.lastSpaceAt=-Infinity;}else{if(!game.p.flying)queueJump();input.lastSpaceAt=now;}}if(e.code==='KeyV')toggleFlight();if(e.code==='KeyH'&&game.p.jetpackType===1)setJetpackHover(!game.p.jetpackHover);if(e.code==='KeyE')useAbility('dash');if(e.code==='KeyQ')useAbility('pulse');if(e.code==='KeyC')useAbility('shield');if(e.code==='KeyF')useAbility('heal');if(game.p.flightUnlocked&&(game.p.jetpackType==null||game.p.jetpackType<0)&&['BracketLeft','BracketRight','Comma','Period'].includes(e.code)){const axis=['BracketLeft','BracketRight'].includes(e.code)?'horizontal':'vertical',delta=['BracketRight','Period'].includes(e.code)?.10:-.10;setFlightThrottle(axis,save.settings[axis==='horizontal'?'flightHorizontal':'flightVertical']+delta,true);}if(e.code==='KeyP')pause();if(e.code==='KeyR'){toggleArsenal();e.preventDefault();}if(e.code==='KeyG'){toggleFullscreen();e.preventDefault()};if(/^Digit[1-9]$/.test(e.code))switchWeapon(+e.code.slice(-1)-1);if(e.code==='Digit0')switchWeapon(9);if(e.code==='Minus')switchWeapon(10)}addEventListener('keydown',keydown);addEventListener('keyup',e=>{if(e.code==='KeyW')input.sprint=false;if(e.code==='Space')input.jumpHeld=false;input.keys[e.code]=false});function resetTransientInput(){
+ cancelRadarTap();
+ if(sectorMapView.owner)closeSectorMap(false);
  input.keys={};input.sprint=false;input.lastWAt=-Infinity;
  input.fire=false;input.jumpQueued=false;input.jumpHeld=false;
  input.flyUp=false;input.flyDown=false;input.lastSpaceAt=-Infinity;input.mx=0;input.mz=0;
@@ -16021,6 +22264,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)resetTransi
 // Esc delegates to the visible screen's actual button, never bypasses its cleanup.
 function handleEscape(e){
  if(mpChat.open)return false;
+ if(sectorMapActive())return false;
  if(e.code!=='Escape'||e.repeat||e.defaultPrevented)return false;
  const consume=()=>{e.preventDefault();e.stopImmediatePropagation?.();return true;};
  if(arsenalOpened){closeArsenal();return consume();}
@@ -16034,7 +22278,7 @@ function handleEscape(e){
  return false;
 }
 addEventListener('keydown',handleEscape,true);
-glCanvas.addEventListener('mousedown',e=>{if(mpChat.open||!game||game.state!=='playing')return;if(e.button===0){input.fire=true;if(!touchOnly&&!document.pointerLockElement){try{glCanvas.requestPointerLock?.()}catch(er){}}}});addEventListener('mouseup',()=>input.fire=false);glCanvas.addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('pointerlockchange',()=>{if(touchOnly||document.pointerLockElement||fullscreenTransition||mpChat.open||game?.state!=='playing')return;if(game.preview){mpPreviewEnd();return;}if(performance.now()>pauseResumeGraceUntil)pause();});glCanvas.addEventListener('mousemove',e=>{if(mpChat.open||!game||game.state!=='playing'||touchOnly)return;if(document.pointerLockElement===glCanvas||input.fire){game.p.yaw-=(document.pointerLockElement?e.movementX:e.movementX)*.0032;game.p.pitch=clamp(game.p.pitch-e.movementY*.0029,-1.15,1.1)}});glCanvas.addEventListener('wheel',e=>{if(mpChat.open||!game||game.state!=='playing')return;e.preventDefault();switchWeapon((game.p.weapon+(e.deltaY>0?1:weapons.length-1))%weapons.length)},{passive:false});
+glCanvas.addEventListener('mousedown',e=>{if(mpChat.open||!game||game.state!=='playing')return;if(e.button===0){input.fire=true;if(!touchOnly&&!document.pointerLockElement){try{glCanvas.requestPointerLock?.()}catch(er){}}}});addEventListener('mouseup',()=>input.fire=false);glCanvas.addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('pointerlockchange',()=>{if(touchOnly||document.pointerLockElement||fullscreenTransition||mpChat.open||sectorMapActive()||game?.state!=='playing')return;if(game.preview){mpPreviewEnd();return;}if(performance.now()>pauseResumeGraceUntil)pause();});glCanvas.addEventListener('mousemove',e=>{if(mpChat.open||!game||game.state!=='playing'||touchOnly)return;if(document.pointerLockElement===glCanvas||input.fire){game.p.yaw-=(document.pointerLockElement?e.movementX:e.movementX)*.0032;game.p.pitch=clamp(game.p.pitch-e.movementY*.0029,-1.15,1.1)}});glCanvas.addEventListener('wheel',e=>{if(mpChat.open||!game||game.state!=='playing')return;e.preventDefault();switchWeapon((game.p.weapon+(e.deltaY>0?1:weapons.length-1))%weapons.length)},{passive:false});
 if(touchOnly){
   // A tap is a shot. A drag is camera movement, and MUST never shoot.
   // Touches on buttons/joystick don't reach this canvas, so they never fire.
@@ -16081,7 +22325,11 @@ if(touchOnly){
  // Practice returns directly to the room form, so expose a local-only camera switch.
  $('viewTouch')?.addEventListener('pointerdown',e=>{if(mpMatch?.active){e.preventDefault();e.stopPropagation();toggleCameraMode();}},{passive:false});
  const flyButton=$('flightToggle');
- flyButton.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();toggleFlight();},{passive:false});
+ let thrustPointer=null;
+ flyButton.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();if(game?.p?.jetpackType===0||game?.p?.jetpackType===1){thrustPointer=e.pointerId;input.flyUp=true;try{flyButton.setPointerCapture(e.pointerId)}catch(_){};refreshFlightButtons();}else toggleFlight();},{passive:false});
+ const releaseThrust=e=>{if(e.pointerId===thrustPointer){thrustPointer=null;input.flyUp=false;refreshFlightButtons();}};
+ for(const name of ['pointerup','pointercancel','lostpointercapture'])flyButton.addEventListener(name,releaseThrust);
+ $('hoverToggle')?.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();if(game?.p?.jetpackType===1)setJetpackHover(!game.p.jetpackHover);},{passive:false});
  for(const [id,axis] of [['flightUp','flyUp'],['flightDown','flyDown']]){
   const button=$(id);let heldId=null;
   button.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();heldId=e.pointerId;input[axis]=true;try{button.setPointerCapture(e.pointerId);}catch(_){}},{passive:false});
@@ -16124,8 +22372,84 @@ $('overlay').addEventListener('click',e=>{if(e.target.closest('[data-fs]'))toggl
 for(const event of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(event,updateFullscreenButtons);
 updateFullscreenButtons();
 $('pauseBtn').onclick=pause;
-$('minimap').addEventListener('click',()=>{miniZoom=!miniZoom;drawMinimap();});
-addEventListener('keydown',e=>{if(mpChat.open||textEntryTarget(e.target))return;if(e.code==='KeyM'&&game?.state==='playing'){miniZoom=!miniZoom;drawMinimap();e.preventDefault();}});
+// A single tap is deferred briefly so a double tap never toggles the radar
+// first. This is also used for mouse clicks, independently of browser dblclick.
+let radarTap=null,mapKeyTap=null;
+const MAP_DOUBLE_PRESS_MS=340;
+function cancelMapKeyTap(){if(mapKeyTap){clearTimeout(mapKeyTap.timer);mapKeyTap=null;}}
+function cancelRadarTap(){if(radarTap){clearTimeout(radarTap.timer);radarTap=null;}cancelMapKeyTap();}
+function mapKeyAvailable(){return game?.state==='playing'&&!sectorMapActive()&&!mpChat.open&&$('overlay').classList.contains('hidden')&&!mpMatch?.paused;}
+function handleMapKeyTap(){
+ const now=performance.now(),owner=game,sector=game.sector,grid=mapCells;
+ if(mapKeyTap){const prior=mapKeyTap;cancelMapKeyTap();
+  if(prior.owner===owner&&prior.sector===sector&&prior.grid===grid&&now-prior.at<=MAP_DOUBLE_PRESS_MS){openSectorMap();return;}
+ }
+ const pending={owner,sector,grid,at:now,timer:null};mapKeyTap=pending;
+ pending.timer=setTimeout(()=>{if(mapKeyTap!==pending)return;mapKeyTap=null;
+  if(game===owner&&game.sector===sector&&mapCells===grid&&mapKeyAvailable()&&!textEntryTarget(document.activeElement)){miniZoom=!miniZoom;drawMinimap();}
+ },MAP_DOUBLE_PRESS_MS);
+}
+$('minimap').addEventListener('click',e=>{
+ if(game?.state!=='playing'||mpChat.open||sectorMapActive())return;
+ const now=performance.now(),owner=game,sector=game.sector,grid=mapCells;
+ if(radarTap){const prior=radarTap;clearTimeout(prior.timer);radarTap=null;
+  if(prior.owner===owner&&prior.sector===sector&&prior.grid===grid&&now-prior.at<=340){openSectorMap();return;}
+ }
+ const pending={owner,sector,grid,at:now,timer:null};radarTap=pending;
+ pending.timer=setTimeout(()=>{if(radarTap!==pending)return;radarTap=null;
+  if(game===owner&&game.sector===sector&&mapCells===grid&&game.state==='playing'&&!sectorMapActive()&&!mpChat.open){miniZoom=!miniZoom;drawMinimap();}
+ },340);
+});
+function sectorMapKey(e){
+ if(mpChat.open)return;
+ if(sectorMapActive()){
+  // Focused buttons retain keyboard activation; all game hotkeys are blocked.
+  if(e.code==='Tab'){
+   const buttons=[...$('sectorMapLayer').querySelectorAll('button:not(:disabled)')];
+   if(!buttons.length)return;const i=buttons.indexOf(document.activeElement),n=(i+(e.shiftKey?-1:1)+buttons.length)%buttons.length;
+   e.preventDefault();e.stopImmediatePropagation();buttons[n].focus();return;
+  }
+  if(['Enter','Space'].includes(e.code)&&e.target?.matches?.('#sectorMapLayer button')){e.stopImmediatePropagation();return;}
+  e.preventDefault();e.stopImmediatePropagation();if(e.repeat&&['KeyM','Escape'].includes(e.code))return;
+  if(e.code==='KeyM'||e.code==='Escape')closeSectorMap(true);
+  else if(e.code==='Equal'||e.code==='NumpadAdd')sectorMapZoom(1.35);
+  else if(e.code==='Minus'||e.code==='NumpadSubtract')sectorMapZoom(1/1.35);
+  else if(e.code==='Home')sectorMapReset();
+  else if(e.code==='ArrowLeft')sectorMapPan(-mapSize/sectorMapView.zoom*.12,0);
+  else if(e.code==='ArrowRight')sectorMapPan(mapSize/sectorMapView.zoom*.12,0);
+  else if(e.code==='ArrowUp')sectorMapPan(0,-mapSize/sectorMapView.zoom*.12);
+  else if(e.code==='ArrowDown')sectorMapPan(0,mapSize/sectorMapView.zoom*.12);
+  return;
+ }
+ if(e.code==='KeyM'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!textEntryTarget(e.target)&&mapKeyAvailable()){
+  e.preventDefault();e.stopImmediatePropagation();if(e.repeat)return;
+  if(e.shiftKey){cancelMapKeyTap();miniZoom=!miniZoom;drawMinimap();}else handleMapKeyTap();
+ }
+}
+addEventListener('keydown',sectorMapKey,true);
+const sectorMapPointers=new Map();
+function clearSectorMapPointers(){const c=$('sectorMapCanvas');for(const id of sectorMapPointers.keys()){try{c?.releasePointerCapture(id);}catch(_){}}sectorMapPointers.clear();}
+function bindSectorMap(){
+ const c=$('sectorMapCanvas');if(!c)return;
+ $('sectorMapClose').onclick=()=>closeSectorMap(true);
+ $('sectorMapZoomIn').onclick=()=>sectorMapZoom(1.5);
+ $('sectorMapZoomOut').onclick=()=>sectorMapZoom(1/1.5);
+ $('sectorMapReset').onclick=()=>sectorMapReset();
+ $('sectorMapCenter').onclick=()=>sectorMapReset(true);
+ $('sectorMapSlice').onclick=()=>{sectorMapView.slice=!sectorMapView.slice;drawFullSectorMap();};
+ c.addEventListener('wheel',e=>{if(!sectorMapActive())return;e.preventDefault();const r=c.getBoundingClientRect();sectorMapZoom(e.deltaY<0?1.25:1/1.25,(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);},{passive:false});
+ const fingers=sectorMapPointers;
+ const read=()=>{const a=[...fingers.values()];return a.length===2?{x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2,d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)}:a[0];};
+ c.addEventListener('pointerdown',e=>{if(!sectorMapActive()||fingers.size>=2||e.button!==0)return;e.preventDefault();fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});try{c.setPointerCapture(e.pointerId);}catch(_){}});
+ c.addEventListener('pointermove',e=>{if(!sectorMapActive()||!fingers.has(e.pointerId))return;e.preventDefault();const old=read();fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});const next=read(),r=c.getBoundingClientRect();if(!r.width)return;
+  if(old.d>4&&next.d>4)sectorMapZoom(next.d/old.d,(old.x-r.left)/r.width,(old.y-r.top)/r.height);
+  const unit=mapSize/sectorMapView.zoom/r.width;sectorMapPan((old.x-next.x)*unit,(old.y-next.y)*unit);
+ });
+ for(const event of ['pointerup','pointercancel','lostpointercapture'])c.addEventListener(event,e=>fingers.delete(e.pointerId));
+ addEventListener('resize',()=>{if(sectorMapActive())drawFullSectorMap();});
+ if(typeof ResizeObserver==='function')new ResizeObserver(()=>{if(sectorMapActive())drawFullSectorMap();}).observe(c.parentElement);
+}
+bindSectorMap();
 
 mpChatBind();
 
@@ -16143,6 +22467,12 @@ function shouldRenderFpsFrame(elapsedMs,limit){
  return true;
 }
 function frame(now){
+ if(sectorMapView.owner&&!sectorMapActive())closeSectorMap(false);
+ // Returning to any menu/PvP without starting another campaign sector.
+ if(cityNavRevision&&(!game||game!==cityNavRevision[0]||game.sector!==100))cityNavigationLeave();
+ if(typeof tacticalNavigationPrune==='function')tacticalNavigationPrune();
+ if(typeof groundChassisPrune==='function')groundChassisPrune();
+ if(typeof campaignSceneGeometryPrune==='function')campaignSceneGeometryPrune();
  // While in menus/pause, do not wake the compositor at the monitor refresh
  // rate merely to discover that there is nothing to render. A short timer
  // checks for a return to combat; gameplay itself retains full-rate RAF.
@@ -16163,20 +22493,20 @@ function frame(now){
  }
  // Update movement, collisions, enemy AI, and gun cooldowns every browser tick.
  // Rendering is capped independently, so lowering FPS does not slow gameplay.
- if(state==='playing'){
+ if(state==='playing'&&!sectorMapPauses()){
   if(game?.preview)mpPreviewUpdate(dt);
   else if(typeof mpMatch!=='undefined'&&mpMatch?.active)mpMatchUpdate(dt);
   else update(dt);
  }
  // No WebGL draw calls outside actual combat. Menus, pause, victory and the
  // campaign map keep the last frozen frame; the GPU is never fed a new one.
- const willDraw=state==='playing'&&shouldRenderFpsFrame(elapsedMs,cap);
+ const willDraw=state==='playing'&&!sectorMapPauses()&&shouldRenderFpsFrame(elapsedMs,cap);
  if(game&&state==='playing'&&willDraw){
   render();
   if(typeof mpNameTagsUpdate==='function')mpNameTagsUpdate();
   if(state==='playing'&&game?.state==='playing'){fpsSamples++;framesRenderedTotal++;}
  }
- if(state==='playing'){
+ if(state==='playing'&&!sectorMapPauses()){
   uiTick+=dt;
   if(uiTick>.08){uiTick=0;if(game?.preview)mpPreviewHud();else updateHud();}
   const sampleTime=Math.min(.25,elapsedMs/1000);
@@ -16201,7 +22531,7 @@ function frame(now){
  }
 }
 // Developer-only telemetry, useful for checking live FPS limits without touching save data.
-window.__fpsDiagnostics={get:()=>({limit:save.settings.fpsLimit,actualFps:lastMeasuredFps,rendered:framesRenderedTotal,state:game?.state||'menu'}),
+window.__fpsDiagnostics={get:()=>({limit:save.settings.fpsLimit,actualFps:lastMeasuredFps,rendered:framesRenderedTotal,state:game?.state||'menu',visibility:worldVisibilityStats}),
  setLimit:v=>{save.settings.fpsLimit=normalizeFpsLimit(v);persist();resetFpsPacing();},
  simulate:(limit,refresh=60,seconds=10)=>{
   const n=Math.round(refresh*seconds),step=1000/refresh,interval=limit?1000/limit:0;let budget=0,draws=0;

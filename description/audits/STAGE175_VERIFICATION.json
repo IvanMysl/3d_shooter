@@ -1,0 +1,15 @@
+{
+  "build": 175,
+  "node_economy_assertions": 12253,
+  "browser_stage175_checks": 598,
+  "full_regression": "PASS",
+  "source": "real game formulas and Chromium desktop/mobile",
+  "browser_suites": "18/18 PASS",
+  "python_unittests": "16/16 PASS",
+  "modular_integrity": "10/10 PASS",
+  "gameplay_modules": 44,
+  "covered_campaign_levels": 100,
+  "historical_full_history": "not asserted",
+  "device_android_gpu": "not verified",
+  "rechecked_source": "Stage174 with 4 changed game JS files"
+}

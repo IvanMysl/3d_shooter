@@ -30,7 +30,7 @@ const touch=(a,b)=>[0,1,2].every(i=>a[i]<=b[i+3]+1e-6&&
  b[i]<=a[i+3]+1e-6);
 check(/const GAME_BUILD='(76|77|78|79|80|81|82|83|84|85|86|87|88|89|90|91|92|93|94|95|96|97|98|99|100|101|102|103|104|105|106|107|108|109|110|111|112|113|114|115)'/.test(source('00-core-save.js')),
  'Stage76 build version');
-check(/const MP_VERSION=(29|30|31|32|33|34|35|36|37|38|39|40|41|42)\b/.test(source('21b-multiplayer-lobby.js')),
+check(/const MP_VERSION=(29|30|31|32|33|34|35|36|37|38|39|40|41|42|45)\b/.test(source('21b-multiplayer-lobby.js')),
  'Stage76 geometry has a new multiplayer protocol');
 function route(sx,sz,tx,tz){
  const n=ctx.mapSize,start=Math.floor(sz)*n+Math.floor(sx),

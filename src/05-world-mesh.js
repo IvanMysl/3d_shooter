@@ -1137,10 +1137,29 @@ function drawSolidStairRisers(v,x,z,top,n,s,e,w,steel){
 function createWorldMesh(level){
   worldDecorClearance=false;
   resetWorldSolids();
-  if(!glReady)return;
+  if(!glReady){
+    // The Canvas fallback must have the SAME physical obstacles as its
+    // projected arena props. Stage140 returned here with zero registered
+    // metal solids; mobile players could pass through visible barriers.
+    if(stage162Converted(level))for(const part of stage162HighProps(level))
+      registerWorldSolid(...part.box);
+    if(level===100){
+      for(const part of finalArenaPropBoxes())registerWorldSolid(...part.box);
+      const y=ceilingHeight();
+      registerWorldSolid(9,y+.09,9,mapSize-9,y+.13,mapSize-9);
+      const c=Math.floor(mapSize/2)+.5;
+      for(const s of FINAL_SKY_ISLANDS){
+        const x=c+s.dx,z=c+s.dz,a=s.w*.5,b=s.h*.5,v=s.y;
+        registerWorldSolid(x-a,v+.08,z-b,x-1.35,v+.78,z-b+.18);
+        registerWorldSolid(x+1.35,v+.08,z-b,x+a,v+.78,z-b+.18);
+        registerWorldSolid(x-a,v+.08,z+b-.18,x+a,v+.72,z+b);
+      }
+    }
+    return;
+  }
   let t=themes[sectorStyle%themes.length],v=[],size=mapSize;
   if(worldMesh){gl.deleteBuffer(worldMesh.b);worldMesh=null;}for(const c of worldChunks)gl.deleteBuffer(c.mesh.b);worldChunks=[];meshStats={chunks:0,triangles:0};
-  const detail=save.settings.quality!==0, roofH=ceilingHeight();
+  const detail=save.settings.quality!==0&&level!==100, roofH=ceilingHeight();
   const tacticalTiles=typeof tacticalZone!=='undefined'&&tacticalZone&&
     typeof tacticalCells==='function'?
     new Set(tacticalCells(tacticalZone).map(p=>p.z*size+p.x)):null;
@@ -1384,7 +1403,7 @@ function createWorldMesh(level){
       let adj=0;
       for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]])if(mapCells[z+dz]?.[x+dx]===0)adj++;
       // Covered transit galleries alternate with open, monumental halls.
-      if(((adj<=2) || seed%7!==0) && ((x*7+z*3+level)%13!==0)){
+      if(level!==100&&((adj<=2) || seed%7!==0) && ((x*7+z*3+level)%13!==0)){
         quad(v,[x,roofH+.10,z],[x+1,roofH+.10,z],[x+1,roofH+.10,z+1],[x,roofH+.10,z+1],[0,-1,0],rcolor(t.wall,.43));
         registerWorldSolid(x,roofH+.09,z,x+1,roofH+.13,z+1,'ceiling');
         if(detail&&seed%9===0)worldSolidBox(v,x+.15,roofH+.07,z+.45,x+.85,roofH+.08,z+.55,bright,.78,[0,0,0,0,0,1]);
@@ -1563,9 +1582,29 @@ function createWorldMesh(level){
       }
     }
   }
-  if(v.length){let mesh=toMesh(v);worldChunks.push({mesh,x:x0+4.5,z:z0+4.5});meshStats.triangles+=mesh.n/3;}
+  if(v.length){
+   const bounds=worldChunkVertexBounds(v),mesh=toMesh(v);
+   worldChunks.push({mesh,...bounds,distanceX:x0+4.5,distanceZ:z0+4.5,
+    distanceRadius:0});meshStats.triangles+=mesh.n/3;
+  }
   }
   v=[];
+  // Finale 140: one batched opaque ceiling spanning the entire open courtyard,
+  // instead of ~8,000 per-tile AABB collisions/ceiling triangles. It is
+  // genuinely solid in the same places where the renderer shows the roof.
+  // The player and flying boss both stop below the 42m cap.
+  if(level===100){
+    worldSolidBox(v,9,roofH+.09,9,size-9,roofH+.13,size-9,
+     rcolor(t.wall,.43),0,[0,0,0,0,0,1]);
+  }
+  // Stage162: skyline ornaments have the SAME physical AABB as the art.
+  // Only 7-14 boxes per converted map; main platforms use the normal deck
+  // collision/raycast pipeline, avoiding duplicate coplanar surfaces.
+  if(stage162Converted(level))for(const part of stage162HighProps(level)){
+    const c=part.kind==='signal'?rcolor(t.accent,1.15):
+      part.kind==='girder'?rcolor(t.wall,1.32):rcolor(t.wall,.88);
+    worldSolidBox(v,...part.box,c,part.kind==='signal'?.85:0);
+  }
   // V64: the four balcony world families retain EVERY original stair and
   // roof route. Solid external roof architecture changes their silhouettes
   // without filling narrow walkable passages or faking projectile collision.
@@ -1741,7 +1780,7 @@ function createWorldMesh(level){
   // Boss battles are monumental across ALL 18 themes: a large, tall
   // processional structure surrounds the arena without covering its centre.
   // The piers and upper beams are real physics volumes at low and high detail.
-  if(level%5===0){
+  if(level%5===0&&level!==100){
     const x=spawnX,z=spawnZ,top=roofH-.65;
     const alloy=rcolor(t.wall,.73),beacon=rcolor(t.accent,1.25);
     for(const side of [-1,1])for(const back of [-1,1]){
@@ -1763,6 +1802,74 @@ function createWorldMesh(level){
       worldSolidBox(v,...part.box,part.role==='upperRib'||
         part.role==='starBay'?beacon:alloy,0);
     }
+  }
+  // Stage140: FLOATING, inaccessible-from-ground architecture with real
+  // broad-phase AABBs. Boss flies in the unobstructed inner orbital volume.
+  if(level===100){
+   const c=Math.floor(mapSize/2)+.5;
+   const titanium=rcolor(t.wall,1.12),edge=rcolor(t.accent,1.25),shadow=rcolor(t.wall,.45);
+   for(const s of FINAL_SKY_ISLANDS){
+    const x=c+s.dx,z=c+s.dz,rX=s.w*.5,rZ=s.h*.5,y=s.y;
+    // Underslung reactor pontoons (all bottoms >=10m, never a hidden ladder).
+    worldSolidBox(v,x-1.1,y-1.55,z-1.1,x+1.1,y-.26,z+1.1,shadow,0);
+    worldSolidBox(v,x-.74,y-1.81,z-.74,x+.74,y-1.55,z+.74,edge,.65);
+    // Three interrupted balustrade segments; no invisible full perimeter.
+    worldSolidBox(v,x-rX,y+.08,z-rZ,x-1.35,y+.78,z-rZ+.18,titanium);
+    worldSolidBox(v,x+1.35,y+.08,z-rZ,x+rX,y+.78,z-rZ+.18,titanium);
+    worldSolidBox(v,x-rX,y+.08,z+rZ-.18,x+rX,y+.72,z+rZ,titanium);
+    for(const sign of [-1,1]){
+     const px=x+sign*(rX-.42);
+     worldSolidBox(v,px-.15,y+.1,z-rZ+.5,px+.15,y+3.15,z-rZ+.8,titanium);
+     worldSolidBox(v,px-.27,y+3.0,z-rZ+.46,px+.27,y+3.3,z-rZ+.85,edge,.45);
+    }
+   }
+   // A distant high-altitude halo — eight fractured girders with real gaps;
+   // unlike a single solid slab it leaves an uninterrupted boss flight lane.
+   for(let i=0;i<8;i++){
+    const a=i*Math.PI/4,rad=34;
+    const x=c+Math.cos(a)*rad,z=c+Math.sin(a)*rad;
+    const alongX=i%2===0;
+    if(alongX)worldSolidBox(v,x-4.8,35.7,z-.32,x+4.8,36.15,z+.32,titanium);
+    else worldSolidBox(v,x-.32,35.7,z-4.8,x+.32,36.15,z+4.8,titanium);
+    worldSolidBox(v,x-.65,35.45,z-.65,x+.65,35.7,z+.65,edge,.65);
+   }
+  }
+  // Stage141: visually dense final industrial biome, entirely pre-baked.
+  // Solid architecture and flight obstacles are the SAME AABBs in WebGL and
+  // the actual collision grid. Nothing is emitted by the render loop.
+  if(level===100){
+   const props=finalArenaPropBoxes(),palette={
+    pylon:rcolor(t.wall,1.70),girder:rcolor(t.wall,.93),
+    cargo:rcolor(t.wall,1.36),reactor:rcolor(t.accent,1.70),
+    edge:rcolor(t.accent,2.10),stair:rcolor(t.wall,1.53),
+    console:rcolor(t.wall,1.35),sign:rcolor(t.accent,2.45),
+    canopy:rcolor(t.accent,.93),shaftCore:rcolor(t.wall,.72),
+    landing:rcolor(t.wall,1.48),locker:rcolor(t.wall,.96),
+    vent:rcolor(t.wall,.58),barricade:rcolor(t.wall,1.36),
+    bulkhead:rcolor(t.wall,.96),deck:rcolor(t.wall,1.10),
+    facade:rcolor(t.wall,1.17),skyway:rcolor(t.wall,1.08)
+   };
+   // Stage144: stream each whole building into a separate WebGL chunk.
+   // The global city mesh used to draw every tower even when it was behind
+   // the player, a problem on Android in the enormous finale. Physics AABBs
+   // still index ALL buildings, independently of visual distance culling.
+   const cityChunks=new Map();
+   for(const part of props){
+    const key=part.group||'skyworks';
+    let chunk=cityChunks.get(key);
+    if(!chunk){chunk={vertices:[],minX:Infinity,maxX:-Infinity,minY:Infinity,maxY:-Infinity,minZ:Infinity,maxZ:-Infinity};cityChunks.set(key,chunk);}
+    worldSolidBox(chunk.vertices,...part.box,palette[part.kind]||palette.pylon,part.em);
+    const b=part.box;
+    chunk.minX=Math.min(chunk.minX,b[0]);chunk.maxX=Math.max(chunk.maxX,b[3]);
+    chunk.minY=Math.min(chunk.minY,b[1]);chunk.maxY=Math.max(chunk.maxY,b[4]);
+    chunk.minZ=Math.min(chunk.minZ,b[2]);chunk.maxZ=Math.max(chunk.maxZ,b[5]);
+   }
+   for(const chunk of cityChunks.values())if(chunk.vertices.length){
+    const mesh=toMesh(chunk.vertices);
+    worldChunks.push({mesh,...worldChunkBounds(chunk.minX,chunk.minY,chunk.minZ,
+      chunk.maxX,chunk.maxY,chunk.maxZ)});
+    meshStats.triangles+=mesh.n/3;
+   }
   }
   // Unlike bridge rails and walls, later set dressing may be dropped if it
   // obstructs the real elevated walkway; both drawing and collisions agree.

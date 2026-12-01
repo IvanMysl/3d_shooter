@@ -1,0 +1,121 @@
+[
+  {
+    "test": "Node Stage167 geometry",
+    "command": "node tests/test_stage167_authored_boss_geometry.cjs",
+    "status": "PASS",
+    "seconds": 0.37,
+    "output": "{\"stage\":167,\"checks\":468,\"uniqueSilhouettes\":19,\"uniqueTextures\":19,\"uniqueGpuMeshes\":19,\"legacyBosses\":19,\"leviathanUnchanged\":true}"
+  },
+  {
+    "test": "Node Stage166 visuals",
+    "command": "node tests/test_stage166_boss_visual_parity.cjs",
+    "status": "PASS",
+    "seconds": 1.34,
+    "output": "{\"stage\":166,\"assertions\":445,\"emblems\":19,\"bossMeshes\":19,\"fullVertices\":{\"min\":2364,\"max\":3408},\"testedIntactAndBroken\":38,\"legacyBosses\":19,\"leviathanUnchanged\":true}"
+  },
+  {
+    "test": "Node Stage165 materials",
+    "command": "node tests/test_stage165_nineteen_boss_skins.cjs",
+    "status": "PASS",
+    "seconds": 1.43,
+    "output": "Vertices\":{\"min\":2364,\"max\":3408},\"checkpointLegacy\":true,\"leviathanUnmodified\":true}; {\"build\":165,\"rendererChecks\":78,\"fullBossModels\":19,\"liteBossModels\":19,\"leviathanMesh\":true}"
+  },
+  {
+    "test": "Node Stage164 raycast",
+    "command": "node tests/test_stage164_render_hit_contract.cjs",
+    "status": "PASS",
+    "seconds": 0.07,
+    "output": "{\"build\":164,\"checks\":137,\"airframes\":8,\"legacyDrone\":true}"
+  },
+  {
+    "test": "Node Stage164 projectiles",
+    "command": "node tests/test_stage164_true_projectiles.cjs",
+    "status": "PASS",
+    "seconds": 0.06,
+    "output": "40,\"types\":{\"kestrel\":\"PASS\",\"cinderwing\":\"PASS\",\"aegisfly\":\"PASS\",\"prismray\":\"PASS\",\"sickle\":\"PASS\",\"mantaray\":\"PASS\",\"zenith\":\"PASS\",\"nightjar\":\"PASS\"},\"heights\":5,\"distances\":2}"
+  },
+  {
+    "test": "Node Stage163 ecology",
+    "command": "node tests/test_stage163_endemic_ecology_fast.cjs",
+    "status": "PASS",
+    "seconds": 0.08,
+    "output": "{\"stage\":163,\"checks\":2704,\"low\":30,\"high\":70,\"newGround\":10,\"newAerial\":8}"
+  },
+  {
+    "test": "Node Stage163 meshes",
+    "command": "node tests/test_stage163_visual_meshes.cjs",
+    "status": "PASS",
+    "seconds": 0.15,
+    "output": "{\"stage\":163,\"checks\":35,\"uniqueMeshes\":18,\"vertexCount\":24972}"
+  },
+  {
+    "test": "Node Stage163 flight",
+    "command": "node tests/test_stage163_airborne_height.cjs",
+    "status": "PASS",
+    "seconds": 0.07,
+    "output": "{\"stage\":163,\"checks\":9024,\"types\":8,\"heightTargets\":[0,6,12,14.5]}"
+  },
+  {
+    "test": "Node Stage162 ceilings",
+    "command": "node tests/test_stage162_ceiling_atriums.cjs",
+    "status": "PASS",
+    "seconds": 31.38,
+    "output": "{\"low\":30,\"high\":70,\"checks\":4688}"
+  },
+  {
+    "test": "Browser Stage167 boss gallery",
+    "command": "python tests/browser_stage167_boss_gallery.py",
+    "status": "PASS",
+    "seconds": 2.75,
+    "output": "{'gallery': '38 real rendered bosses', 'differentPixels': [1708, 1560, 1705, 1606, 1759, 1536, 1698, 1636, 1554, 1723, 1570, 1706, 1662, 1547, 1621, 1556, 1610, 1551, 1721], 'uniqueHealthy': 19, 'uniqueBroken': 19, 'uniqueCrests': 19, 'pageErrors': []}"
+  },
+  {
+    "test": "Browser Stage167 mobile silhouettes",
+    "command": "python tests/browser_stage167_small_screen_bosses.py",
+    "status": "PASS",
+    "seconds": 3.04,
+    "output": "{'24': {'distinctSilhouetteMasks': 19, 'minHamming': 72, 'maxHamming': 279, 'identicalPairs': 0}, '36': {'distinctSilhouetteMasks': 19, 'minHamming': 169, 'maxHamming': 623, 'identicalPairs': 0}, '56': {'distinctSilhouetteMasks': 19, 'minHamming': 422, 'maxHamming': 1483, 'identicalPairs': 0}}\nStage167 mobile silhouette diversity: PASS"
+  },
+  {
+    "test": "Browser Stage164 maps",
+    "command": "python tests/browser_stage164_endemic_smoke.py",
+    "status": "PASS",
+    "seconds": 11.65,
+    "output": "BROWSER Stage164 desktop 9 maps PASS\nBROWSER Stage164 mobile 9 maps PASS"
+  },
+  {
+    "test": "Browser Stage160 bosses",
+    "command": "python tests/browser_stage160_boss_spawn_recovery.py",
+    "status": "PASS",
+    "seconds": 21.64,
+    "output": "index.html touch=False: 121 PASS, all forced failures recover\nindex.html touch=True: 121 PASS, all forced failures recover\ndev.html touch=False: 121 PASS, all forced failures recover\ndev.html touch=True: 121 PASS, all forced failures recover\nSTAGE159 FORCED-FAILURE 484 PASS"
+  },
+  {
+    "test": "Browser Stage162 save migrations",
+    "command": "python tests/browser_stage162_save_upgrade.py",
+    "status": "PASS",
+    "seconds": 18.0,
+    "output": "index.html mobile False 37 PASS\nindex.html mobile True 37 PASS\ndev.html mobile False 37 PASS\ndev.html mobile True 37 PASS\nTOTAL 148 PASS"
+  },
+  {
+    "test": "Browser Stage137 PvP jetpack isolation",
+    "command": "python tests/browser_stage137_pvp_jetpack_isolation.py",
+    "status": "PASS",
+    "seconds": 5.02,
+    "output": "index.html desktop 30 PASS\nindex.html mobile 30 PASS\ndev.html desktop 30 PASS\ndev.html mobile 30 PASS\nStage137 PvP jetpack isolation: 120 PASS"
+  },
+  {
+    "test": "Python unittest",
+    "command": "python -m unittest discover -s tests -p \"test_*.py\"",
+    "status": "PASS",
+    "seconds": 14.8,
+    "output": "................\n----------------------------------------------------------------------\nRan 16 tests in 13.633s\n\nOK"
+  },
+  {
+    "test": "Python package integrity",
+    "command": "python tests/test_integrity.py",
+    "status": "PASS",
+    "seconds": 9.76,
+    "output": "Ran 10 tests in 9.760s; OK"
+  }
+]

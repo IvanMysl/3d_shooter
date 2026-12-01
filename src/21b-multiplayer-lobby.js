@@ -4,7 +4,7 @@
 const MP_PUBLISHABLE_KEY='pk_live_3faca90fc2e0eb3f14b34a1bc453242cfe73e937';
 // v44: host starts the match when P2P channels are connected. Player
 // readiness/ready messages and roster fields are no longer part of protocol.
-const MP_VERSION=44,MP_CAP=8,MP_PREFIX='NR-',MP_ALPHABET='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const MP_VERSION=45,MP_CAP=8,MP_PREFIX='NR-',MP_ALPHABET='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 // Shared campaign/PvP catalog: one stable ID and unique title per seeded sector.
 const MP_MAPS=Object.freeze([
  ['citadel','ЦИТАДЕЛЬ'],['reactor','РЕАКТОРНЫЕ КОЛЬЦА'],['temple','БАСТИОНЫ НАД ПЛОЩАДЬЮ'],
@@ -40,7 +40,7 @@ const MP_MAPS=Object.freeze([
  ['sector-091','ЦИТАДЕЛЬ ПОСЛЕДНЕГО КОЛЬЦА'],['sector-092','РЕАКТОР «СВЕРХНОВАЯ»'],['sector-093','БАСТИОНЫ «КРАЙ ЭКЛИПСА»'],
  ['sector-094','ДОКИ «ТЁМНАЯ ОРБИТА»'],['sector-095','АМФИТЕАТР БЕСКОНЕЧНЫХ КАРНИЗОВ'],['sector-096','ВЕРФИ «ПОСЛЕДНИЙ КОВЧЕГ»'],
  ['sector-097','ГОРОД «НЕБЕСНАЯ РЕШЁТКА»'],['sector-098','ТРАНЗИТ «БЕЗДНА»'],['sector-099','ОБСЕРВАТОРИЯ «ЭКЛИПС»'],
- ['sector-100','КАНЬОН ПОСЛЕДНЕГО РАЗЛОМА']
+ ['sector-100','НЕБЕСНЫЙ МЕГОГОРОД ЛЕВИАФАНА']
 ].map(([id,name],index)=>Object.freeze({id,name,sector:index+1})));
 let mpWire=null,mpRoom=null,mpEpoch=0,mpPending=null,mpScreenError='',mpSignalingLost=false;
 function mpSignalingOnline(){return !!(mpWire?.ws?.readyState===1&&!mpSignalingLost);}
@@ -157,17 +157,24 @@ function mpHome(message=''){
  <button class="secondary mpBack" id="mpBack" data-esc-action>← ГЛАВНОЕ МЕНЮ</button>`);
  $('mpOpenHost').onclick=mpHostForm;$('mpOpenJoin').onclick=()=>mpJoinForm();$('mpBack').onclick=menu;
 }
-// The generator uses (sector - 1) % 18 for new maps. Keep grouping purely
-// presentational: the wire catalog, IDs and actual sector seeds stay unchanged.
-const MP_MAP_FAMILIES=Object.freeze(MP_MAPS.slice(0,18).map((m,index)=>Object.freeze({
- id:m.id,name:m.name,maps:Object.freeze(MP_MAPS.filter(item=>(item.sector-1)%18===index))
-})));
+// The first 99 sectors retain their original 18 architectural families.
+// Sector 100 is the separately authored finale (buildFinalMegaArena), not the
+// procedural canyon the catalog used to call it. Give that real arena a 19th
+// *presentation-only* category without changing its existing network ID/seed.
+const MP_FINALE_ID='sector-100';
+const MP_MAP_FAMILIES=Object.freeze([
+ ...MP_MAPS.slice(0,18).map((m,index)=>Object.freeze({
+  id:m.id,name:m.name,maps:Object.freeze(MP_MAPS.filter(item=>item.id!==MP_FINALE_ID&&(item.sector-1)%18===index))
+ })),
+ Object.freeze({id:'leviathan-finale',name:'ФИНАЛЬНАЯ АРЕНА ЛЕВИАФАНА',
+  maps:Object.freeze([mpMap(MP_FINALE_ID)]),special:true})
+]);
 function mpMapLabel(m){return String(m.sector).padStart(2,'0')+' · '+m.name;}
 function mpMapFamilyMarkup(selectedId=MP_MAPS[0].id){
  return MP_MAP_FAMILIES.map((family,index)=>{
   const selected=family.maps.find(m=>m.id===selectedId);
   const cards=family.maps.map(m=>`<div class="mpMapCard"><label class="mpMapChoose"><input type="radio" name="mpMap" value="${m.id}" ${m.id===selectedId?'checked':''}><span>${mpEscape(mpMapLabel(m))}</span></label><button type="button" class="mpPreviewBtn" data-preview-map="${m.id}" aria-label="Посмотреть ${mpEscape(mpMapLabel(m))}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg><span>Посмотреть</span></button></div>`).join('');
-  return `<details class="mpMapFamily${selected?' mpMapFamilySelected':''}" name="mpMapFamilies" data-family="${index+1}"><summary><span class="mpFamilyNumber" aria-hidden="true">${String(index+1).padStart(2,'0')}</span><span class="mpFamilyTitle"><strong>${mpEscape(family.name)}</strong><small>${selected?'Выбрана: '+mpEscape(mpMapLabel(selected)):''}</small></span><span class="mpFamilyCount">${family.maps.length} карт</span><span class="mpFamilyChevron" aria-hidden="true"></span></summary><div class="mpFamilyMaps" role="group" aria-label="${mpEscape(family.name)}">${cards}</div></details>`;
+  return `<details class="mpMapFamily${family.special?' mpMapFamilyFinale':''}${selected?' mpMapFamilySelected':''}" name="mpMapFamilies" data-family="${index+1}"><summary><span class="mpFamilyNumber" aria-hidden="true">${String(index+1).padStart(2,'0')}</span><span class="mpFamilyTitle"><strong>${mpEscape(family.name)}</strong><small>${selected?'Выбрана: '+mpEscape(mpMapLabel(selected)):''}</small></span><span class="mpFamilyCount">${family.maps.length} карт</span><span class="mpFamilyChevron" aria-hidden="true"></span></summary><div class="mpFamilyMaps" role="group" aria-label="${mpEscape(family.name)}">${cards}</div></details>`;
  }).join('');
 }
 function mpBindMapFamilies(){
@@ -194,7 +201,8 @@ function mpBindMapFamilies(){
   const m=mpMap(e.target.value);if(!m)return;
   status.textContent=mpMapLabel(m);
   for(const group of groups){
-   const selected=Number(group.dataset.family)===(m.sector-1)%18+1;
+   const family=MP_MAP_FAMILIES[Number(group.dataset.family)-1];
+   const selected=!!family?.maps.some(item=>item.id===m.id);
    group.classList.toggle('mpMapFamilySelected',selected);
    group.querySelector('.mpFamilyTitle small').textContent=selected?'Выбрана: '+mpMapLabel(m):'';
   }
@@ -203,7 +211,7 @@ function mpBindMapFamilies(){
 function mpHostForm(){
  panel(`<div class="eyebrow">СЕТЕВАЯ ИГРА / СОЗДАТЬ</div><h2>Новая комната</h2>
  <label class="mpField"><input id="mpHostNick" maxlength="40" autocomplete="nickname" aria-label="Ваш ник" placeholder="Ваш ник"></label>
- <fieldset class="mpField"><legend>КАРТА · ${MP_MAPS.length}</legend><div class="mpMapSelected" id="mpMapSelected" aria-live="polite">01 · ${MP_MAPS[0].name}</div><div class="mpMapHint">18 семейств · выберите карту или осмотрите её без подключения</div><div id="mpMapFamilies" class="mpMaps mpMapFamilies" role="group" aria-label="Архитектурные семейства карт">${mpMapFamilyMarkup()}</div></fieldset>
+ <fieldset class="mpField"><legend>КАРТА · ${MP_MAPS.length}</legend><div class="mpMapSelected" id="mpMapSelected" aria-live="polite">01 · ${MP_MAPS[0].name}</div><div class="mpMapHint">18 семейств + отдельная финальная арена Левиафана · можно осмотреть до подключения</div><div id="mpMapFamilies" class="mpMaps mpMapFamilies" role="group" aria-label="Архитектурные семейства карт">${mpMapFamilyMarkup()}</div></fieldset>
  <label class="mpField">РЕЖИМ<select id="mpMode"><option value="ffa">Каждый за себя</option><option value="teams">Команды (голубая / оранжевая)</option></select></label>
  <label class="mpField">ЭКИПИРОВКА<select id="mpEquipment"><option value="owned">Выбор из 10 базовых видов оружия</option><option value="equal">Одинаковое оружие для всех</option></select></label>
  <label class="mpField" id="mpWeaponWrap" hidden>СТАРТОВОЕ ОРУЖИЕ<select id="mpWeapon">${weapons.map((w,i)=>`<option value="${i}">${mpEscape(w.short)}</option>`).join('')}</select></label>
@@ -384,7 +392,7 @@ function mpLobby(){
  <label class="mpField">КОД КОМНАТЫ<input id="mpCodeValue" readonly value="${mpEscape(r.code)}"></label>
  <div class="mpGrid"><button class="secondary" id="mpCopyCode">▣ КОПИРОВАТЬ КОД</button>${url?'<button class="secondary" id="mpCopyLink">↗ КОПИРОВАТЬ ССЫЛКУ</button>':''}</div>
  <div class="mpRoomSummary"><div>Карта: <b>${mpEscape(m?.name||'—')}</b></div><div>Режим: <b>${settings.mode==='teams'?'КОМАНДЫ':'КАЖДЫЙ ЗА СЕБЯ'}</b></div>
- <div>Экипировка: <b>${settings.equipment==='equal'?'ОДИНАКОВАЯ · '+mpEscape(weapons[settings.weapon]?.short||''):'ВЫБОР ИЗ 10 БАЗОВЫХ ВИДОВ'}</b></div>
+ <div>Экипировка: <b>${settings.equipment==='equal'?'ОДИНАКОВАЯ · '+mpEscape(weapons[settings.weapon]?.short||''):'ВЫБОР ИЗ 11 БАЗОВЫХ ВИДОВ'}</b></div>
  <div>Дружественный огонь: <b>ВКЛ</b></div><div>До победы: <b>${settings.scoreLimit} очков</b></div>
  <div>Время: <b>${settings.timeLimitSec/60} мин.</b></div></div>
  <h3>Игроки · ${r.players.length}/${MP_CAP}</h3><ol class="mpPlayers">${users}</ol>

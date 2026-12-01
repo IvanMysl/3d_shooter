@@ -21,9 +21,14 @@ vm.createContext(c);
 for(const f of ['03-height-and-collision.js','04a-static-world-solids.js',
   '13a-enemy-world-navigation.js','13-enemy-navigation-spawn.js'])
  vm.runInContext(src(f),c,{filename:f});
+// This historical suite isolates checkpoint placement, not the Stage163
+// replacement of low-ceiling drone types.
+vm.runInContext('normalizeLowDeckEnemy=function(){};',c);
 const arsenal=src('12-arsenal-and-game.js');
 vm.runInContext(arsenal.slice(arsenal.indexOf('const PERM_COMPOUND='),arsenal.indexOf('function newPlayer(')),c);
 const checkpoint=src('20-minimap-and-checkpoint.js');
+// Stage173 moved reusable safe placement/retry functions to this module's prefix.
+vm.runInContext(checkpoint.slice(0,checkpoint.indexOf('function drawMinimap(){')),c);
 vm.runInContext(checkpoint.slice(checkpoint.indexOf('function restoreLiveCheckpoint('),
  checkpoint.indexOf('// Auto-save during combat')),c);
 const player=(x=8.5,z=8.5,feetY=0)=>({x,z,feetY,maxhp:100,hp:92,maxArmor:30,armor:25,
@@ -94,16 +99,19 @@ const savedDrone={version:4,permanentFormula:'compound-v2',barrierFormula:'compo
 c.restoreLiveCheckpoint(savedDrone);
 check(g.enemies.length===1&&g.enemies[0].id===8,'legacy drone disappeared');
 check(g.enemies[0].feetY<.3,'legacy drone not moved below bridge');
-// No physically free tile -> drop impossible actor, retry safely on next wave.
+// No physically free tile -> defer the same living actor without losing ID or
+// changing the original wave count. Retry only after a legal space appears.
 for(let z=0;z<N;z++)for(let x=0;x<N;x++)mapCells[z][x]=1;
 mapCells[8][8]=0;
 ({g}=init([robot(2,'brute',12.5,12.5)],{nodes:[],static:false,spawned:1}));
 check(g.enemies.length===0,'impossible enemy persisted in solid wall');
-check(g.spawned===0&&g.waveDelay<=.6,'missing wave slot not released for retry');
-check(g.mission.sentinelId===0,'missing mission sentinel remained locked');
-// Boss waves must reset their single spawn slot if the boss cannot fit.
+check(g.deferredEnemyRestores.length===1&&g.deferredEnemyRestores[0].id===2,'saved enemy disappeared instead of being deferred');
+check(g.spawned===1,'checkpoint counter must not be reset for living enemy');
+check(g.mission.sentinelId===2,'mission sentinel identity must survive physical obstruction');
+// The exact same rule applies to a campaign boss; duplicating it was unsafe.
 ({g}=init([robot(5,'boss',12.5,12.5)],{nodes:[],static:false,spawned:1,sector:5}));
-check(!g.boss&&g.enemies.length===0&&g.spawned===0,'impossible boss softlocked its sector');
+check(g.boss?.id===5&&g.enemies.length===0&&g.deferredEnemyRestores.length===1&&g.spawned===1,
+ 'impossible boss must be deferred, not dropped or respawned');
 // Return to a normal map for the independent player-elevation regression.
 for(let z=0;z<N;z++)for(let x=0;x<N;x++)mapCells[z][x]=x===0||z===0||x===N-1||z===N-1?1:0;
 mapCells[20][20]=1;

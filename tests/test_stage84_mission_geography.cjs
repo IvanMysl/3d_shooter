@@ -21,7 +21,7 @@ for(const name of ['03-height-and-collision.js','04a-static-world-solids.js','04
  '14-combat-raycast.js','15-mission-system.js','16-mission-devices.js'])vm.runInContext(src(name),c,{filename:name});
 const ev=e=>vm.runInContext(e,c),distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 check(/GAME_BUILD='(?:87|88|89|90|91|92|93|94|95|96|97|98|99|100|101|102|103|104|105|106|107|108|109|110|111|112|113|114|115)'/.test(src('00-core-save.js')),'must be V85 successor');
-check(/MP_VERSION=(?:40|41|42)\b/.test(src('21b-multiplayer-lobby.js')),'must isolate different mission operation versions');
+check(/MP_VERSION=(?:40|41|42|45)\b/.test(src('21b-multiplayer-lobby.js')),'must isolate different mission operation versions');
 let positions=0, recovery=0, relays=0, nodes=0, minGap=Infinity,maxGap=0,lowestCount=999,glScenes=0;
 const sceneKeys=new Set();
 const firstLevel=Math.max(1,Number(process.env.FIRST||1)),lastLevel=Math.min(100,Number(process.env.LAST||100));

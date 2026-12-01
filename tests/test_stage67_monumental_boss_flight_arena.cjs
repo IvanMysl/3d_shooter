@@ -22,7 +22,7 @@ for(const n of ['03-height-and-collision.js','04a-static-world-solids.js',
  vm.runInContext(source(n),ctx,{filename:n});
 const ev=s=>vm.runInContext(s,ctx);
 check(/const GAME_BUILD='(67|68|69|70|71|72|73|74|75|76|77|78|79|80|81|82|83|84|85|86|87|88|89|90|91|92|93|94|95|96|97|98|99|100|101|102|103|104|105|106|107|108|109|110|111|112|113|114|115)'/.test(source('00-core-save.js')),'V67+ build id');
-check(/const MP_VERSION=(20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42)\b/.test(source('21b-multiplayer-lobby.js')),
+check(/const MP_VERSION=(20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42|45)\b/.test(source('21b-multiplayer-lobby.js')),
  'new world geometry must reject previous multiplayer peers');
 const bossShapes=new Set(),versions=new Map(),bossByKind=new Array(5).fill(0);
 let bossWorlds=0,regularWorlds=0,railWorlds=0,railShields=0,skyVolumes=0,playerAscents=0;

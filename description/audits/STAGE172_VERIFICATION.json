@@ -1,0 +1,42 @@
+{
+  "project": "NEON RIFT 3D",
+  "build": 172,
+  "base": 171,
+  "date": "2026-11-25",
+  "pitch_limit_degrees": 70,
+  "previous_boss_max_degrees_approx": 30.9637565,
+  "tests": {
+    "node_boss_elevation_pass": 443123,
+    "browser_boss_elevation_pass": 36270,
+    "browser_suites": 15,
+    "all_required_browser_suites_pass": true,
+    "stage171_boss_encounter_browser_pass": 476,
+    "stage170_elevated_robots_browser_pass": 1822,
+    "boss_model_gallery_unique": 19,
+    "old_save_migration_pass": 148,
+    "finale_recovery_pass": 484,
+    "pvp_jetpack_pass": 120,
+    "python_unittest": 16,
+    "integrity_tests": 10,
+    "js_modules": 44,
+    "all100_jetpack_maps": true
+  },
+  "game_source_changes": [
+    "00-core-save.js",
+    "18-ai-and-abilities.js"
+  ],
+  "preserved": [
+    "old save and checkpoint schema",
+    "Stage171 reinforcement mechanics",
+    "combat damage and attack timing",
+    "Leviathan 3D fire",
+    "other enemies shooting rules",
+    "world projectile collisions",
+    "multiplayer protocol"
+  ],
+  "unverified": [
+    "real physical Android WebGL frame/FPS",
+    "WAN PvP with 2 real clients",
+    "optional historical --full-history battery"
+  ]
+}

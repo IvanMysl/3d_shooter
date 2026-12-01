@@ -1,0 +1,38 @@
+{
+  "project": "NEON RIFT 3D",
+  "base_build": 172,
+  "build": 173,
+  "date": "2026-11-25",
+  "independent_bug": "Lost or duplicated live checkpoint enemies when safe actor placement fails",
+  "code_change_scope": [
+    "src/00-core-save.js",
+    "src/12-arsenal-and-game.js",
+    "src/13-enemy-navigation-spawn.js",
+    "src/15-mission-system.js",
+    "src/19-gameplay-update.js",
+    "src/20-minimap-and-checkpoint.js"
+  ],
+  "test_program": "python tools/package.py --browser-tests",
+  "standard_suite_exit_code": 0,
+  "browser_suite_scripts_passed": 16,
+  "node_checkpoint_173_pass": 626,
+  "browser_checkpoint_173_pass": 164,
+  "node_checkpoint_96_historical_pass": 33,
+  "node_boss_aim_172_pass": 443123,
+  "browser_boss_aim_172_pass": 36270,
+  "browser_boss_fight_171_pass": 476,
+  "browser_stage170_decor_pass": 1822,
+  "browser_stage159_final_boss_retry_pass": 484,
+  "browser_stage162_save_upgrade_pass": 148,
+  "browser_stage137_pvp_pass": 120,
+  "python_unittests_pass": 16,
+  "integrity_pass": 10,
+  "js_modules_checked": 44,
+  "standalone_html_sha256": "73bb06a93c14df161e66c9d9c13fb62df6c6b76394b502dccde0fb7f49045e48",
+  "unverified": [
+    "real Android GPU screenshot / FPS",
+    "WAN PvP on 2 physical devices",
+    "optional --full-history"
+  ],
+  "pass_qualification": "Node and Chromium tests passed for the supplied bundle; physical device tests not executed."
+}

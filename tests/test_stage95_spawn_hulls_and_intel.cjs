@@ -41,6 +41,10 @@ let shape=null;
 const randFloor=c.randFloor,balcony=c.randBalconySpawn;
 c.randFloor=(min,r,h)=>{shape={min,r,h};return {x:20.5,z:17.5,feetY:0};};
 c.randBalconySpawn=()=>null;
+// Stage204: this historical fixture is meant to exercise genuine aerial hulls.
+// The default uninitialised Stage162 map metadata selects a low deck and
+// legitimately substitutes a ground robot for the requested drone.
+const savedCeiling=c.ceilingHeight;c.ceilingHeight=()=>12;
 const types=[['scout',false,4],['brute',false,4],['drone',false,4],['scout',true,0]];
 for(const [type,boss,spawned] of types){
  c.game.enemies=[];c.game.spawned=spawned;
@@ -58,7 +62,7 @@ check(shape.r+1e-7>=Math.max(c.enemyBodyRadius(commander),c.enemyCrowdRadius(com
  'forced commander silhouette underreserved during spawn');
 check(commander.radius>=eTypes.brute.radius*1.13-1e-8,
  'early elite promotion after spawn loses the real physical radius');
-c.randFloor=randFloor;c.randBalconySpawn=balcony;
+c.randFloor=randFloor;c.randBalconySpawn=balcony;c.ceilingHeight=savedCeiling;
 // Target HUD helper is extracted from the actual shipped source function and
 // tested with real rayWall, so no mock visibility oracle is involved.
 const cinematic=src('24-cinematic-hooks.js'),start=cinematic.indexOf('function dcTargetPhysicallyVisible('),

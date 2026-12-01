@@ -1,0 +1,59 @@
+{
+  "project": "NEON RIFT 3D",
+  "build": 170,
+  "base_build": 169,
+  "date": "2026-11-25",
+  "defect": "Visual accessory drawEnemyVanguard fixed world Y instead of actual enemy.feetY and fixed non-rotating attachment origins",
+  "changes": {
+    "game_js_source_files": [
+      "10-first-person-render.js",
+      "06-world-environment.js",
+      "11-fallback-render.js",
+      "00-core-save.js"
+    ],
+    "other_js_source_unchanged": true,
+    "all_css_unchanged": true,
+    "save_schema_changed": false,
+    "multiplayer_protocol_changed": false,
+    "physics_or_hitboxes_changed": false,
+    "leviathan_rig_changed": false
+  },
+  "checks": {
+    "new_node_draw_contract_assertions": 41087,
+    "new_chromium_draw_contract_assertions": 1822,
+    "new_chromium_profiles": [
+      "desktop",
+      "mobile"
+    ],
+    "node_regressions": {
+      "stage169_debris": 105,
+      "stage168_brdf": 16
+    },
+    "independent_historical": {
+      "vertical_bodies_stage114": 1011,
+      "render_bounds_stage105": 33,
+      "debris_collision_stage104": 49,
+      "navigation_stage113": 4767
+    },
+    "stock_package_with_browser_tests": "PASS",
+    "stock_browser_scenarios": 11,
+    "stock_browser_scenarios_passed": 11,
+    "finale_browser_recovery": 484,
+    "pvp_jetpack_browser": 120,
+    "save_upgrade_browser": 148,
+    "upper_atriums_browser": 412,
+    "python_integrity": "10/10",
+    "python_unittest": "16/16",
+    "bundle_modules": 44,
+    "jets_real_maps": 100
+  },
+  "unverified": [
+    "WebGL final frame on user physical Android GPU",
+    "device FPS after update",
+    "real remote PvP with two devices",
+    "optional historical --full-history"
+  ],
+  "standalone_html_sha256": "13f8e91142499c5ff888ea3dd66104e7b8e67a0d63fd78f9a3257a0ac343e28f",
+  "new_node_test": "tests/test_stage170_elevated_robot_attachments.cjs",
+  "new_browser_test": "tests/browser_stage170_deck_robot_attachments.py"
+}

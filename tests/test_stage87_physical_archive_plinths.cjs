@@ -23,7 +23,7 @@ for(const name of ['03-height-and-collision.js','04a-static-world-solids.js','04
  vm.runInContext(src(name),c,{filename:name});
 const ev=expr=>vm.runInContext(expr,c);
 check(/GAME_BUILD='(?:87|88|89|90|91|92|93|94|95|96|97|98|99|100|101|102|103|104|105|106|107|108|109|110|111|112|113|114|115)'/.test(src('00-core-save.js')),'V87 build stamp');
-check(/MP_VERSION=(?:40|41|42)\b/.test(src('21b-multiplayer-lobby.js')),'V87 network stamp');
+check(/MP_VERSION=(?:40|41|42|45)\b/.test(src('21b-multiplayer-lobby.js')),'V87 network stamp');
 check(src('10-first-person-render.js').includes('draw(geom.cube,c.x,ground+.17,c.z,.62,.30,.62'),
  'WebGL must draw the exact collidable steel base');
 check(src('11-fallback-render.js').includes('if(!ob.got){C.globalAlpha='),

@@ -28,7 +28,7 @@ function heldWeaponMuzzleWorld(g,p){
   z:p.z+right[2]*x+up[2]*y+forward[2]*z};
 }
 function renderHeldWeapon(g,p,eye,dir){
- // A modular multi-part viewmodel: different silhouettes for all ten guns.
+ // A modular multi-part viewmodel: distinct silhouettes for all guns.
  // Procedural geometry only; no external models or textures are required.
  if(!glReady)return;
  gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -51,7 +51,7 @@ function renderHeldWeapon(g,p,eye,dir){
  function part(x,y,z,sx,sy,sz,color,e=0,shape=geom.bevel){
    draw(shape,...a(x,y,z),sx*.58,sy*.58,sz*.64,yaw,color,e);
  }
- const compact=(idx===5||idx===9),heavy=(idx===2||idx===4||idx===8);
+ const compact=(idx===5||idx===9),heavy=(idx===2||idx===4||idx===8||idx===10);
  const long=(idx===2||idx===6),twin=(idx===1||idx===8);
  const bodyLen=compact?.44:heavy?.76:.61;
  const barrelLen=long?.96:compact?.35:heavy?.68:.62;
@@ -119,6 +119,10 @@ function renderHeldWeapon(g,p,eye,dir){
      part(x0+side*.115,y0+.03,.74,.09,.13,.39,black,0,geom.cylinder);
      part(x0+side*.12,y0+.04,.86,.043,.072,.25,glow,.53,geom.cylinder);
    }
+ }else if(idx===10){ // Phase projector: green containment loops and crystal.
+  for(const side of [-1,1])part(x0+side*.16,y0+.08,.62,.042,.13,.40,edge);
+  part(x0,y0+.14,.76,.16,.16,.16,glow,1.5,geom.orb);
+  part(x0,y0+.11,1.0,.23,.045,.23,glow,.35,geom.ring);
  }
  // Gloved support hand: soft joints rather than a floating weapon.
  if(!compact){
@@ -141,6 +145,19 @@ function drawEnergyTail(b,color,width,maxLength,glow=1.1){
  const yaw=Math.atan2(vx,vz),tilt=-Math.atan2(vy,Math.hypot(vx,vz));
  draw(geom.tracer||geom.cylinder,x,y,z,width,width,len,yaw,color,glow,tilt);
 }
+// Pure display-only transformation, leaving the saved shard state and all
+// collision/flight math untouched. The cutoff avoids subpixel depth specks.
+function robotDebrisVisual(sh){
+ const life=Number(sh?.life),size=Number(sh?.size);
+ if(!Number.isFinite(life)||!Number.isFinite(size)||size<=0||life<=.055)return null;
+ const dissolve=Math.pow(clamp((life-.055)/.53,0,1),.85);
+ const scale=size*(sh.rested?.76:1)*dissolve;
+ if(scale<.012)return null;
+ const c=Array.isArray(sh.color)&&sh.color.length===3?sh.color:[.36,.47,.54];
+ const color=c.map(v=>clamp(Number.isFinite(v)?v:.4,0,1));
+ const glow=sh.glow?.18*clamp((life-.055)/.20,0,1):0;
+ return {scale,color,glow};
+}
 function render(){if(!game)return;if(!glReady){renderFallback();return;}const g=game,p=g.p,tt=themes[sectorStyle%themes.length];
 // Physically restrained weapon sway and recoil, kept separate from the 3D scene.
 const gunEl=$('gun');if(gunEl){const bob=p.walk?Math.sin(g.t*11)*3.5:Math.sin(g.t*1.9)*.65;
@@ -148,7 +165,7 @@ const gunEl=$('gun');if(gunEl){const bob=p.walk?Math.sin(g.t*11)*3.5:Math.sin(g.
 let width=innerWidth,height=innerHeight;const post=save.settings.quality===2&&!!postProgram&&ensurePost();gl.bindFramebuffer(gl.FRAMEBUFFER,post?postFbo:null);gl.viewport(0,0,glCanvas.width,glCanvas.height);gl.clearColor(...tt.fog,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(program);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,materialAlbedo);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,materialNormals);gl.activeTexture(gl.TEXTURE0);let camY=1.47+(p.feetY||0)+Math.sin(g.t*10)*(p.walk? .028:0)+(p.recoil||0)*-.045;const camera=externalCameraEnabled()?operatorCameraPose(p):null;let eye=camera?camera.eye:[p.x,camY,p.z],dir=camera?camera.dir:[Math.sin(p.yaw)*Math.cos(p.pitch),Math.sin(p.pitch),Math.cos(p.yaw)*Math.cos(p.pitch)];matView=lookAt(...eye,eye[0]+dir[0],eye[1]+dir[1],eye[2]+dir[2]);matProj=perspective((touchOnly&&height>width?79:73)*Math.PI/180,width/height,.045,60);gl.uniformMatrix4fv(u.uView,false,matView);gl.uniformMatrix4fv(u.uProj,false,matProj);gl.uniform3fv(u.uEye,eye);gl.uniform3fv(u.uFog,tt.fog);gl.uniform1f(u.uTime,g.t);gl.uniform3fv(u.uAccent,tt.accent);gl.uniform3fv(u.uCamDir,dir);gl.uniform1f(u.uQuality,save.settings.quality);gl.uniform1f(u.uShotFlash,clamp((p.shotGlow||0)*6,0,1.5));gl.uniform1f(u.uMatOverride,-1);backdrop(tt,p,g.t);
 const features=mapFeatures.filter(f=>hypot(f.x-p.x,f.z-p.z)<24).sort((a,b)=>hypot(a.x-p.x,a.z-p.z)-hypot(b.x-p.x,b.z-p.z));
 const lamps=[];for(let i=0;i<3;i++){let f=features[i];lamps.push(f?f.x:(p.x+dir[0]*7),f?(f.kind===3?3.55:3.15):3.1,f?f.z:(p.z+dir[2]*7));}
-gl.uniform3fv(u['uLampPos[0]'],new Float32Array(lamps));drawWorld();drawEnvironmentDetails(g,tt);drawRouteBeacons(g,tt);drawDevices(g);
+gl.uniform3fv(u['uLampPos[0]'],new Float32Array(lamps));drawWorld(eye,dir);drawEnvironmentDetails(g,tt);drawRouteBeacons(g,tt);drawDevices(g);
 if(g.portalReady){
   let tm=g.t,xx=portal.x,zz=portal.z,py=floorHeight(xx,zz);
   draw(geom.ring,xx,1.5+py,zz,1.25,1.25,1.25,tm*.7,tt.accent,1.45,.35);
@@ -191,34 +208,47 @@ for(const node of g.nodes){if(node.dead||distance(node,p)>31)continue;
  draw(geom.orb,node.x,1.32+floorHeight(node.x,node.z),node.z,.39,.39,.39,g.t*1.4,col,1.75);
 }
 for(const enemy of g.enemies){if(enemy.dead)continue;
-  if(enemy.boss && enemy.ultWarn>0 && distance(p,enemy)<29){
-   const yy=.05+(enemy.feetY||0),progress=1-enemy.ultWarn/1.85;
+  if(enemy.boss && !enemy.megaBoss && !enemy.airborne && enemy.ultWarn>0 && distance(p,enemy)<29){
+   const yy=.05+enemyVisualFloor(enemy),progress=1-enemy.ultWarn/1.85;
    draw(geom.ring,enemy.x,yy,enemy.z,10.3,.08,10.3,g.t*1.8,[1,.34,.12],1.25);
    draw(geom.ring,enemy.x,yy+.06,enemy.z,2+8.3*progress,.07,2+8.3*progress,-g.t,[1,.71,.24],.96);
   }
 
   if(enemy.telegraph>0&&enemy.lockTarget&&distance(p,enemy)<28){
-    const ex=enemy.lockTarget.x-enemy.x,ez=enemy.lockTarget.z-enemy.z,l=hypot(ex,ez);
-    if(l>.1){draw(geom.cube,(enemy.x+enemy.lockTarget.x)*.5,1.02,(enemy.z+enemy.lockTarget.z)*.5,.021,.023,l,Math.atan2(ex,ez),[1,.12,.29],1.4);
-    draw(geom.ring,enemy.lockTarget.x,.07,enemy.lockTarget.z,.76,.044,.76,g.t*1.3,[1,.2,.38],1.5);}
+    const ex=enemy.lockTarget.x-enemy.x,ez=enemy.lockTarget.z-enemy.z,
+     horizontal=hypot(ex,ez),fromY=enemyVisualFloor(enemy)+1.02,
+     targetFloor=Number.isFinite(enemy.lockTarget.feetY)?enemy.lockTarget.feetY:floorHeight(enemy.lockTarget.x,enemy.lockTarget.z),
+     toY=targetFloor+1.02,dy=toY-fromY,len=hypot(horizontal,dy);
+    if(horizontal>.1){
+      draw(geom.cube,(enemy.x+enemy.lockTarget.x)*.5,(fromY+toY)*.5,
+       (enemy.z+enemy.lockTarget.z)*.5,.021,.023,len,Math.atan2(ex,ez),[1,.12,.29],1.4,
+       -Math.atan2(dy,horizontal));
+      draw(geom.ring,enemy.lockTarget.x,targetFloor+.07,enemy.lockTarget.z,
+       .76,.044,.76,g.t*1.3,[1,.2,.38],1.5);
+    }
   }
-  if(save.settings.quality>0&&hypot(enemy.x-p.x,enemy.z-p.z)<19){let r=enemy.radius*(enemy.boss?2.05:1.22);draw(geom.orb,enemy.x,.032+(enemy.type==='drone'?floorHeight(enemy.x,enemy.z):(Number.isFinite(enemy.feetY)?enemy.feetY:floorHeight(enemy.x,enemy.z))),enemy.z,r*2,.012,r*2,0,[.055,.063,.075],0);}
-  if(enemy.elite&&save.settings.quality>0){draw(geom.ring,enemy.x,.32+(Number.isFinite(enemy.feetY)?enemy.feetY:floorHeight(enemy.x,enemy.z)),enemy.z,1.1,.08,1.1,g.t,[1,.56,.26],.95);}
-  if(enemy.type==='warden'&&save.settings.quality>0){draw(geom.ring,enemy.x,1.35+(Number.isFinite(enemy.feetY)?enemy.feetY:floorHeight(enemy.x,enemy.z)),enemy.z,8.2,.09,8.2,g.t*.25,[.18,.53,1],.68);}
-  if(enemy.type==='artillery'&&save.settings.quality>0){draw(geom.ring,enemy.x,.35+(Number.isFinite(enemy.feetY)?enemy.feetY:floorHeight(enemy.x,enemy.z)),enemy.z,.8,.13,.8,g.t,[1,.46,.14],1.0);}
+  // Stage161: no opaque synthetic contact discs (wrong deck and visible through edges).
+  if(enemy.elite&&save.settings.quality>0){draw(geom.ring,enemy.x,.32+(enemyVisualFloor(enemy)),enemy.z,1.1,.08,1.1,g.t,[1,.56,.26],.95);}
+  if(enemy.type==='warden'&&save.settings.quality>0){draw(geom.ring,enemy.x,1.35+(enemyVisualFloor(enemy)),enemy.z,8.2,.09,8.2,g.t*.25,[.18,.53,1],.68);}
+  if(enemy.type==='artillery'&&save.settings.quality>0){draw(geom.ring,enemy.x,.35+(enemyVisualFloor(enemy)),enemy.z,.8,.13,.8,g.t,[1,.46,.14],1.0);}
   drawEnemyModel(enemy,g,p);drawEnemyVanguard(enemy,g,p);
 }
-// Detached armor survives briefly, bounces, then evaporates; never a permanent shadow.
+// Detached robot armor is opaque metal, not an alpha-blended particle.
+// Stage169: fading its tint to black made clearly visible black squares on
+// the floor (particularly on Android when a group of fragments came to rest).
+// Instead keep the actual metal pigment and *shrink* the geometry at the end
+// of its lifetime. This requires no blend/order changes or extra GPU passes.
 if(glReady && robotDebrisMesh && g.robotDebris?.length){
  gl.uniform1f(u.uMatOverride,4);
  const maxShardsRendered=save.settings.quality===0?8:touchOnly?17:36;
  let visibleShards=0;
  for(const sh of g.robotDebris){
   if(hypot(sh.x-p.x,sh.z-p.z)>18)continue;
+  const visual=robotDebrisVisual(sh);
+  if(!visual)continue;
   if(visibleShards++>=maxShardsRendered)break;
-  const fade=clamp(sh.life/.42,0,1);
-  const scale=sh.size*(sh.rested?.76:1);
-  draw(robotDebrisMesh,sh.x,sh.y,sh.z,scale,scale,scale,sh.rx,sh.color.map(v=>v*fade),sh.glow?fade*.18:0,sh.rz);
+  draw(robotDebrisMesh,sh.x,sh.y,sh.z,
+   visual.scale,visual.scale,visual.scale,sh.rx,visual.color,visual.glow,sh.rz);
  }
  gl.uniform1f(u.uMatOverride,-1);
 }
@@ -240,7 +270,7 @@ for(const f of (g.impactFx||[])){
 for(const b of (g.projectiles||[])){
  const point=b.visualPoint||b;
  if(hypot(point.x-p.x,point.z-p.z)>40)continue;
- draw(geom.spark||geom.orb,point.x,point.y,point.z,b.rad*2,b.rad*2,b.rad*2,g.t*2,b.w.color,2.4);
+ draw(b.w.phase?geom.orb:(geom.spark||geom.orb),point.x,point.y,point.z,b.rad*2,b.rad*2,b.rad*2,g.t*2,b.w.color,b.w.phase?3.1:2.4);
  if(save.settings.quality>0){
    drawEnergyTail(b,b.w.color,b.rad*1.15,1.25,1.35);
    draw(geom.ring,point.x,point.y,point.z,b.rad*2.5,b.rad*2.5,b.rad*2.5,g.t,b.w.color,.58);
@@ -265,13 +295,13 @@ let renderedSparks=0;const maxSparks=save.settings.quality===0?75:touchOnly?110:
 for(let i=g.particles.length-1;i>=0&&renderedSparks<maxSparks;i--){
  const pfx=g.particles[i];renderedSparks++;
  const life=clamp(pfx.life/Math.max(.01,pfx.maxLife||.6),0,1);
- const scale=(.037+.031*life)*Math.sqrt(life);
+ const scale=pfx.fxDust?(pfx.fxSize||.052)*(.65+.35*life)*Math.sqrt(life):(.037+.031*life)*Math.sqrt(life);
  const vx=Number(pfx.vx)||0,vy=Number(pfx.vy)||0,vz=Number(pfx.vz)||0;
  const speed=Math.hypot(vx,vy,vz);
  const yaw=speed>.001?Math.atan2(vx,vz):Number(pfx.a)||0;
  const tilt=speed>.001?-Math.atan2(vy,Math.hypot(vx,vz)):0;
- const mesh=save.settings.quality===0?geom.octa:(geom.spark||geom.orb);
- draw(mesh,pfx.x,pfx.y,pfx.z,scale,scale,scale*(1.2+Math.min(3,speed*.38)),yaw,pfx.col||[1,.65,.32],.5+2*life,tilt);
+ const mesh=pfx.fxDust?geom.octa:(save.settings.quality===0?geom.octa:(geom.spark||geom.orb));
+ draw(mesh,pfx.x,pfx.y,pfx.z,scale,scale,scale*(pfx.fxDust?1.5:1.2+Math.min(3,speed*.38)),yaw,pfx.col||[1,.65,.32],pfx.fxDust?.15+life*.30:.5+2*life,tilt);
 }
 // Draw peers with the existing detailed operator model in both camera modes.
 if(typeof mpMatchRenderOperators==='function')mpMatchRenderOperators(g);

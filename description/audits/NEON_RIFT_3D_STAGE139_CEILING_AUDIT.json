@@ -1,0 +1,717 @@
+{
+  "build": 139,
+  "method": "actual buildMap(1..100), ceilingHeight(), collision-tested 2.5m climb on sampled open positions",
+  "criterion": "ceiling >= 7.4m AND real 2.5m free vertical corridor",
+  "tall": 54,
+  "very_tall": 36,
+  "counts_by_ceiling_m": {
+    "4.25": 46,
+    "7.4": 18,
+    "12": 16,
+    "17.5": 10,
+    "18.5": 6,
+    "20.5": 4
+  },
+  "levels": [
+    {
+      "level": 1,
+      "roof": 4.25,
+      "walkable": 53,
+      "freeColumns": 0,
+      "style": 0
+    },
+    {
+      "level": 2,
+      "roof": 4.25,
+      "walkable": 57,
+      "freeColumns": 0,
+      "style": 1
+    },
+    {
+      "level": 3,
+      "roof": 7.4,
+      "walkable": 2,
+      "freeColumns": 1,
+      "style": 2
+    },
+    {
+      "level": 4,
+      "roof": 4.25,
+      "walkable": 53,
+      "freeColumns": 0,
+      "style": 3
+    },
+    {
+      "level": 5,
+      "roof": 18.5,
+      "walkable": 1,
+      "freeColumns": 1,
+      "style": 4
+    },
+    {
+      "level": 6,
+      "roof": 4.25,
+      "walkable": 58,
+      "freeColumns": 0,
+      "style": 5
+    },
+    {
+      "level": 7,
+      "roof": 7.4,
+      "walkable": 1,
+      "freeColumns": 1,
+      "style": 6
+    },
+    {
+      "level": 8,
+      "roof": 4.25,
+      "walkable": 60,
+      "freeColumns": 0,
+      "style": 7
+    },
+    {
+      "level": 9,
+      "roof": 4.25,
+      "walkable": 63,
+      "freeColumns": 0,
+      "style": 8
+    },
+    {
+      "level": 10,
+      "roof": 18.5,
+      "walkable": 1,
+      "freeColumns": 1,
+      "style": 9
+    },
+    {
+      "level": 11,
+      "roof": 4.25,
+      "walkable": 76,
+      "freeColumns": 0,
+      "style": 10
+    },
+    {
+      "level": 12,
+      "roof": 4.25,
+      "walkable": 74,
+      "freeColumns": 0,
+      "style": 11
+    },
+    {
+      "level": 13,
+      "roof": 4.25,
+      "walkable": 81,
+      "freeColumns": 0,
+      "style": 12
+    },
+    {
+      "level": 14,
+      "roof": 4.25,
+      "walkable": 88,
+      "freeColumns": 0,
+      "style": 13
+    },
+    {
+      "level": 15,
+      "roof": 20.5,
+      "walkable": 2,
+      "freeColumns": 1,
+      "style": 14
+    },
+    {
+      "level": 16,
+      "roof": 12,
+      "walkable": 2,
+      "freeColumns": 1,
+      "style": 15
+    },
+    {
+      "level": 17,
+      "roof": 12,
+      "walkable": 2,
+      "freeColumns": 1,
+      "style": 16
+    },
+    {
+      "level": 18,
+      "roof": 12,
+      "walkable": 2,
+      "freeColumns": 1,
+      "style": 17
+    },
+    {
+      "level": 19,
+      "roof": 4.25,
+      "walkable": 81,
+      "freeColumns": 0,
+      "style": 0
+    },
+    {
+      "level": 20,
+      "roof": 17.5,
+      "walkable": 1,
+      "freeColumns": 1,
+      "style": 1
+    },
+    {
+      "level": 21,
+      "roof": 7.4,
+      "walkable": 2,
+      "freeColumns": 1,
+      "style": 2
+    },
+    {
+      "level": 22,
+      "roof": 4.25,
+      "walkable": 71,
+      "freeColumns": 0,
+      "style": 3
+    },
+    {
+      "level": 23,
+      "roof": 7.4,
+      "walkable": 1,
+      "freeColumns": 1,
+      "style": 4
+    },
+    {
+      "level": 24,
+      "roof": 4.25,
+      "walkable": 81,
+      "freeColumns": 0,
+      "style": 5
+    },
+    {
+      "level": 25,
+      "roof": 18.5,
+      "walkable": 1,
+      "freeColumns": 1,
+      "style": 6
+    },
+    {
+      "level": 26,
+      "roof": 4.25,
+      "walkable": 70,
+      "freeColumns": 0,
+      "style": 7
+    },
+    {
+      "level": 27,
+      "roof": 4.25,
+      "walkable": 68,
+      "freeColumns": 0,
+      "style": 8
+    },
+    {
+      "level": 28,
+      "roof": 7.4,
+      "walkable": 1,
+      "freeColumns": 1,
+      "style": 9
+    },
+    {
+      "level": 29,
+      "roof": 4.25,
+      "walkable": 85,
+      "freeColumns": 0,
+      "style": 10
+    },
+    {
+      "level": 30,
+      "roof": 17.5,
+      "walkable": 1,
+      "freeColumns": 1,
+      "style": 11
+    },
+    {
+      "level": 31,
+      "roof": 4.25,
+      "walkable": 79,
+      "freeColumns": 0,
+      "style": 12
+    },
+    {
+      "level": 32,
+      "roof": 4.25,
+      "walkable": 95,
+      "freeColumns": 0,
+      "style": 13
+    },
+    {
+      "level": 33,
+      "roof": 12,
+      "walkable": 2,
+      "freeColumns": 1,
+      "style": 14
+    },
+    {
+      "level": 34,
+      "roof": 12,
+      "walkable": 2,
+      "freeColumns": 1,
+      "style": 15
+    },
+    {
+      "level": 35,
+      "roof": 20.5,
+      "walkable": 2,
+      "freeColumns": 1,
+      "style": 16
+    },
+    {
+      "level": 36,
+      "roof": 12,
+      "walkable": 3,
+      "freeColumns": 1,
+      "style": 17
+    },
+    {
+      "level": 37,
+      "roof": 4.25,
+      "walkable": 80,
+      "freeColumns": 0,
+      "style": 0
+    },
+    {
+      "level": 38,
+      "roof": 4.25,
+      "walkable": 77,
+      "freeColumns": 0,
+      "style": 1
+    },
+    {
+      "level": 39,
+      "roof": 7.4,
+      "walkable": 2,
+      "freeColumns": 1,
+      "style": 2
+    },
+    {
+      "level": 40,
+      "roof": 17.5,
+      "walkable": 4,
+      "freeColumns": 1,
+      "style": 3
+    },
+    {
+      "level": 41,
+      "roof": 7.4,
+      "walkable": 1,
+      "freeColumns": 1,
+      "style": 4
+    },
+    {
+      "level": 42,
+      "roof": 4.25,
+      "walkable": 84,
+      "freeColumns": 0,
+      "style": 5
+    },
+    {
+      "level": 43,
+      "roof": 7.4,
+      "walkable": 1,
+      "freeColumns": 1,
+      "style": 6
+    },
+    {
+      "level": 44,
+      "roof": 4.25,
+      "walkable": 65,
+      "freeColumns": 0,
+      "style": 7
+    },
+    {
+      "level": 45,
+      "roof": 17.5,
+      "walkable": 1,
+      "freeColumns": 1,
+      "style": 8
+    },
+    {
+      "level": 46,
+      "roof": 7.4,
+      "walkable": 1,
+      "freeColumns": 1,
+      "style": 9
+    },
+    {
+      "level": 47,
+      "roof": 4.25,
+      "walkable": 91,
+      "freeColumns": 0,
+      "style": 10
+    },
+    {
+      "level": 48,
+      "roof": 4.25,
+      "walkable": 82,
+      "freeColumns": 0,
+      "style": 11
+    },
+    {
+      "level": 49,
+      "roof": 4.25,
+      "walkable": 77,
+      "freeColumns": 0,
+      "style": 12
+    },
+    {
+      "level": 50,
+      "roof": 17.5,
+      "walkable": 1,
+      "freeColumns": 1,
+      "style": 13
+    },
+    {
+      "level": 51,
+      "roof": 12,
+      "walkable": 2,
+      "freeColumns": 1,
+      "style": 14
+    },
+    {
+      "level": 52,
+      "roof": 12,
+      "walkable": 3,
+      "freeColumns": 1,
+      "style": 15
+    },
+    {
+      "level": 53,
+      "roof": 12,
+      "walkable": 2,
+      "freeColumns": 1,
+      "style": 16
+    },
+    {
+      "level": 54,
+      "roof": 12,
+      "walkable": 4,
+      "freeColumns": 1,
+      "style": 17
+    },
+    {
+      "level": 55,
+      "roof": 17.5,
+      "walkable": 1,
+      "freeColumns": 1,
+      "style": 0
+    },
+    {
+      "level": 56,
+      "roof": 4.25,
+      "walkable": 83,
+      "freeColumns": 0,
+      "style": 1
+    },
+    {
+      "level": 57,
+      "roof": 7.4,
+      "walkable": 2,
+      "freeColumns": 1,
+      "style": 2
+    },
+    {
+      "level": 58,
+      "roof": 4.25,
+      "walkable": 78,
+      "freeColumns": 0,
+      "style": 3
+    },
+    {
+      "level": 59,
+      "roof": 7.4,
+      "walkable": 1,
+      "freeColumns": 1,
+      "style": 4
+    },
+    {
+      "level": 60,
+      "roof": 17.5,
+      "walkable": 2,
+      "freeColumns": 1,
+      "style": 5
+    },
+    {
+      "level": 61,
+      "roof": 7.4,
+      "walkable": 1,
+      "freeColumns": 1,
+      "style": 6
+    },
+    {
+      "level": 62,
+      "roof": 4.25,
+      "walkable": 66,
+      "freeColumns": 0,
+      "style": 7
+    },
+    {
+      "level": 63,
+      "roof": 4.25,
+      "walkable": 76,
+      "freeColumns": 0,
+      "style": 8
+    },
+    {
+      "level": 64,
+      "roof": 7.4,
+      "walkable": 1,
+      "freeColumns": 1,
+      "style": 9
+    },
+    {
+      "level": 65,
+      "roof": 17.5,
+      "walkable": 1,
+      "freeColumns": 1,
+      "style": 10
+    },
+    {
+      "level": 66,
+      "roof": 4.25,
+      "walkable": 84,
+      "freeColumns": 0,
+      "style": 11
+    },
+    {
+      "level": 67,
+      "roof": 4.25,
+      "walkable": 78,
+      "freeColumns": 0,
+      "style": 12
+    },
+    {
+      "level": 68,
+      "roof": 4.25,
+      "walkable": 84,
+      "freeColumns": 0,
+      "style": 13
+    },
+    {
+      "level": 69,
+      "roof": 12,
+      "walkable": 2,
+      "freeColumns": 1,
+      "style": 14
+    },
+    {
+      "level": 70,
+      "roof": 20.5,
+      "walkable": 2,
+      "freeColumns": 1,
+      "style": 15
+    },
+    {
+      "level": 71,
+      "roof": 12,
+      "walkable": 2,
+      "freeColumns": 1,
+      "style": 16
+    },
+    {
+      "level": 72,
+      "roof": 12,
+      "walkable": 2,
+      "freeColumns": 1,
+      "style": 17
+    },
+    {
+      "level": 73,
+      "roof": 4.25,
+      "walkable": 76,
+      "freeColumns": 0,
+      "style": 0
+    },
+    {
+      "level": 74,
+      "roof": 4.25,
+      "walkable": 73,
+      "freeColumns": 0,
+      "style": 1
+    },
+    {
+      "level": 75,
+      "roof": 18.5,
+      "walkable": 2,
+      "freeColumns": 1,
+      "style": 2
+    },
+    {
+      "level": 76,
+      "roof": 4.25,
+      "walkable": 66,
+      "freeColumns": 0,
+      "style": 3
+    },
+    {
+      "level": 77,
+      "roof": 7.4,
+      "walkable": 1,
+      "freeColumns": 1,
+      "style": 4
+    },
+    {
+      "level": 78,
+      "roof": 4.25,
+      "walkable": 83,
+      "freeColumns": 0,
+      "style": 5
+    },
+    {
+      "level": 79,
+      "roof": 7.4,
+      "walkable": 1,
+      "freeColumns": 1,
+      "style": 6
+    },
+    {
+      "level": 80,
+      "roof": 17.5,
+      "walkable": 1,
+      "freeColumns": 1,
+      "style": 7
+    },
+    {
+      "level": 81,
+      "roof": 4.25,
+      "walkable": 74,
+      "freeColumns": 0,
+      "style": 8
+    },
+    {
+      "level": 82,
+      "roof": 7.4,
+      "walkable": 1,
+      "freeColumns": 1,
+      "style": 9
+    },
+    {
+      "level": 83,
+      "roof": 4.25,
+      "walkable": 88,
+      "freeColumns": 0,
+      "style": 10
+    },
+    {
+      "level": 84,
+      "roof": 4.25,
+      "walkable": 81,
+      "freeColumns": 0,
+      "style": 11
+    },
+    {
+      "level": 85,
+      "roof": 17.5,
+      "walkable": 1,
+      "freeColumns": 1,
+      "style": 12
+    },
+    {
+      "level": 86,
+      "roof": 4.25,
+      "walkable": 85,
+      "freeColumns": 0,
+      "style": 13
+    },
+    {
+      "level": 87,
+      "roof": 12,
+      "walkable": 2,
+      "freeColumns": 1,
+      "style": 14
+    },
+    {
+      "level": 88,
+      "roof": 12,
+      "walkable": 2,
+      "freeColumns": 1,
+      "style": 15
+    },
+    {
+      "level": 89,
+      "roof": 12,
+      "walkable": 2,
+      "freeColumns": 1,
+      "style": 16
+    },
+    {
+      "level": 90,
+      "roof": 20.5,
+      "walkable": 2,
+      "freeColumns": 1,
+      "style": 17
+    },
+    {
+      "level": 91,
+      "roof": 4.25,
+      "walkable": 76,
+      "freeColumns": 0,
+      "style": 0
+    },
+    {
+      "level": 92,
+      "roof": 4.25,
+      "walkable": 73,
+      "freeColumns": 0,
+      "style": 1
+    },
+    {
+      "level": 93,
+      "roof": 7.4,
+      "walkable": 2,
+      "freeColumns": 1,
+      "style": 2
+    },
+    {
+      "level": 94,
+      "roof": 4.25,
+      "walkable": 76,
+      "freeColumns": 0,
+      "style": 3
+    },
+    {
+      "level": 95,
+      "roof": 18.5,
+      "walkable": 1,
+      "freeColumns": 1,
+      "style": 4
+    },
+    {
+      "level": 96,
+      "roof": 4.25,
+      "walkable": 80,
+      "freeColumns": 0,
+      "style": 5
+    },
+    {
+      "level": 97,
+      "roof": 7.4,
+      "walkable": 1,
+      "freeColumns": 1,
+      "style": 6
+    },
+    {
+      "level": 98,
+      "roof": 4.25,
+      "walkable": 67,
+      "freeColumns": 0,
+      "style": 7
+    },
+    {
+      "level": 99,
+      "roof": 4.25,
+      "walkable": 65,
+      "freeColumns": 0,
+      "style": 8
+    },
+    {
+      "level": 100,
+      "roof": 18.5,
+      "walkable": 1,
+      "freeColumns": 1,
+      "style": 9
+    }
+  ]
+}

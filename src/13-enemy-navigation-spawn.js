@@ -4,24 +4,41 @@
 // edge, balcony and roof caches also observe reactor destruction in Stage91.
 let navFieldDestroyed=-1,navFieldWorldCount=-1,navFieldEquipment=null,
  navFieldMap=null,navFieldHeights=null,navFieldWorld=null;
-function rebuildNavigation(){
+// Stage205: reuse only the exact previously built field, on the same
+// game and static-world revision. Explicit rebuilds remain unconditional.
+const navFieldStamps=new WeakMap();
+function navFieldCurrent(){
+ const s=game&&navFieldStamps.get(game);
+ return !!(s&&navField&&s.field===navField&&s.size===mapSize&&
+  navFieldMap===mapCells&&navFieldHeights===heightCells&&navFieldWorld===worldSolidGrid&&
+  s.decks===deckCells&&s.gl===glReady&&navFieldWorldCount===worldSolidCount&&
+  navFieldDestroyed===(Number(game?.nodesDestroyed)||0)&&navFieldEquipment===worldEquipmentGrid());
+}
+function rebuildNavigation(reuse=false){
   if(!game)return;
   const sz=mapSize,px=clamp(Math.floor(game.p.x),0,sz-1),pz=clamp(Math.floor(game.p.z),0,sz-1);
+  if(reuse&&navFieldCurrent()&&navFieldStamps.get(game).px===px&&navFieldStamps.get(game).pz===pz){
+   navClock=.65;return;
+  }
   const val=new Int16Array(sz*sz);val.fill(32767);
   const qx=new Int16Array(sz*sz),qz=new Int16Array(sz*sz);
   let head=0,tail=0;val[pz*sz+px]=0;qx[tail]=px;qz[tail++]=pz;
+  withGroundNavStandingMemo(()=>{
   while(head<tail){const x=qx[head],z=qz[head++],d=val[z*sz+x]+1;
     for(const [dx,dz] of [[0,1],[0,-1],[1,0],[-1,0]]){
       const X=x+dx,Z=z+dz;
       if(X<1||Z<1||X>=sz-1||Z>=sz-1||mapCells[Z][X])continue;
-      if(!enemyNavEdge(x,z,X,Z))continue;
-      const ix=Z*sz+X;if(d>=val[ix])continue;
+      // A visited cell at equal or lower cost cannot improve this BFS.
+      // Check its distance BEFORE the expensive cached geometry query.
+      const ix=Z*sz+X;if(d>=val[ix]||!enemyNavEdge(x,z,X,Z))continue;
       val[ix]=d;qx[tail]=X;qz[tail++]=Z;
     }
   }
+  });
   navField=val;navClock=.65;navFieldDestroyed=Number(game?.nodesDestroyed)||0;
   navFieldWorldCount=worldSolidCount;navFieldEquipment=worldEquipmentGrid();
   navFieldMap=mapCells;navFieldHeights=heightCells;navFieldWorld=worldSolidGrid;
+  navFieldStamps.set(game,{field:val,size:sz,px,pz,decks:deckCells,gl:glReady});
 }
 // Stage50: upper balconies have their own stair entrances. A ground-only
 // flow-field towards the player's X/Z tile sends bots into a sheer edge;
@@ -69,11 +86,9 @@ let upperDeckNavMap=null,upperDeckNavDecks=null,upperDeckNavWorld=null,
 const upperDeckStandardProfile=Object.freeze({radius:.22,height:1.68,key:'22:168'});
 function upperDeckProfile(e){
  if(!e)return upperDeckStandardProfile;
- // The boss movement call uses e.radius*.50 (ordinary walkers *.45);
- // its radius can slightly exceed the nominal enemyBodyRadius() cap.
- // A route must clear the *larger* actual movement circle.
- const nominal=Number(e.radius)||.48;
- const movementRadius=Math.max(enemyBodyRadius(e),nominal*(e.boss?.50:.45));
+ // Use the same physical circle as the live mover; round up only for
+ // cache reuse, never below the actual body size.
+ const movementRadius=enemyBodyRadius(e);
  const radius=Math.max(.22,Math.ceil(movementRadius*100-1e-8)/100);
  const height=Math.max(1.68,Math.ceil(enemyBodyHeight(e)*100-1e-8)/100);
  return {radius,height,key:Math.round(radius*100)+':'+Math.round(height*100)};
@@ -96,7 +111,7 @@ function upperDeckEdgeClear(x,z,X,Z,y,profile=upperDeckStandardProfile){
     Math.abs(x-X)+Math.abs(z-Z)!==1||
     mapCells[z]?.[x]!==0||mapCells[Z]?.[X]!==0||
     Math.abs(deckAtCell(x,z)-y)>.05||Math.abs(deckAtCell(X,Z)-y)>.05)return false;
- if(!(glReady&&worldSolidCount)&&!game?.nodes?.length&&
+ if(!worldSolidCount&&!game?.nodes?.length&&
     !game?.devices?.length&&!game?.mission?.caches?.length&&profile.radius<=.5&&
     floorHeightAtCell(x,z)<=y+.004&&floorHeightAtCell(X,Z)<=y+.004&&
     deckAtCell(x,z)<=y+.004&&deckAtCell(X,Z)<=y+.004)return true;
@@ -329,6 +344,20 @@ function roofEscapeHeading(e,p){
  return {dx:(waypoint.x-e.x)/d,dz:(waypoint.z-e.z)/d};
 }
 function enemyHeading(e,p){
+  // Stage160: bridge sentries defend the bridge, instead of wandering down
+  // onto the street in pursuit of an unreachable ground-level player.
+  // Room sentries are allowed a slightly wider defensive perimeter.
+  if(e.guardPostId&&e.guardHome){
+   const home=e.guardHome,away=hypot(e.x-home.x,e.z-home.z),
+    playerAbove=Math.abs((p.feetY||0)-home.y),
+    playerRange=hypot(p.x-home.x,p.z-home.z);
+   const leash=e.guardBridge?3.8:6.5;
+   if(away>leash||playerAbove>5.5||playerRange>(e.guardBridge?10:14)){
+    if(away>.48)return {dx:(home.x-e.x)/away,dz:(home.z-e.z)/away};
+    return {dx:0,dz:0};
+   }
+  }
+  if(typeof cityTrafficHeading==='function'){const traffic=cityTrafficHeading(e,p);if(traffic)return traffic;}
   const roofHeading=roofEscapeHeading(e,p);
   if(roofHeading)return roofHeading;
   if(!e.airborne&&bridgeSpecs.length && p.feetY>BRIDGE_Y-.38 && (e.feetY||0)<BRIDGE_Y-.30){
@@ -352,13 +381,33 @@ function enemyHeading(e,p){
   }
   const balconyHeading=balconyRouteHeading(e,p);
   if(balconyHeading)return balconyHeading;
+  if(typeof cityArrivalHeading==='function'){
+   const arrival=cityArrivalHeading(e,p);if(arrival)return arrival;
+  }
   let d=hypot(p.x-e.x,p.z-e.z)||1;
-  if(enemyDirectRoute(e,p))return {dx:(p.x-e.x)/d,dz:(p.z-e.z)/d};
+  // While a verified long route/portal leg is active, avoid sweeping the
+  // entire city again every movement frame. The short waypoint is always
+  // checked by cityLocalHeading, including world/goal revision checks.
+  let cityTried=false;
+  if(game?.sector===100&&!e.airborne&&typeof cityNavStates!=='undefined'&&
+    (cityNavLegs.has(e)||cityNavStates.get(e)?.long)&&d>13){
+   cityTried=true;const local=cityLocalHeading(e,p);if(local)return local;
+  }
+  if(enemyDirectRoute(e,p)){
+   if(game?.sector===100&&!e.airborne&&typeof cityNavForget==='function'){
+    cityNavForget(e);cityNavLegs.delete(e);
+   }
+   return {dx:(p.x-e.x)/d,dz:(p.z-e.z)/d};
+  }
+  if(!cityTried&&typeof cityLocalHeading==='function'){
+   const local=cityLocalHeading(e,p);if(local)return local;
+  }
   const profile=upperDeckProfile(e);
   // The ordinary flow stays shared and fast; only bodies larger/taller than
   // its actual .24m/1.68m probes need a different physical route.
   const largeGround=!e.airborne&&(profile.radius>.245||profile.height>1.68);
-  const chosenField=largeGround?groundChassisField(e,p):navField;
+  const chosenField=largeGround?groundChassisField(e,p):
+   p.aiMemory?(typeof tacticalMemoryField==='function'?tacticalMemoryField(p):null):navField;
   if(!chosenField)return {dx:(p.x-e.x)/d,dz:(p.z-e.z)/d};
   const x=Math.floor(e.x),z=Math.floor(e.z),sz=mapSize;
   if(x<1||z<1||x>=sz-1||z>=sz-1)return {dx:0,dz:0};
@@ -386,6 +435,12 @@ function enemyHeading(e,p){
 // profile-specific field using the SAME physical 3D AABBs as movement.
 // Keep the old scout field (including its cheap Canvas path) untouched.
 let groundChassisRevision=null,groundChassisCache=new Map(),groundChassisEdges=new Map();
+function groundChassisLeave(){
+ groundChassisRevision=null;groundChassisCache.clear();groundChassisEdges.clear();
+}
+function groundChassisPrune(){
+ if(groundChassisRevision&&groundChassisRevision[0]!==game)groundChassisLeave();
+}
 function groundChassisEdge(x,z,X,Z,profile,edges){
  const n=mapSize;
  if(x<1||z<1||X<1||Z<1||x>=n-1||z>=n-1||X>=n-1||Z>=n-1||
@@ -563,11 +618,455 @@ function randFloor(minDist=7,bodyRadius=.48,bodyHeight=1.9){
  }
  return best;
 }
+// Stage158 — One-time interior garrisons for all sixteen accessible ship-city
+// buildings. Reinforcements use ONLY ground positions, never these interiors.
+// Use the exact standing surfaces and full-height solids used by combat.
+function finalGarrisonBuildings(){
+ const c=FINAL_ARENA_SIZE/2;
+ const main=FINAL_CITY_TOWERS.map((b,i)=>({id:b.id,x:c+b.dx,z:c+b.dz,
+  w:b.w,d:b.d,floors:b.role==='citadel'?[12,6,18,0]:[6,12,0],
+  type:['scout','shooter','charger','scout','shooter'][i%5]}));
+ return [...main,
+  {id:'N-TRANSIT',x:c,z:c-34,w:12,d:14,floors:[4,0],type:'scout'},
+  {id:'S-TRANSIT',x:c,z:c+34,w:12,d:14,floors:[4,0],type:'charger'},
+  {id:'WEST-EXCHANGE',x:c-17,z:c+9,w:8,d:8,floors:[0],type:'scout'},
+  {id:'EAST-EXCHANGE',x:c+17,z:c-7,w:8,d:8,floors:[0],type:'charger'},
+  {id:'WEST-REPAIR',x:c-16,z:c-4,w:7,d:10,floors:[3,0],type:'scout'},
+  {id:'EAST-CONTROL',x:c+24,z:c-5,w:6,d:8,floors:[4,0],type:'scout'}];
+}
+function finalGuardPlacement(building,type,slot){
+ const prop=enemies[type]||enemies.scout,radius=Number(prop.radius)||.48;
+ const physical={radius,boss:false,airborne:false,elite:false,type};
+ const r=Math.max(.48,enemyBodyRadius(physical),enemyCrowdRadius(physical));
+ const h=Math.max(enemyBodyHeight(physical)+.08,1.9);
+ // Walk the actual interior footprint, not an abstract building centre:
+ // there are stairs, shaft cores, doors, consoles and partial deck plates.
+ const coords=[];
+ for(let dz=-building.d/2+1.15;dz<=building.d/2-1.15;dz+=.9)
+ for(let dx=-building.w/2+1.15;dx<=building.w/2-1.15;dx+=.9){
+  const x=building.x+dx,z=building.z+dz;
+  const ring=Math.abs(dx)+Math.abs(dz);
+  const priority=Math.abs(ring-((building.w+building.d)/4-1.15))+.08*Math.abs(dx-dz);
+  coords.push({x,z,priority});
+ }
+ coords.sort((a,b)=>a.priority-b.priority);
+ for(const y of building.floors){
+  for(const p of coords){
+   if(y>0){
+    const support=worldSolidStandingSupport(p.x,p.z,r,y+.025);
+    if(support===null||Math.abs(support-y)>.10)continue;
+   }else if(Math.abs(floorHeight(p.x,p.z))>.1)continue;
+   if(!enemySpawnSpaceClear(p.x,p.z,r,h,y))continue;
+   const plan=worldActorMovePlan(p.x,p.z,r,y,true,true);
+   if(!plan||!plan.grounded||Math.abs(plan.feet-y)>.05)continue;
+   return {x:p.x,z:p.z,feetY:y};
+  }
+ }
+ return null;
+}
+function finalSurfaceSpawn(r,h){
+ const g=game,c=FINAL_ARENA_SIZE/2,buildings=finalGarrisonBuildings();
+ const insideBuilding=(x,z)=>buildings.some(b=>
+  Math.abs(x-b.x)<b.w/2+1.0&&Math.abs(z-b.z)<b.d/2+1.0);
+ // A ground reinforcement never spawns on a gallery, rooftop or INSIDE a
+ // building. Scan several outdoor rings before asking the player to retry.
+ const phase=(((g.bossEncounter?.reinforcements??g.finalGuardState?.reinforcements)||0)*.754877666)%1;
+ for(let i=0;i<160;i++){
+  const angle=2*Math.PI*((i*.61803398875+phase)%1),dist=14+(i%7)*3.55;
+  const x=c+Math.cos(angle)*dist,z=c+Math.sin(angle)*dist;
+  if(insideBuilding(x,z)||Math.hypot(x-g.p.x,z-g.p.z)<11)continue;
+  if(Math.abs(floorHeight(x,z))>.05)continue;
+  if(!enemySpawnSpaceClear(x,z,r,h,0))continue;
+  const plan=worldActorMovePlan(x,z,r,0,true,true);
+  if(plan&&plan.grounded&&Math.abs(plan.feet)<.05)return {x,z,feetY:0};
+ }
+ return null;
+}
+function finalInitialGarrison(){
+ const g=game,state=g.finalGuardState;
+ if(!state||state.initialized)return 0;
+ state.initialized=true; // Never re-seed a cleared building on later waves.
+ let count=0;
+ for(const [i,b] of finalGarrisonBuildings().entries()){
+  const pos=finalGuardPlacement(b,b.type,i);
+  if(!pos)continue; // Physical occupancy is more important than a quota.
+  const robot=spawnEnemy(b.type,false,false,{place:pos});
+  if(!robot)continue;
+  robot.buildingGuard=b.id;robot.guardHome={x:pos.x,z:pos.z,y:pos.feetY};
+  robot.guardAwake=false;robot.finalReinforcement=false;
+  robot.attack=1.2+(i%4)*.3;count++;
+ }
+ state.initialCount=count;
+ // Reserved at the beginning of the encounter. Posts are persistent even
+ // when their guard is not currently an active simulated entity.
+ state.posts=finalDefenceManifest();state.postClock=0;
+ return count;
+}
+// Stage160 — authored two-robot defensive assignments for EVERY floor/room
+// and each actual public high bridge. Distant posts are represented by small
+// persistent descriptors; they materialize before contact, rather than
+// creating ~160 animated robots at once on low-end Android hardware.
+// Cleared posts NEVER respawn. Each pair has independent persistent state.
+function finalDefencePosts(){
+ const c=FINAL_ARENA_SIZE/2,sites=[];
+ for(const b of finalGarrisonBuildings()){
+  const major=FINAL_CITY_TOWERS.find(t=>t.id===b.id);
+  const floors=major?Array.from({length:major.levels},(_,i)=>i*6):
+   b.id.includes('TRANSIT')?[0,4]:b.id==='WEST-REPAIR'?[0,3]:
+   b.id==='EAST-CONTROL'?[0,4]:[0];
+  for(const [level,y] of floors.entries()){
+   const side=level%2===0?-1:1;
+   sites.push({id:'ROOM:'+b.id+':'+level,place:'room',building:b.id,
+    x:b.x,z:b.z+side*(b.d/2-(major?1.45:1.55)),y,
+    w:b.w,d:b.d,side,major:!!major});
+  }
+ }
+ // Only genuine physical bridges, no decorative crane booms or fake lanes.
+ // Pairs stand along each walkway, not shoulder-to-shoulder across a narrow deck.
+ for(const sign of [-1,1]){
+  const z=c+sign*34;
+  for(const y of [12,24])sites.push({id:'BRIDGE:'+(sign<0?'N':'S')+':'+y,
+   place:'bridge',x:c,z,y,axis:'x',span:15,width:y===12?2.7:3.35});
+  const x=c+sign*34;
+  for(const zOff of [-18,18])sites.push({id:'BRIDGE:'+(sign<0?'W':'E')+':'+zOff,
+   place:'bridge',x,z:c+zOff,y:18,axis:'z',span:10,width:3.2});
+ }
+ for(const b of FINAL_CITY_TOWERS.filter(t=>t.role==='citadel')){
+  const x=c+b.dx,z=c+b.dz+(b.dz<0?1:-1)*(b.d/2+1.70);
+  sites.push({id:'BRIDGE:LOOKOUT:'+b.id,place:'bridge',x,z,y:18,
+   axis:'z',span:3.65,width:4.3});
+ }
+ // The repair-sky-link and two public terminal roof links are narrower.
+ // Station the pair along their lengths so no robot seals the walkway.
+ sites.push({id:'BRIDGE:REPAIR',place:'bridge',x:c-23.25,z:c-.03,
+  y:6,axis:'x',span:6.5,width:1.02});
+ for(const sign of [-1,1])sites.push({id:'BRIDGE:TRANSIT:'+(sign<0?'N':'S'),
+  place:'bridge',x:c+1.0,z:c+sign*(34+8.7),y:8,
+  axis:'z',span:3.1,width:1.32});
+ return sites;
+}
+function finalDefenceManifest(){
+ const result=[];
+ for(const site of finalDefencePosts())for(let slot=0;slot<2;slot++){
+  const type=site.place==='bridge'?(slot?'shooter':'scout'):
+   (slot?'shooter':site.y>0?'scout':'charger');
+  result.push({...site,postId:site.id+':'+slot,slot,type,status:'pending',actorId:0});
+ }
+ return result;
+}
+function finalPostPlace(site){
+ const prop=enemies[site.type]||enemies.scout;
+ const e={type:site.type,radius:prop.radius||.48,boss:false,airborne:false,elite:false};
+ const r=Math.max(.48,enemyBodyRadius(e),enemyCrowdRadius(e)),h=Math.max(1.9,enemyBodyHeight(e)+.08);
+ const picks=[];
+ if(site.place==='room'){
+  // Favour the enclosed room behind its physical 3.8m doorway. Keep both
+  // robots on opposite sides of the doorway and avoid solid furniture.
+  const side=site.side||1;
+  for(const ax of [site.slot===0?-1.1:1.1,site.slot===0?-1.8:1.8,
+    site.slot===0?-.65:.65,site.slot===0?-2.4:2.4]){
+   for(const az of [0,-.42,.42,-.85,.85,1.2,-1.2])
+    picks.push({x:site.x+ax,z:site.z+side*az});
+  }
+  // Smaller auxiliary rooms have irregular furniture; use a disciplined
+  // in-footprint fallback, always on THIS floor and never in the stairwell.
+  if(!site.major)for(const dx of [-2.0,-1.2,1.2,2.0])
+   for(const dz of [-2.0,-1.2,1.2,2.0])picks.push({x:site.x+dx,z:site.z+dz});
+ }else{
+  const d=site.axis==='x'?'x':'z',n=d==='x'?'z':'x';
+  const forward=site.slot===0?-1:1;
+  for(const shift of [2.1,3.1,1.25,4.1,0,5.0])
+   for(const lateral of [0,.55,-.55]){
+    const p={x:site.x,z:site.z};p[d]+=forward*Math.min(shift,site.span/2-.55);p[n]+=lateral;
+    picks.push(p);
+   }
+ }
+ for(const p of picks){
+  if(site.place==='room'&&(
+   Math.abs(p.x-site.x)>site.w/2-1.0||
+   Math.abs(p.z-(site.z-site.side*(site.d/2-(site.major?1.45:1.55))))>site.d/2-.55))continue;
+  if(site.y>0){
+   const support=worldSolidStandingSupport(p.x,p.z,r,site.y+.025);
+   if(support===null||Math.abs(support-site.y)>.08)continue;
+  }else if(Math.abs(floorHeight(p.x,p.z))>.1)continue;
+  if(!enemySpawnSpaceClear(p.x,p.z,r,h,site.y))continue;
+  const plan=worldActorMovePlan(p.x,p.z,r,site.y,true,true);
+  if(!plan||!plan.grounded||Math.abs(plan.feet-site.y)>.08)continue;
+  return {...p,feetY:site.y};
+ }
+ return null;
+}
+function finalActivateDefencePosts(dt,onlySnapshots=false){
+ const g=game,s=g?.finalGuardState;
+ if(!s?.initialized||!Array.isArray(s.posts)||g.portalReady)return;
+ s.postClock=(s.postClock||0)-dt;
+ if(s.postClock>0)return;
+ s.postClock=.28;
+ // Rematerialisation of a killed post is forbidden. The only legal
+ // transition for a live actor no longer in the world is to "cleared".
+ const actorMap=new Map(g.enemies.filter(e=>!e.dead).map(e=>[e.id,e]));
+ const deferredIds=new Set((g.deferredEnemyRestores||[]).filter(e=>!e.dead).map(e=>e.id));
+ for(const post of s.posts)if(post.status==='live'){
+  const actor=actorMap.get(post.actorId);
+  if(!actor){if(deferredIds.has(post.actorId))continue;post.status='cleared';post.actorId=0;continue;}
+  // Stream out a living guard only when far beyond combat range. Store its
+  // damage and individual identity so revisiting the room NEVER heals it.
+  const horizontal=Math.hypot(actor.x-g.p.x,actor.z-g.p.z);
+  const vertical=Math.abs((actor.feetY||0)-(g.p.feetY||0));
+  if(horizontal>24||vertical>7.5){
+   post.snapshot={id:actor.id,hp:actor.hp,protection:actor.protection,
+    attack:actor.attack,elite:actor.elite,stun:actor.stun,
+    guardAwake:actor.guardAwake};
+   post.status='pending';post.actorId=0;
+   g.enemies=g.enemies.filter(e=>e!==actor);
+  }
+ }
+ const baseActive=g.enemies.filter(e=>!e.dead&&!e.boss&&!e.finalReinforcement).length;
+ // Stage171: garrison and temporary waves share ONE on-screen actor budget.
+ // Reserving the final two slots for a physical post pair prevents >26
+ // small robots on a phone and keeps a crowded room safely retryable.
+ const activeSmall=g.enemies.filter(e=>!e.dead&&!e.boss).length;
+ const budget=Math.max(0,Math.min(24-baseActive,26-activeSmall));
+ if(!budget)return;
+ const p=g.p;
+ const nearby=s.posts.filter(post=>{
+  if(post.status!=='pending'||(onlySnapshots&&!post.snapshot))return false;
+  const dy=Math.abs(post.y-(p.feetY||0));
+  const d=Math.hypot(post.x-p.x,post.z-p.z);
+  return d<17&&dy<5.0;
+ }).sort((a,b)=>(Math.hypot(a.x-p.x,a.z-p.z)+Math.abs(a.y-(p.feetY||0))*.65)-(Math.hypot(b.x-p.x,b.z-p.z)+Math.abs(b.y-(p.feetY||0))*.65));
+ let spawned=0;
+ for(const post of nearby){
+  if(spawned>=Math.min(4,budget))break; // no burst spawning / frame spikes
+  const place=finalPostPlace(post);
+  if(!place)continue; // actual collision may temporarily block the slot
+  const robot=spawnEnemy(post.type,false,false,{place});
+  if(!robot)continue;
+  robot.buildingGuard=post.building||post.id;
+  robot.guardHome={x:place.x,z:place.z,y:place.feetY};
+  robot.guardPostId=post.postId;
+  if(post.snapshot){
+   robot.id=post.snapshot.id;
+   robot.hp=Math.min(robot.maxhp,post.snapshot.hp);
+   robot.protection=Math.min(robot.maxProtection||0,post.snapshot.protection||0);
+   robot.attack=Math.max(0,post.snapshot.attack||0);
+   robot.stun=Math.max(0,post.snapshot.stun||0);
+   robot.guardAwake=!!post.snapshot.guardAwake;
+   post.snapshot=null;
+  }else robot.guardAwake=false;
+  robot.finalReinforcement=false;
+  post.status='live';post.actorId=robot.id;
+  spawned++;
+ }
+}
+// Stage171: persistent commander-driven reinforcement controller for ALL
+// 20 boss sectors. The state is serialised separately from g.spawned/target:
+// reinforcements do not mutate fixed campaign objective counters.
+function bossEncounterPendingSurvivors(g){
+ if(!g||g.sector!==100)return 0;
+ // Only *previously materialised* guards with a saved positive HP count.
+ // Virgin virtual posts are not robots and do not need to be hunted.
+ return (g.finalGuardState?.posts||[]).filter(p=>p.status==='pending'&&p.snapshot&&p.snapshot.hp>0).length;
+}
+function bossEncounterCommandersAlive(g){
+ if(!g||g.sector%5!==0)return false;
+ return [...g.enemies,...(g.deferredEnemyRestores||[])].some(e=>!e.dead&&(e.megaBoss||e.megaMinion||
+  e.bossCoreGuard||(e.boss&&!e.legacyBoss)));
+}
+function bossEncounterState(g){
+ if(!g||g.sector%5!==0)return null;
+ if(!g.bossEncounter)g.bossEncounter={version:1,initialized:false,timer:9.5,
+  reinforcements:0,legacyBosses:0,initialHeavy:g.sector===100?3:1,
+  initialGuards:0,stopped:false};
+ return g.bossEncounter;
+}
+function restoreBossEncounter(g){
+ const fromOldSave=!g.bossEncounter;
+ const s=bossEncounterState(g);if(!s)return;
+ // Stage170 snapshots predate the core-guard flag. Treat up to two already
+ // living regular helpers as original lieutenants without changing their HP,
+ // identities or positions. Never resurrect a defeated enemy or add a new
+ // enemy to the old checkpoint during migration.
+ if(fromOldSave&&g.sector<100&&g.spawned>=g.target){
+  for(const e of [...g.enemies,...(g.deferredEnemyRestores||[])].filter(e=>!e.dead&&!e.boss&&!e.bossWaveUnit).slice(0,2)){
+   e.bossCoreGuard=true;s.initialGuards++;
+  }
+ }
+ if(!Number.isFinite(s.timer)||s.timer<0)s.timer=1.5;
+ s.version=1;s.initialHeavy=g.sector===100?3:1;
+ // Old checkpoints may have defeated commanders or old helpers: preserve
+ // their individual death state and never turn helpers into new bosses.
+ if(g.spawned>=g.target&&g.target>0)s.initialized=true;
+ if(s.initialized)s.stopped=!bossEncounterCommandersAlive(g);
+}
+function bossSmallReinforcementType(g,s){
+ // Avoid accidentally summoning heavyweight endemic robots in a 'small' wave.
+ const pool=g.sector<25?['scout','shooter','charger','scout']:
+  g.sector<65?['scout','shooter','charger','raider','scout']:
+  ['scout','shooter','charger','raider','medic','scout'];
+ return pool[s.reinforcements%pool.length];
+}
+function bossAirReinforcementType(g,s,initial=false){
+ // Boss sectors use the same flying robot families as the rest of the
+ // campaign. Early sectors have drones; later sectors introduce their own
+ // endemic flyers. Never promote airborne enemies into core commanders.
+ const endemic=typeof endemicBlock==='function'?endemicBlock(g.sector)?.air:null;
+ const pool=endemic?[endemic,'drone',endemic,'skyhunter','skyguard','stormray']:
+  ['drone','skyhunter','drone','skyguard','stormray'];
+ return pool[initial?0:Math.floor(s.reinforcements/3)%pool.length];
+}
+function bossStartAirEscort(g){
+ // All authored boss arenas have generous ceiling clearance, but keep the
+ // low-deck safety contract for future levels and migrated map variants.
+ if(typeof ceilingHeight!=='function'||ceilingHeight()<7.4)return null;
+ const s=bossEncounterState(g);
+ if(!s)return null;
+ const e=spawnEnemy(bossAirReinforcementType(g,s,true),false,false);
+ if(e&&!e.airborne)throw new Error('Boss aerial escort must be airborne');
+ if(e){e.bossWaveUnit=true;e.bossAirEscort=true;
+  e.finalReinforcement=true;e.guardAwake=true;}
+ // A physically blocked optional escort may be summoned on a later wave;
+ // it must never block commander spawning, a checkpoint, or victory.
+ return e;
+}
+function bossLegacyReinforcement(g,s){
+ if(g.sector<=5||!bossEncounterCommandersAlive(g))return false;
+ const cap=s.initialHeavy||1;
+ if([...g.enemies,...(g.deferredEnemyRestores||[])].filter(e=>!e.dead&&e.boss).length>=cap)return false;
+ // Never spawn a returnee from the current sector or sector 100.
+ const earlier=Math.floor(g.sector/5)-1;
+ const former=Math.floor(Math.random()*earlier); // [0, earlier-1]
+ const old=spawnEnemy('boss',true,false,{silent:true,legacyBoss:true,deferEconomyScale:true});
+ if(!old)return false;
+ const name=bossNames[former%bossNames.length];
+ Object.assign(old,{legacyBoss:true,bossCoreCommander:false,megaBoss:false,
+  megaMinion:false,variant:former%bossNames.length,bossSkin:former,
+  legacyName:name,finalReinforcement:true,
+  maxhp:Math.max(320,Math.round(old.maxhp*.29)),damage:old.damage*.62,
+  score:Math.round(old.score*.6)});
+ old.hp=old.maxhp;
+ old.maxProtection=Math.round((old.maxProtection||0)*.28);
+ old.protection=old.maxProtection;
+ old.attack=Math.max(.5,old.attack);stage214ScaleActor(g,old);
+ s.legacyBosses++;
+ toast('⚠ ВЕРНУЛСЯ БОСС ПРЕЖНЕГО СЕКТОРА · '+name,2);
+ return true;
+}
+function bossReinforcementWave(dt){
+ const g=game,s=bossEncounterState(g);
+ if(!s?.initialized||g.portalReady||s.stopped)return;
+ if(!bossEncounterCommandersAlive(g)){
+  s.stopped=true;return;
+ }
+ s.timer-=dt;
+ if(s.timer>0)return;
+ // Fixed intervals; a failed physical spawn is retried, never teleported
+ // into walls, roofs or an occupied player/robot volume.
+ const active=g.enemies.filter(e=>!e.dead);
+ const activeSmall=active.filter(e=>!e.boss).length;
+ const activeWaves=active.filter(e=>e.bossWaveUnit).length;
+ const activeAir=active.filter(e=>e.airborne&&!e.boss).length;
+ // Flyers and walkers share the same small/wave budgets. Aerial caps keep
+ // mobile combat and the finale's streamable surface posts responsive.
+ // Preserve 4 headroom slots so 2-person defensive posts can activate.
+ const smallCap=g.sector===100?20:Math.min(8,5+Math.floor(g.sector/25));
+ const waveCap=g.sector===100?4:5;
+ const airCap=g.sector===100?3:2;
+ if(activeWaves>=waveCap){s.timer=2.5;return;}
+ // Legacy bosses use the heavyweight slots, not the small-robot cap. Even
+ // when an arena is full of ordinary guards, a vacant heavyweight slot
+ // remains eligible for its rare 4% roll (still subject to global waveCap).
+ if(g.sector>5&&Math.random()<.04&&bossLegacyReinforcement(g,s)){
+  s.reinforcements++;s.timer=10.5;return;
+ }
+ if(activeSmall>=smallCap){s.timer=2.5;return;}
+ // Every third wave may supply air cover, including the 100th sector.
+ // If the flying slots are full, fall back to a ground robot rather than
+ // wasting a wave or keeping the mission artificially unfinished.
+ const fly=typeof ceilingHeight==='function'&&ceilingHeight()>=7.4&&
+  s.reinforcements%3===1&&activeAir<airCap;
+ const type=fly?bossAirReinforcementType(g,s):bossSmallReinforcementType(g,s);
+ const e=spawnEnemy(type,false,false,g.sector===100&&!fly?{groundOnly:true}:null);
+ if(!e){s.timer=2.3;return;}
+ if(fly&&!e.airborne)throw new Error('Boss flying wave converted unexpectedly');
+ e.bossWaveUnit=true;e.finalReinforcement=true;e.guardAwake=true;
+ s.reinforcements++;
+ s.timer=Math.max(8.5,13.4-g.sector*.031);
+}
+function bossStartRegularGuards(g){
+ const s=bossEncounterState(g);if(!s)return;
+ if(s.initialized)return;
+ s.initialized=true;s.timer=9.5;s.initialHeavy=1;
+ // A pair of *initial* lieutenants, unlike replaceable reinforcements,
+ // keeps the factory active after the commander falls. If physically
+ // blocked at spawn, do not invent an unsafe location.
+ for(const type of ['scout','shooter']){
+  const helper=spawnEnemy(type,false,false);
+  if(helper){helper.bossCoreGuard=true;helper.guardAwake=true;s.initialGuards++;}
+ }
+ // One genuine minor flying robot is present right at the start; further
+ // flyers arrive in timed waves. Neither is an original lieutenant.
+ bossStartAirEscort(g);
+}
+function finalSurfaceWave(dt){
+ // Keep this API as a compatibility bridge for old diagnostic suites.
+ bossReinforcementWave(dt);
+}
 // Stage95 — choose a spawn by the FINAL physical silhouette, not a generic
 // scout radius. Bosses, heavy frames and every fifth elite otherwise appear
 // partly inside a wall/metal chassis despite safe-scanning for a smaller bot.
-function spawnEnemy(type,boss=false,forceElite=false){
- const g=game,air=!boss&&['drone','skyhunter','skyguard','stormray'].includes(type);
+// Low decks cannot support meaningful aerial combat. Keep wave slots intact.
+function stage163EnemyPool(level,high=ceilingHeight()>=7.4){
+ const block=endemicBlock(level),k=block.ground;
+ // Eight terrestrial entries / 8–11 aerial on high maps. Low maps use
+ // strictly terrestrial enemies, preserving low-deck combat from Stage161.
+ const base=['scout','scout','shooter','charger'];
+ if(level>=11)base.push('medic','shooter');
+ if(level>=21)base.push('brute','sniper');
+ if(level>=36)base.push('raider','warden');
+ if(level>=56)base.push('artillery');
+ const pool=[...base,k,k,k,k,k];
+ if(high){
+  if(block.air)pool.push(block.air,block.air,block.air,block.air,block.air,
+   'drone','skyhunter','skyguard','stormray');
+  else pool.push('drone','drone','drone','skyhunter');
+ }
+ return pool;
+}
+function enemyTypeForCeiling(type){
+ if(ceilingHeight()>=7.4)return type;
+ return ({drone:'shooter',skyhunter:'artillery',skyguard:'warden',stormray:'sniper',
+  kestrel:'shooter',cinderwing:'artillery',aegisfly:'warden',prismray:'sniper',
+  sickle:'charger',mantaray:'warden',zenith:'sniper',nightjar:'shooter'})[type]||type;
+}
+function normalizeLowDeckEnemy(e){
+ if(e.boss)return;
+ const type=enemyTypeForCeiling(e.type);
+ if(type===e.type)return;
+ const prop=enemies[type];
+ Object.assign(e,{type,airborne:false,feetY:floorHeight(e.x,e.z),radius:prop.radius*(e.elite?1.13:1),speed:prop.speed*(1+game.sector*.015)*(e.elite?1.12:1),range:prop.range,color:prop.color,vy:0});
+}
+// Stage175: deterministic per-sector damage, specialized by enemy combat role.
+// No player-inventory/credit-dependent difficulty adjustment: mastery matters.
+// Large telegraphed threats ramp a little faster; swarms and support classes
+// ease beginners in. Every faction, endemic and airborne type is covered.
+function campaignEnemyDamageMultiplier(type,sector,boss=false){
+ const maxSector=typeof CAMPAIGN_MAX_LEVEL==='number'?CAMPAIGN_MAX_LEVEL:100;
+ const n=clamp(Math.floor(Number(sector)||1),1,maxSector);
+ const t=(n-1)/Math.max(1,maxSector-1),baseline=1+(n-1)*.055;
+ if(boss)return baseline*(1+.025*t);
+ const air=!!enemies[type]?.airborne||['drone','skyhunter','skyguard','stormray'].includes(type);
+ if(air)return baseline*(.95+.10*t);
+ const role=typeof enemyBehaviorRole==='function'?enemyBehaviorRole(type):((typeof ENDEMIC_GROUND!=='undefined'&&ENDEMIC_GROUND[type]?.role)||type);
+ const weights={scout:[.95,1.04],shooter:[.98,1.035],brute:[.98,1.055],
+  sniper:[.93,1.075],charger:[.95,1.065],medic:[.89,.99],
+  warden:[.97,1.065],artillery:[.94,1.07],raider:[.96,1.065]};
+ const [first,last]=weights[role]||[.97,1.04];
+ return baseline*(first+(last-first)*t);
+}
+function spawnEnemy(type,boss=false,forceElite=false,options=null){
+ if(!boss)type=enemyTypeForCeiling(type);
+ const g=game,air=!boss&&(!!enemies[type]?.airborne||['drone','skyhunter','skyguard','stormray'].includes(type));
  const prop=boss?{name:bossNames[((g.sector/5)|0)-1>=0?(((g.sector/5)|0)-1)%bossNames.length:0],
   hp:430+g.sector*55,speed:.58,damage:17+g.sector*1.2,range:14,
   color:[1,.25,.62],radius:1.03,score:1300}:enemies[type]||enemies.scout;
@@ -584,17 +1083,95 @@ function spawnEnemy(type,boss=false,forceElite=false){
  const spawnHeight=Math.max(enemyBodyHeight(physical)+.08,
   boss?3.1:air?flightHeight+.18:
    ['brute','warden','artillery'].includes(type)?2.2:1.9);
- const p=(!boss&&!air&&typeof balconySpecs!=='undefined'&&balconySpecs.length&&Math.random()<.36?
-  randBalconySpawn(6,spawnRadius,spawnHeight):null)||
-  randFloor(boss?11:6,spawnRadius,spawnHeight);
+ const explicit=options?.place;
+ const p=explicit?
+  (enemySpawnSpaceClear(explicit.x,explicit.z,spawnRadius,spawnHeight,explicit.feetY)?explicit:null):
+  options?.groundOnly?finalSurfaceSpawn(spawnRadius,spawnHeight):
+  (!boss&&!air&&typeof balconySpecs!=='undefined'&&balconySpecs.length&&Math.random()<.36?
+   randBalconySpawn(6,spawnRadius,spawnHeight):null)||
+   randFloor(boss?11:6,spawnRadius,spawnHeight);
  if(!p)return null;
- let scale=1+Math.max(0,g.sector-1)*.055;let obj={id:++g.idCounter,x:p.x,z:p.z,feetY:Number.isFinite(p.feetY)?p.feetY:floorHeight(p.x,p.z),type:boss?'boss':type,boss,airborne:air,elite,orbit:Math.random()<.5?-1:1,telegraph:0,lockTarget:null,variant:boss?((Math.floor(g.sector/5)-1)%bossNames.length):0,hp:prop.hp*scale,maxhp:prop.hp*scale,speed:prop.speed*(1+g.sector*.015),damage:prop.damage*scale,range:prop.range,color:boss?themes[sectorStyle%themes.length].accent:prop.color,radius,score:prop.score,attack:rand(.3,1.7),spawn:0,flash:0,bossPhase:0,trail:0,charge:0,stun:0,dead:false,robotYaw:Math.atan2(g.p.x-p.x,g.p.z-p.z),robotEyeYaw:Math.atan2(g.p.x-p.x,g.p.z-p.z),robotCycle:Math.random()*6.283,robotMotion:0,robotTurn:0,robotLean:0,robotStrafe:0,robotReverse:0,robotInertia:0,robotAttackState:0,robotDamageHeat:0};if(obj.airborne)obj.feetY=floorHeight(p.x,p.z)+.13;if(obj.elite){obj.hp*=2.1;obj.maxhp=obj.hp;obj.damage*=1.28;obj.speed*=1.12;obj.score*=2.5;obj.color=[Math.min(1,prop.color[0]*.6+.42),Math.min(1,prop.color[1]*.58+.23),Math.min(1,prop.color[2]*.6+.48)];}const armorKind=boss?'boss':type;
+ // A balcony/roof search returns its verified support altitude. Never replace
+ // it with terrain below the platform when constructing a flying actor.
+ const spawnFeet=(Number.isFinite(p.feetY)?p.feetY:floorHeight(p.x,p.z))+(air?.13:0);
+ if(air&&(spawnFeet+enemyBodyHeight(physical)>ceilingHeight()-.015||
+   !enemySpawnSpaceClear(p.x,p.z,spawnRadius,enemyBodyHeight(physical),spawnFeet)))return null;
+ let scale=1+Math.max(0,g.sector-1)*.055;let obj={id:++g.idCounter,x:p.x,z:p.z,feetY:spawnFeet,type:boss?'boss':type,boss,airborne:air,elite,orbit:Math.random()<.5?-1:1,telegraph:0,lockTarget:null,variant:boss?((Math.floor(g.sector/5)-1)%bossNames.length):0,bossSkin:boss?Math.max(0,Math.min(18,Math.floor(g.sector/5)-1)):-1,hp:prop.hp*scale,maxhp:prop.hp*scale,speed:prop.speed*(1+g.sector*.015),damage:prop.damage*campaignEnemyDamageMultiplier(type,g.sector,boss),range:prop.range,color:boss?themes[sectorStyle%themes.length].accent:prop.color,radius,score:prop.score,attack:rand(.3,1.7),spawn:0,flash:0,bossPhase:0,trail:0,charge:0,stun:0,dead:false,robotYaw:Math.atan2(g.p.x-p.x,g.p.z-p.z),robotEyeYaw:Math.atan2(g.p.x-p.x,g.p.z-p.z),robotCycle:Math.random()*6.283,robotMotion:0,robotTurn:0,robotLean:0,robotStrafe:0,robotReverse:0,robotInertia:0,robotAttackState:0,robotDamageHeat:0};if(obj.elite){obj.hp*=2.1;obj.maxhp=obj.hp;obj.damage*=1.28;obj.speed*=1.12;obj.score*=2.5;obj.color=[Math.min(1,prop.color[0]*.6+.42),Math.min(1,prop.color[1]*.58+.23),Math.min(1,prop.color[2]*.6+.48)];}const armorKind=boss?'boss':type;
  const armorClasses={boss:[Math.round(obj.maxhp*.80),.74],brute:[145,.56],warden:[200,.69],artillery:[110,.48],skyguard:[145,.56]};
  const armorSpec=armorClasses[armorKind]||(obj.elite?[Math.round(obj.maxhp*.43),.42]:null);
  if(armorSpec){obj.protection=Math.round(armorSpec[0]*(boss?1:scale));obj.maxProtection=obj.protection;obj.protectionRating=armorSpec[1];}
  else {obj.protection=0;obj.maxProtection=0;obj.protectionRating=0;}
- g.enemies.push(obj);if(boss){g.boss=obj;$('bossTitle').textContent=prop.name;$('bossWrap').style.display='block';toast('☠ БОСС: '+prop.name,2.6);sound(85,.28,'sawtooth',.22)}return obj}
-function spawnWave(dt){const g=game;if(g.spawned>=g.target||g.portalReady)return;g.waveDelay-=dt;if(g.waveDelay>0)return;if(g.sector%5===0){if(!spawnEnemy('boss',true)){g.waveDelay=.75;return;}g.spawned=1;return}let active=g.enemies.filter(x=>!x.dead).length;if(active>=Math.min(6+g.sector*.4,14)){g.waveDelay=.6;return}let pool=['scout','scout','scout','shooter','charger'];if(g.sector>2)pool.push('brute');if(g.sector>3)pool.push('sniper','medic');if(g.sector>5)pool.push('warden');if(g.sector>8)pool.push('artillery');if(g.sector>11)pool.push('drone');if(g.sector>=14)pool.push('skyhunter');if(g.sector>=20)pool.push('skyguard');if(g.sector>=26)pool.push('stormray');if(sectorStyle>=14&&g.sector>=20)pool.push('skyhunter','stormray');if(g.sector>=8)pool.push('raider');// Radio interception is an actual TWO-PHASE operation: do not summon
+ if(!options?.deferEconomyScale)stage214ScaleActor(g,obj);g.enemies.push(obj);if(boss&&!options?.legacyBoss&&(!g.boss||g.sector!==100)){g.boss=obj;if(!options?.silent){if(typeof syncBossHud==='function')syncBossHud(g);toast('☠ БОСС: '+prop.name,2.6);sound(85,.28,'sawtooth',.22)}}return obj}
+// Stage173: the two ground lieutenants of the finale are assigned real
+// collision-tested places BEFORE spawning. Previously a safely spawned boss
+// was teleported to an unchecked hard-coded point after its hull validation.
+// The original locations remain first choice; only obstructed positions move.
+function finalGroundLieutenantPlace(spec){
+ const hull={type:'boss',boss:true,airborne:false,elite:false,radius:1.03};
+ const radius=Math.max(.84,enemyBodyRadius(hull),enemyCrowdRadius(hull));
+ const height=Math.max(3.1,enemyBodyHeight(hull)+.08);
+ for(const d of [0,1.5,2.5,3.5,5,7,9,12]){
+  for(let k=0;k<(d===0?1:32);k++){
+   const a=k*TAU/32,x=spec.x+Math.cos(a)*d,z=spec.z+Math.sin(a)*d;
+   if(x<2||z<2||x>mapSize-2||z>mapSize-2)continue;
+   const feet=floorHeight(x,z);
+   if(Math.abs(feet)>.15||!enemySpawnSpaceClear(x,z,radius,height,feet))continue;
+   const plan=worldActorMovePlan(x,z,radius,feet,true,true);
+   if(plan?.grounded&&Math.abs(plan.feet-feet)<.10)return {x,z,feetY:feet};
+  }
+ }
+ return null;
+}
+function spawnWave(dt){const g=game;
+ if(g.deferredEnemyRestores?.length){retryDeferredEnemyRestores(dt);if(g.deferredEnemyRestores.length)return;}
+ if(g.portalReady)return;
+ if(g.sector===100&&g.spawned>=3){finalActivateDefencePosts(dt,!bossEncounterCommandersAlive(g));finalSurfaceWave(dt);return;}
+ if(g.sector%5===0&&g.spawned>=g.target){bossReinforcementWave(dt);return;}
+ if(g.spawned>=g.target)return;
+ g.waveDelay-=dt;if(g.waveDelay>0)return;if(g.sector===100){
+  const king=spawnEnemy('boss',true,false,{silent:true,deferEconomyScale:true});
+  if(!king){g.waveDelay=.75;return;}
+  const c=Math.floor(mapSize/2)+.5;
+  Object.assign(king,{megaBoss:true,airborne:true,radius:5.5,
+   x:c+17,z:c+5,feetY:19,speed:5.15,damage:48,attack:2.2,
+   color:[1,.44,.13],maxhp:Math.min(39000,king.maxhp*1.05)});
+  king.hp=king.maxhp;
+  king.protection=Math.min(20000,king.protection);king.maxProtection=king.protection;stage214ScaleActor(g,king);
+  // Stage159: the three-boss finale is an ATOMIC spawn transaction. If a
+  // crowded map temporarily prevents either ground lieutenant from spawning,
+  // never commit a two-boss encounter: missionFinished requires all three.
+  // Roll back only this attempt, preserve the fixed target, and retry.
+  const staged=[king];
+  // Legacy bosses from sectors 20 and 60 guard the actual ground approach.
+  const guardianSpecs=[{variant:3,x:c-22,z:c-8,name:'ХРОНО-СТРАЖ'},
+   // Stage150: move the Titan 2m west from the old trapped Stage140 pocket.
+   {variant:4,x:c+20,z:c+12,name:'ПРОТОКОЛЬНЫЙ ТИТАН'}];
+  for(const spec of guardianSpecs){
+   const site=finalGroundLieutenantPlace(spec);
+   const ally=site?spawnEnemy('boss',true,false,{silent:true,place:site,deferEconomyScale:true}):null;
+   if(!ally){
+    const stagedIds=new Set(staged.map(e=>e.id));
+    g.enemies=g.enemies.filter(e=>!stagedIds.has(e.id));
+    g.boss=null;g.spawned=0;g.target=3;g.waveDelay=1.0;
+    $('bossWrap').style.display='none';
+    return;
+   }
+   staged.push(ally);
+   Object.assign(ally,{megaMinion:true,variant:spec.variant,bossSkin:spec.variant===3?3:11,
+    hp:Math.max(2500,ally.maxhp*.23),damage:Math.min(44,ally.damage*.17),
+    attack:2.4,legacyName:spec.name});
+   ally.maxhp=ally.hp;
+   ally.protection*=.22;ally.maxProtection=ally.protection;stage214ScaleActor(g,ally);
+  }
+  g.boss=king;g.spawned=3;g.target=3;
+  const stationed=finalInitialGarrison();
+  const encounter=bossEncounterState(g);encounter.initialized=true;encounter.timer=10.5;encounter.initialHeavy=3;
+  bossStartAirEscort(g);
+  if(typeof syncBossHud==='function')syncBossHud(g);
+  toast('☠ ФИНАЛ · '+(g.finalGuardState?.posts?.length/2||0)+' ПАР ОХРАНЫ · ПОДКРЕПЛЕНИЯ С ЗЕМЛИ И ВОЗДУХА',3);
+  return;
+ }
+ if(g.sector%5===0){if(!spawnEnemy('boss',true)){g.waveDelay=.75;return;}g.spawned=1;bossStartRegularGuards(g);return}let active=g.enemies.filter(x=>!x.dead).length;if(active>=Math.min(6+g.sector*.4,14)){g.waveDelay=.6;return}const pool=stage163EnemyPool(g.sector);// Radio interception is an actual TWO-PHASE operation: do not summon
  // its marked commander before the physical battery stations are linked.
  // Reserve the final wave slot while scanning, even if every other enemy
  // has already been killed. This prevents a late-game objective soft-lock.
@@ -604,7 +1181,7 @@ function spawnWave(dt){const g=game;if(g.spawned>=g.target||g.portalReady)return
  if(waitingSignal&&g.spawned>=g.target-1){g.waveDelay=.6;return;}
  let isHunt=['hunt','signal'].includes(g.mission?.type)&&!g.mission.sentinelId&&
   !g.mission.commanderKilled&&!waitingSignal&&g.spawned>=Math.floor(g.target*.48);
- let e=spawnEnemy(isHunt?(g.sector>8?'warden':'brute'):pick(pool),false,isHunt);if(!e){g.waveDelay=.75;return;}if(isHunt){e.elite=true;e.maxhp*=2.45;e.hp=e.maxhp;e.damage*=1.35;e.score*=3;e.color=[1,.64,.22];e.maxProtection=Math.max(e.maxProtection||0,Math.round(e.maxhp*.45));e.protection=e.maxProtection;e.protectionRating=Math.max(e.protectionRating||0,.44);g.mission.sentinelId=e.id;toast('♜ КОМАНДИР ОБНАРУЖЕН · ПОВЫШЕННАЯ УГРОЗА',2.4)}g.spawned++;g.waveDelay=rand(.42,.95)*Math.pow(.98,g.sector);}
+ let e=spawnEnemy(isHunt?(g.sector>8?'warden':'brute'):pick(pool),false,isHunt,isHunt?{deferEconomyScale:true}:null);if(!e){g.waveDelay=.75;return;}if(isHunt){e.elite=true;e.maxhp*=2.45;e.hp=e.maxhp;e.damage*=1.35;e.score*=3;e.color=[1,.64,.22];e.maxProtection=Math.max(e.maxProtection||0,Math.round(e.maxhp*.45));e.protection=e.maxProtection;e.protectionRating=Math.max(e.protectionRating||0,.44);stage214ScaleActor(g,e);g.mission.sentinelId=e.id;toast('♜ КОМАНДИР ОБНАРУЖЕН · ПОВЫШЕННАЯ УГРОЗА',2.4)}g.spawned++;g.waveDelay=rand(.42,.95)*Math.pow(.98,g.sector);}
 // A capped, short-lived debris system: no enduring robot shadow / corpse decals.
 function spawnRobotArmorDebris(e,count=3,lethal=false){
  const g=game;if(!g)return;
@@ -682,16 +1259,23 @@ function updateRobotDebris(dt){
  g.robotDebris=out;
 }
 
-function awardKill(e){const g=game;spawnRobotArmorDebris(e,e.boss?15:e.elite?9:6,true);g.kills++;g.combo++;g.comboAt=g.t;g.score+=e.score*(1+Math.min(g.combo,15)*.06)|0;g.p.hp=Math.min(g.p.maxhp,g.p.hp+g.p.vamp);save.kills++;if(e.elite){toast('★ ЭЛИТА УНИЧТОЖЕНА · БОНУС ОЧКОВ',1.2);}if(Math.random()<.34||e.boss||e.elite){let type=e.boss?'heal':Math.random()<.20?'heal':Math.random()<.65?'energy':'credits';{const drop=worldLootSpawn(e,type,16);if(drop)g.loot.push(drop);}}
+function awardKill(e){const g=game;
+ if(e.boss&&typeof syncBossHud==='function')syncBossHud(g);
+ if(g?.sector===100&&e.guardPostId&&g.finalGuardState?.posts){
+  const post=g.finalGuardState.posts.find(p=>p.postId===e.guardPostId);
+  if(post){post.status='cleared';post.actorId=0;}
+ }spawnRobotArmorDebris(e,e.boss?15:e.elite?9:6,true);g.kills++;g.combo++;g.comboAt=g.t;g.score+=e.score*(1+Math.min(g.combo,15)*.06)|0;g.p.hp=Math.min(g.p.maxhp,g.p.hp+g.p.vamp);save.kills++;if(e.elite){toast('★ ЭЛИТА УНИЧТОЖЕНА · БОНУС ОЧКОВ',1.2);}if(Math.random()<.34||e.boss||e.elite){let type=e.boss?'heal':Math.random()<.20?'heal':Math.random()<.65?'energy':'credits';{const drop=worldLootSpawn(e,type,16);if(drop)g.loot.push(drop);}}
  if(e.elite||(!e.boss&&Math.random()<.10)){const drop=worldLootSpawn(e,'plates',23,.18,-.17);if(drop)g.loot.push(drop);}
  if(['hunt','signal'].includes(g.mission?.type)&&e.id===g.mission.sentinelId){
   if(g.mission.type==='signal'){g.mission.commanderKilled=true;missionRefreshCombinedProgress(g.mission);}
   else g.mission.done=1;
   g.score+=450;toast('♜ КОМАНДИР УСТРАНЁН',1.5);}burst(e.x,1.2+(e.feetY||0),e.z,e.color,e.boss?34:11);/* Robot deaths should not leave a permanent dark floor shadow.
    Keep kill feedback via particles and loot only; reserve scorch marks for
-   weapon and environmental impacts rather than enemy disposal. */if(e.boss)for(let k=0;k<6;k++){const drop=worldLootSpawn(e,'credits',22,rand(-.8,.8),rand(-.8,.8));if(drop)g.loot.push(drop);}if(g.spawned>=g.target&&!g.enemies.some(x=>!x.dead))maybeFinishMission(g)}
+   weapon and environmental impacts rather than enemy disposal. */if(e.boss)for(let k=0;k<6;k++){const drop=worldLootSpawn(e,'credits',22,rand(-.8,.8),rand(-.8,.8));if(drop)g.loot.push(drop);}if(g.sector%5===0&&g.bossEncounter&&!bossEncounterCommandersAlive(g))g.bossEncounter.stopped=true;
+ if(g.spawned>=g.target)maybeFinishMission(g)}
 function hurtEnemy(e,damage,options={}){
  if(e.dead||!game)return;
+ if(e.buildingGuard)e.guardAwake=true;
  const crit=Math.random()<game.p.crit;
  let dm=damage*game.p.damage*(crit?game.p.critDamage:1);
  if(e.type!=='warden'&&game.enemies.some(z=>!z.dead&&z.type==='warden'&&z.stun<=0&&distance(z,e)<4.2))dm*=.72;
@@ -709,6 +1293,10 @@ function hurtEnemy(e,damage,options={}){
  }
  const chassis=Math.max(0,dm-blocked);
  e.hp-=chassis;
+ // Impact evidence is supplied by the actual weapon/area effect, not by
+ // looking up the pilot at impact time (a projectile may have flown for seconds).
+ if(e.hp>0&&(chassis>0||blocked>0)&&typeof tacticalDamageNotice==='function')
+  tacticalDamageNotice(e,options.source,Number(game.t)||0);
  const before=maxProtection>0?prevProtection/maxProtection:prevHp/e.maxhp;
  const after=maxProtection>0?Math.max(0,e.protection)/maxProtection:e.hp/e.maxhp;
  const armorStage=v=>v>.71?0:v>.46?1:v>.29?2:3;
@@ -726,13 +1314,13 @@ function damagePlayer(d,source=null){const p=game.p;if(game.state!=='playing')re
   return;
  }
  if(p.iframes>0)return;
- p.armorDelay=0;let amount=d;if(p.armor>0){const fraction=clamp(.72+(p.armorTier||0)*.035,.72,.86),a=Math.min(amount*fraction,p.armor);p.armor-=a;amount-=a;
+ p.armorDelay=0;let amount=d,barrierLoss=0,suitAbsorption=0,hpBefore=p.hp;if(p.armor>0){const fraction=clamp(.72+(p.armorTier||0)*.035,.72,.86),a=Math.min(amount*fraction,p.armor);p.armor-=a;amount-=a;barrierLoss=a;
  const bar=$('bars');bar.classList.add('armorHit');setTimeout(()=>bar.classList.remove('armorHit'),180);
  }
  if((p.bodyArmor||0)>0&&(p.bodyArmorReduction||0)>0){
   const reduced=amount*p.bodyArmorReduction;
   const wear=Number.isFinite(p.bodyArmorWear)&&p.bodyArmorWear>0?p.bodyArmorWear:1.12;
-  const absorbed=Math.min(reduced,p.bodyArmor/wear);
+  const absorbed=Math.min(reduced,p.bodyArmor/wear);suitAbsorption=absorbed;
   p.bodyArmor=Math.max(0,p.bodyArmor-absorbed*wear);
   amount=Math.max(0,amount-absorbed);
   if(absorbed>0){
@@ -746,6 +1334,7 @@ function damagePlayer(d,source=null){const p=game.p;if(game.state!=='playing')re
  // wears out; a *second* mistake is still deadly, so dodging remains vital.
  if(p.hp>=p.maxhp*.80)amount=Math.min(amount,p.maxhp*.72);
  p.hp=Math.max(0,p.hp-amount);p.iframes=.35;
+ if(stage214Campaign(game))game.rewardDamage=(game.rewardDamage||0)+stage214WeightedDamage(Math.max(0,hpBefore-p.hp),barrierLoss,suitAbsorption);
  if(typeof operatorHitReaction==='function')operatorHitReaction(p,source);
  $('damageFlash').style.opacity=String(clamp(amount/75,.08,.29));setTimeout(()=>$('damageFlash').style.opacity='0',95);sound(115,.14,'sawtooth',.1);if(p.hp<=0)gameOver()}
 function burst(x,y,z,col,count=9){const g=game;for(let i=0;i<count;i++){let a=rand(0,TAU),v=rand(.4,3.5),vy=rand(-.4,2.8),life=rand(.25,.85);g.particles.push({x,y,z,vx:Math.cos(a)*v,vz:Math.sin(a)*v,vy,life,maxLife:life,a:rand(0,TAU),col})}}
@@ -786,9 +1375,55 @@ function advanceSharedImpactFx(g,dt){
  if(g.decals){const n=g.decals.length;g.decals=g.decals.filter(d=>(d.life-=dt)>0);if(n!==g.decals.length)decalDirty=true;}
  if(g.impactFx)g.impactFx=g.impactFx.filter(f=>(f.life-=dt)>0);
 }
+// Stage135: a physically grounded, low-glow landing plume. Impact speed,
+// not elapsed airtime, controls the amount. Thus falls from higher decks are
+// stronger, while a walk down a small step creates no artificial explosion.
+// Never create dust for teleports, flight, midair player contacts or respawns.
+function landingDustStaticFloor(x,z,feet,radius){
+ const staticY=worldActorGround(x,z,radius,feet+.007);
+ return Number.isFinite(staticY)&&Math.abs(staticY-feet)<.055;
+}
+function emitLandingDust(p,impactSpeed){
+ const g=game;
+ if(!g?.particles||!p||!Number.isFinite(impactSpeed)||impactSpeed<2.8||
+  !Number.isFinite(p.x)||!Number.isFinite(p.z)||!Number.isFinite(p.feetY))return 0;
+ // The shared FX budget protects mobile GPUs without evicting combat sparks.
+ const quality=save?.settings?.quality===0 ? .54 : 1;
+ const mobile=typeof touchOnly!=='undefined'&&touchOnly ? .68 : 1;
+ const strength=clamp((impactSpeed-2.8)/13.5,0,1);
+ const total=Math.min(40,Math.max(3,Math.round((4+34*Math.pow(strength,.83))*quality*mobile)));
+ const count=Math.min(total,Math.max(0,130-g.particles.length));
+ if(!count)return 0;
+ const y=p.feetY+.044;
+ // Two restrained materials: bluish metal flakes on raised steel and warmer
+ // concrete dust at terrain height. No bright gunshot-like sparks.
+ const terrain=worldTerrainFootprint(p.x,p.z,.23);
+ const metal=p.feetY>terrain+.065;
+ const tint=metal?[.39,.50,.55]:[.45,.43,.40];
+ for(let i=0;i<count;i++){
+  const angle=TAU*((i+.43)/count)+rand(-.18,.18);
+  const radius=rand(.055,.27),speed=(.58+2.2*strength)*rand(.58,1.12);
+  const life=rand(.25,.49)+strength*.15;
+  const k=rand(.78,1.17);
+  g.particles.push({x:p.x+Math.cos(angle)*radius,y,z:p.z+Math.sin(angle)*radius,
+   vx:Math.cos(angle)*speed,vy:rand(.12,.32)+strength*.70,
+   vz:Math.sin(angle)*speed,life,maxLife:life,col:tint.map(c=>Math.min(.78,c*k)),
+   fxGravity:1.9,fxDust:true,fxBaseY:y,fxSize:rand(.036,.068)+strength*.027});
+ }
+ return count;
+}
 function advanceSharedWorldFx(g,dt){
  if(g.particles){
-  for(const b of g.particles){b.life-=dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt;b.vy-=dt*(b.fxGravity??2);}
+  for(const b of g.particles){
+   b.life-=dt;
+   b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt;b.vy-=dt*(b.fxGravity??2);
+   if(b.fxDust){
+    const drag=Math.exp(-dt*2.6);
+    b.vx*=drag;b.vz*=drag;
+    // Dust settles on the actual contact surface instead of sinking into steel.
+    if(b.y<(b.fxBaseY||0)){b.y=b.fxBaseY;b.vy=Math.max(0,b.vy);}
+   }
+  }
   g.particles=g.particles.filter(b=>b.life>0);
   if(g.particles.length>140)g.particles.splice(0,g.particles.length-140);
  }

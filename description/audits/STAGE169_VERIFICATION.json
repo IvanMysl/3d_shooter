@@ -1,0 +1,34 @@
+{
+  "project": "NEON RIFT 3D",
+  "build": 169,
+  "date": "2026-11-25",
+  "basis": "Stage168 VERIFIED QA",
+  "cause_confirmed": "In src/10-first-person-render.js, opaque WebGL robot debris were blackened with life fade rather than dissolved. Matches some screenshot features; full attribution unknown.",
+  "correction": "Preserve original fragment color; shrink during last approximately 0.58 seconds, cull tiny fragments; no blend/simulation/collision change",
+  "new_renderer_assertions_passed": 105,
+  "original_brdf_regression_passed": 16,
+  "full_standard_package_with_browser_tests": {
+    "passed": true,
+    "browser_scenarios_passed": 11,
+    "exit_code": 0
+  },
+  "selected_regressions": {
+    "boss_gallery_full_and_damaged": 38,
+    "boss_silhouette_distinct_24_36_56_px": 19,
+    "arena_desktop_and_mobile_profiles": 18,
+    "stage159_save_and_final_boss": 484,
+    "stage162_save_migrations": 148,
+    "stage137_pvp_jetpacks": 120,
+    "combat_stress": 24,
+    "python_unit_tests": 16,
+    "integrity_tests": 10
+  },
+  "gpu_shader_original_mesa": "Tested original stage169 shader separately; screenshot mobile WebGL GPU not reproduced",
+  "not_verified": [
+    "actual Android WebGL sector100 after fix",
+    "physical Android FPS",
+    "PvP WAN on two physical clients",
+    "optional --full-history historical suite"
+  ],
+  "note": "Tests do not establish exact root cause for all objects visible in user screenshot."
+}

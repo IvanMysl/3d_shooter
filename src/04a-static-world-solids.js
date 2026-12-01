@@ -7,7 +7,7 @@ function resetWorldSolids(){
  worldSolidCount=0;worldSolidIndexed=0;
 }
 function registerWorldSolid(x0,y0,z0,x1,y1,z1,kind='structure'){
- if(!glReady||!mapSize)return;
+ if(!mapSize)return;
  if(![x0,y0,z0,x1,y1,z1].every(Number.isFinite))return;
  const loX=Math.min(x0,x1),hiX=Math.max(x0,x1);
  const loY=Math.min(y0,y1),hiY=Math.max(y0,y1);
@@ -172,7 +172,7 @@ function worldLootSpawn(source,type,life,offsetX=0,offsetZ=0){
  return null;
 }
 function worldSolidRayCell(o,d,limit,travelled,cx,cz,best){
- const solids=[...(glReady?(worldSolidGrid[cz*mapSize+cx]||[]):[]),
+ const solids=[...(worldSolidCount?(worldSolidGrid[cz*mapSize+cx]||[]):[]),
   ...worldEquipmentCell(cx,cz)];
  for(const solid of solids){
   if(!worldEquipmentActive(solid))continue;
@@ -274,11 +274,11 @@ function worldSolidBodyCollision(x,z,r,feet,height=1.92){
  // in the software renderer where worldSolidCount is intentionally zero.
  if(typeof worldTerrainFootprint==='function'&&worldTerrainFootprint(x,z,r)>feet+.004)return true;
  if(worldDeckBodyCollision(x,z,r,feet,height))return true;
- if(!(glReady&&worldSolidCount)&&!(typeof game!=='undefined'&&(game?.nodes?.length||game?.devices?.length||game?.mission?.caches?.length)))return false;
+ if(!worldSolidCount&&!(typeof game!=='undefined'&&(game?.nodes?.length||game?.devices?.length||game?.mission?.caches?.length)))return false;
  const loX=Math.max(0,Math.floor(x-r)),hiX=Math.min(mapSize-1,Math.floor(x+r));
  const loZ=Math.max(0,Math.floor(z-r)),hiZ=Math.min(mapSize-1,Math.floor(z+r));
  for(let cz=loZ;cz<=hiZ;cz++)for(let cx=loX;cx<=hiX;cx++){
-  const solids=[...(glReady?(worldSolidGrid[cz*mapSize+cx]||[]):[]),
+  const solids=[...(worldSolidCount?(worldSolidGrid[cz*mapSize+cx]||[]):[]),
    ...worldEquipmentCell(cx,cz)];
   for(const solid of solids){
    if(!worldEquipmentActive(solid))continue;
@@ -299,12 +299,12 @@ function worldSolidBodyCollision(x,z,r,feet,height=1.92){
 // manufacture extra step height. The caller checks the final whole-body pose.
 function worldSolidStepSupport(x,z,r,feet,maxStep=.245){
  if(![x,z,r,feet,maxStep].every(Number.isFinite)||!(r>0)||!(maxStep>0))return null;
- if(!(glReady&&worldSolidCount)&&!(typeof game!=='undefined'&&(game?.nodes?.length||game?.devices?.length||game?.mission?.caches?.length)))return null;
+ if(!worldSolidCount&&!(typeof game!=='undefined'&&(game?.nodes?.length||game?.devices?.length||game?.mission?.caches?.length)))return null;
  const loX=Math.max(0,Math.floor(x-r)),hiX=Math.min(mapSize-1,Math.floor(x+r));
  const loZ=Math.max(0,Math.floor(z-r)),hiZ=Math.min(mapSize-1,Math.floor(z+r));
  let highest=null;
  for(let cz=loZ;cz<=hiZ;cz++)for(let cx=loX;cx<=hiX;cx++){
-  for(const solid of [...(glReady?(worldSolidGrid[cz*mapSize+cx]||[]):[]),...worldEquipmentCell(cx,cz)]){
+  for(const solid of [...(worldSolidCount?(worldSolidGrid[cz*mapSize+cx]||[]):[]),...worldEquipmentCell(cx,cz)]){
    if(!worldEquipmentActive(solid))continue;
    const b=solid.box,top=b[4];
    if(!(top>feet+.001&&top<=feet+maxStep+.00001))continue;
@@ -317,12 +317,12 @@ function worldSolidStepSupport(x,z,r,feet,maxStep=.245){
 // Minimum underside crossed by a jumping player's head this frame.
 // The check is swept, so short jumps cannot pass through thin crossbars.
 function worldSolidHeadBarrier(x,z,r,previousHead,nextHead){
- if(!(glReady&&worldSolidCount)&&!(typeof game!=='undefined'&&(game?.nodes?.length||game?.devices?.length||game?.mission?.caches?.length))||nextHead<=previousHead)return null;
+ if(!worldSolidCount&&!(typeof game!=='undefined'&&(game?.nodes?.length||game?.devices?.length||game?.mission?.caches?.length))||nextHead<=previousHead)return null;
  const loX=Math.max(0,Math.floor(x-r)),hiX=Math.min(mapSize-1,Math.floor(x+r));
  const loZ=Math.max(0,Math.floor(z-r)),hiZ=Math.min(mapSize-1,Math.floor(z+r));
  let nearest=null;
  for(let cz=loZ;cz<=hiZ;cz++)for(let cx=loX;cx<=hiX;cx++){
-  for(const solid of [...(glReady?(worldSolidGrid[cz*mapSize+cx]||[]):[]),
+  for(const solid of [...(worldSolidCount?(worldSolidGrid[cz*mapSize+cx]||[]):[]),
    ...worldEquipmentCell(cx,cz)]){
    if(!worldEquipmentActive(solid))continue;
    const b=solid.box;
@@ -337,12 +337,12 @@ function worldSolidHeadBarrier(x,z,r,previousHead,nextHead){
 // Highest top surface crossed by descending flying feet in this frame.
 // Swept vertical contact prevents falling through thin gantries at low FPS.
 function worldSolidFeetBarrier(x,z,r,previousFeet,nextFeet){
- if(!(glReady&&worldSolidCount)&&!(typeof game!=='undefined'&&(game?.nodes?.length||game?.devices?.length||game?.mission?.caches?.length))||nextFeet>=previousFeet)return null;
+ if(!worldSolidCount&&!(typeof game!=='undefined'&&(game?.nodes?.length||game?.devices?.length||game?.mission?.caches?.length))||nextFeet>=previousFeet)return null;
  const loX=Math.max(0,Math.floor(x-r)),hiX=Math.min(mapSize-1,Math.floor(x+r));
  const loZ=Math.max(0,Math.floor(z-r)),hiZ=Math.min(mapSize-1,Math.floor(z+r));
  let highest=null;
  for(let cz=loZ;cz<=hiZ;cz++)for(let cx=loX;cx<=hiX;cx++){
-  for(const solid of [...(glReady?(worldSolidGrid[cz*mapSize+cx]||[]):[]),
+  for(const solid of [...(worldSolidCount?(worldSolidGrid[cz*mapSize+cx]||[]):[]),
    ...worldEquipmentCell(cx,cz)]){
    if(!worldEquipmentActive(solid))continue;
    const b=solid.box;
@@ -360,12 +360,12 @@ function worldSolidFeetBarrier(x,z,r,previousFeet,nextFeet){
 // the boots visibly rest on metal. Only surfaces at the current foot height
 // count; lower decorative parts and distant rooftops cannot lift the player.
 function worldSolidStandingSupport(x,z,r,feet,tolerance=.045){
- if(!(glReady&&worldSolidCount)&&!(typeof game!=='undefined'&&(game?.nodes?.length||game?.devices?.length||game?.mission?.caches?.length))||!Number.isFinite(feet))return null;
+ if(!worldSolidCount&&!(typeof game!=='undefined'&&(game?.nodes?.length||game?.devices?.length||game?.mission?.caches?.length))||!Number.isFinite(feet))return null;
  const loX=Math.max(0,Math.floor(x-r)),hiX=Math.min(mapSize-1,Math.floor(x+r));
  const loZ=Math.max(0,Math.floor(z-r)),hiZ=Math.min(mapSize-1,Math.floor(z+r));
  let highest=null;
  for(let cz=loZ;cz<=hiZ;cz++)for(let cx=loX;cx<=hiX;cx++){
-  for(const solid of [...(glReady?(worldSolidGrid[cz*mapSize+cx]||[]):[]),
+  for(const solid of [...(worldSolidCount?(worldSolidGrid[cz*mapSize+cx]||[]):[]),
    ...worldEquipmentCell(cx,cz)]){
    if(!worldEquipmentActive(solid))continue;
    const b=solid.box,top=b[4];

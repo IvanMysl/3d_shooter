@@ -1,0 +1,434 @@
+Stage212 QA; original Stage211 SHA256SUMS all passed.
+Final build check PASS; node --check PASS.
+
+===== desktop1.log =====
+{"n": 1, "checks": 17, "colors": 435, "boxes": 0, "side": 634, "boss": false}
+{"n": 2, "checks": 17, "colors": 312, "boxes": 0, "side": 620, "boss": false}
+{"n": 3, "checks": 17, "colors": 495, "boxes": 0, "side": 620, "boss": false}
+{"n": 4, "checks": 17, "colors": 324, "boxes": 0, "side": 620, "boss": false}
+{"n": 5, "checks": 26, "colors": 462, "boxes": 0, "side": 620, "boss": true}
+{"n": 6, "checks": 17, "colors": 354, "boxes": 0, "side": 620, "boss": false}
+{"n": 7, "checks": 17, "colors": 651, "boxes": 0, "side": 620, "boss": false}
+{"n": 8, "checks": 17, "colors": 518, "boxes": 0, "side": 620, "boss": false}
+{"n": 9, "checks": 17, "colors": 512, "boxes": 0, "side": 620, "boss": false}
+{"n": 10, "checks": 26, "colors": 636, "boxes": 0, "side": 620, "boss": true}
+{"n": 11, "checks": 17, "colors": 479, "boxes": 0, "side": 620, "boss": false}
+{"n": 12, "checks": 17, "colors": 517, "boxes": 0, "side": 620, "boss": false}
+{"n": 13, "checks": 17, "colors": 524, "boxes": 0, "side": 620, "boss": false}
+{"n": 14, "checks": 17, "colors": 588, "boxes": 0, "side": 620, "boss": false}
+{"n": 15, "checks": 26, "colors": 554, "boxes": 0, "side": 620, "boss": true}
+{"n": 16, "checks": 17, "colors": 591, "boxes": 0, "side": 620, "boss": false}
+{"n": 17, "checks": 17, "colors": 612, "boxes": 0, "side": 620, "boss": false}
+{"n": 18, "checks": 17, "colors": 674, "boxes": 0, "side": 620, "boss": false}
+{"n": 19, "checks": 17, "colors": 518, "boxes": 0, "side": 620, "boss": false}
+{"n": 20, "checks": 26, "colors": 513, "boxes": 0, "side": 620, "boss": true}
+{"n": 21, "checks": 17, "colors": 631, "boxes": 0, "side": 620, "boss": false}
+{"n": 22, "checks": 17, "colors": 505, "boxes": 0, "side": 620, "boss": false}
+{"n": 23, "checks": 17, "colors": 657, "boxes": 0, "side": 620, "boss": false}
+{"n": 24, "checks": 17, "colors": 579, "boxes": 6, "side": 620, "boss": false}
+{"n": 25, "checks": 26, "colors": 655, "boxes": 0, "side": 620, "boss": true}
+{"n": 26, "checks": 17, "colors": 536, "boxes": 0, "side": 620, "boss": false}
+{"n": 27, "checks": 17, "colors": 608, "boxes": 6, "side": 620, "boss": false}
+{"n": 28, "checks": 17, "colors": 738, "boxes": 0, "side": 620, "boss": false}
+{"n": 29, "checks": 17, "colors": 511, "boxes": 0, "side": 620, "boss": false}
+{"n": 30, "checks": 26, "colors": 529, "boxes": 0, "side": 620, "boss": true}
+{"n": 31, "checks": 17, "colors": 533, "boxes": 8, "side": 620, "boss": false}
+{"n": 32, "checks": 17, "colors": 569, "boxes": 0, "side": 620, "boss": false}
+{"n": 33, "checks": 17, "colors": 580, "boxes": 0, "side": 620, "boss": false}
+{"n": 34, "checks": 17, "colors": 628, "boxes": 0, "side": 620, "boss": false}
+{"n": 35, "checks": 26, "colors": 595, "boxes": 0, "side": 620, "boss": true}
+{"n": 36, "checks": 17, "colors": 612, "boxes": 0, "side": 620, "boss": false}
+{"n": 37, "checks": 17, "colors": 510, "boxes": 0, "side": 620, "boss": false}
+{"n": 38, "checks": 17, "colors": 551, "boxes": 0, "side": 620, "boss": false}
+{"n": 39, "checks": 17, "colors": 625, "boxes": 0, "side": 620, "boss": false}
+{"n": 40, "checks": 26, "colors": 519, "boxes": 0, "side": 620, "boss": true}
+{"n": 41, "checks": 17, "colors": 632, "boxes": 0, "side": 620, "boss": false}
+{"n": 42, "checks": 17, "colors": 510, "boxes": 0, "side": 620, "boss": false}
+{"n": 43, "checks": 17, "colors": 669, "boxes": 0, "side": 620, "boss": false}
+{"n": 44, "checks": 17, "colors": 616, "boxes": 5, "side": 620, "boss": false}
+{"n": 45, "checks": 26, "colors": 522, "boxes": 0, "side": 620, "boss": true}
+{"n": 46, "checks": 17, "colors": 716, "boxes": 0, "side": 620, "boss": false}
+{"n": 47, "checks": 17, "colors": 522, "boxes": 0, "side": 620, "boss": false}
+{"n": 48, "checks": 17, "colors": 637, "boxes": 6, "side": 620, "boss": false}
+{"n": 49, "checks": 17, "colors": 502, "boxes": 0, "side": 620, "boss": false}
+{"n": 50, "checks": 26, "colors": 551, "boxes": 0, "side": 620, "boss": true}
+{"form": "index.html", "mobile": false, "levels": 50, "checks": 956, "pageErrors": []}
+
+exit=0
+
+===== desktop2.log =====
+{"n": 51, "checks": 17, "colors": 606, "boxes": 0, "side": 634, "boss": false}
+{"n": 52, "checks": 17, "colors": 587, "boxes": 0, "side": 620, "boss": false}
+{"n": 53, "checks": 17, "colors": 604, "boxes": 0, "side": 620, "boss": false}
+{"n": 54, "checks": 17, "colors": 650, "boxes": 0, "side": 620, "boss": false}
+{"n": 55, "checks": 26, "colors": 531, "boxes": 0, "side": 620, "boss": true}
+{"n": 56, "checks": 17, "colors": 537, "boxes": 0, "side": 620, "boss": false}
+{"n": 57, "checks": 17, "colors": 664, "boxes": 0, "side": 620, "boss": false}
+{"n": 58, "checks": 17, "colors": 548, "boxes": 0, "side": 620, "boss": false}
+{"n": 59, "checks": 17, "colors": 628, "boxes": 0, "side": 620, "boss": false}
+{"n": 60, "checks": 26, "colors": 499, "boxes": 0, "side": 620, "boss": true}
+{"n": 61, "checks": 17, "colors": 646, "boxes": 0, "side": 620, "boss": false}
+{"n": 62, "checks": 17, "colors": 537, "boxes": 0, "side": 620, "boss": false}
+{"n": 63, "checks": 17, "colors": 592, "boxes": 7, "side": 620, "boss": false}
+{"n": 64, "checks": 17, "colors": 712, "boxes": 0, "side": 620, "boss": false}
+{"n": 65, "checks": 26, "colors": 513, "boxes": 0, "side": 620, "boss": true}
+{"n": 66, "checks": 17, "colors": 576, "boxes": 5, "side": 620, "boss": false}
+{"n": 67, "checks": 17, "colors": 523, "boxes": 0, "side": 620, "boss": false}
+{"n": 68, "checks": 17, "colors": 590, "boxes": 0, "side": 620, "boss": false}
+{"n": 69, "checks": 17, "colors": 542, "boxes": 0, "side": 620, "boss": false}
+{"n": 70, "checks": 26, "colors": 573, "boxes": 0, "side": 620, "boss": true}
+{"n": 71, "checks": 17, "colors": 576, "boxes": 0, "side": 620, "boss": false}
+{"n": 72, "checks": 17, "colors": 605, "boxes": 0, "side": 620, "boss": false}
+{"n": 73, "checks": 17, "colors": 508, "boxes": 0, "side": 620, "boss": false}
+{"n": 74, "checks": 17, "colors": 614, "boxes": 7, "side": 620, "boss": false}
+{"n": 75, "checks": 26, "colors": 622, "boxes": 0, "side": 620, "boss": true}
+{"n": 76, "checks": 17, "colors": 570, "boxes": 8, "side": 620, "boss": false}
+{"n": 77, "checks": 17, "colors": 682, "boxes": 0, "side": 620, "boss": false}
+{"n": 78, "checks": 17, "colors": 583, "boxes": 0, "side": 620, "boss": false}
+{"n": 79, "checks": 17, "colors": 652, "boxes": 0, "side": 620, "boss": false}
+{"n": 80, "checks": 26, "colors": 498, "boxes": 0, "side": 620, "boss": true}
+{"n": 81, "checks": 17, "colors": 598, "boxes": 8, "side": 620, "boss": false}
+{"n": 82, "checks": 17, "colors": 717, "boxes": 0, "side": 620, "boss": false}
+{"n": 83, "checks": 17, "colors": 522, "boxes": 0, "side": 620, "boss": false}
+{"n": 84, "checks": 17, "colors": 592, "boxes": 10, "side": 620, "boss": false}
+{"n": 85, "checks": 26, "colors": 485, "boxes": 0, "side": 620, "boss": true}
+{"n": 86, "checks": 17, "colors": 630, "boxes": 7, "side": 620, "boss": false}
+{"n": 87, "checks": 17, "colors": 579, "boxes": 0, "side": 620, "boss": false}
+{"n": 88, "checks": 17, "colors": 615, "boxes": 0, "side": 620, "boss": false}
+{"n": 89, "checks": 17, "colors": 588, "boxes": 0, "side": 620, "boss": false}
+{"n": 90, "checks": 26, "colors": 598, "boxes": 0, "side": 620, "boss": true}
+{"n": 91, "checks": 17, "colors": 498, "boxes": 0, "side": 620, "boss": false}
+{"n": 92, "checks": 17, "colors": 588, "boxes": 8, "side": 620, "boss": false}
+{"n": 93, "checks": 17, "colors": 653, "boxes": 0, "side": 620, "boss": false}
+{"n": 94, "checks": 17, "colors": 600, "boxes": 9, "side": 620, "boss": false}
+{"n": 95, "checks": 26, "colors": 660, "boxes": 0, "side": 620, "boss": true}
+{"n": 96, "checks": 17, "colors": 599, "boxes": 7, "side": 620, "boss": false}
+{"n": 97, "checks": 17, "colors": 680, "boxes": 0, "side": 620, "boss": false}
+{"n": 98, "checks": 17, "colors": 555, "boxes": 0, "side": 620, "boss": false}
+{"n": 99, "checks": 17, "colors": 602, "boxes": 9, "side": 620, "boss": false}
+{"n": 100, "checks": 27, "colors": 2693, "boxes": 5117, "side": 620, "boss": true}
+{"form": "index.html", "mobile": false, "levels": 50, "checks": 957, "pageErrors": []}
+
+exit=0
+
+===== finalmobile.log =====
+{"n": 1, "checks": 17, "colors": 440, "boxes": 0, "side": 295, "boss": false}
+{"n": 5, "checks": 26, "colors": 708, "boxes": 0, "side": 281, "boss": true}
+{"n": 100, "checks": 27, "colors": 2844, "boxes": 5117, "side": 281, "boss": true}
+{"form": "dev.html", "mobile": true, "levels": 3, "checks": 83, "pageErrors": []}
+
+exit=0
+
+===== finalpc.log =====
+{"n": 1, "checks": 17, "colors": 435, "boxes": 0, "side": 634, "boss": false}
+{"n": 5, "checks": 26, "colors": 462, "boxes": 0, "side": 620, "boss": true}
+{"n": 100, "checks": 27, "colors": 2693, "boxes": 5117, "side": 620, "boss": true}
+{"form": "index.html", "mobile": false, "levels": 3, "checks": 86, "pageErrors": []}
+
+exit=0
+
+===== inputmodes.log =====
+real mobile pinch zoom 2.999999999999999 portrait square {'x': 12, 'y': 137.75, 'width': 336, 'height': 336} PASS
+controlled host live tick, input neutral, chat exclusive: {'tick': 5, 'time': 0.17500000000000002, 'map': 109, 'neutral': True, 'chatBlocked': True} PASS
+
+
+===== mobile1.log =====
+{"n": 1, "checks": 17, "colors": 440, "boxes": 0, "side": 295, "boss": false}
+{"n": 2, "checks": 17, "colors": 540, "boxes": 0, "side": 281, "boss": false}
+{"n": 3, "checks": 17, "colors": 799, "boxes": 0, "side": 281, "boss": false}
+{"n": 4, "checks": 17, "colors": 578, "boxes": 0, "side": 281, "boss": false}
+{"n": 5, "checks": 26, "colors": 708, "boxes": 0, "side": 281, "boss": true}
+{"n": 6, "checks": 17, "colors": 561, "boxes": 0, "side": 281, "boss": false}
+{"n": 7, "checks": 17, "colors": 744, "boxes": 0, "side": 281, "boss": false}
+{"n": 8, "checks": 17, "colors": 664, "boxes": 0, "side": 281, "boss": false}
+{"n": 9, "checks": 17, "colors": 650, "boxes": 0, "side": 281, "boss": false}
+{"n": 10, "checks": 26, "colors": 777, "boxes": 0, "side": 281, "boss": true}
+{"n": 11, "checks": 17, "colors": 616, "boxes": 0, "side": 281, "boss": false}
+{"n": 12, "checks": 17, "colors": 624, "boxes": 0, "side": 281, "boss": false}
+{"n": 13, "checks": 17, "colors": 647, "boxes": 0, "side": 281, "boss": false}
+{"n": 14, "checks": 17, "colors": 752, "boxes": 0, "side": 281, "boss": false}
+{"n": 15, "checks": 26, "colors": 736, "boxes": 0, "side": 281, "boss": true}
+{"n": 16, "checks": 17, "colors": 749, "boxes": 0, "side": 281, "boss": false}
+{"n": 17, "checks": 17, "colors": 774, "boxes": 0, "side": 281, "boss": false}
+{"n": 18, "checks": 17, "colors": 892, "boxes": 0, "side": 281, "boss": false}
+{"n": 19, "checks": 17, "colors": 674, "boxes": 0, "side": 281, "boss": false}
+{"n": 20, "checks": 26, "colors": 661, "boxes": 0, "side": 281, "boss": true}
+{"n": 21, "checks": 17, "colors": 749, "boxes": 0, "side": 281, "boss": false}
+{"n": 22, "checks": 17, "colors": 659, "boxes": 0, "side": 281, "boss": false}
+{"n": 23, "checks": 17, "colors": 786, "boxes": 0, "side": 281, "boss": false}
+{"n": 24, "checks": 17, "colors": 756, "boxes": 6, "side": 281, "boss": false}
+{"n": 25, "checks": 26, "colors": 760, "boxes": 0, "side": 281, "boss": true}
+{"n": 26, "checks": 17, "colors": 682, "boxes": 0, "side": 281, "boss": false}
+{"n": 27, "checks": 17, "colors": 743, "boxes": 6, "side": 281, "boss": false}
+{"n": 28, "checks": 17, "colors": 861, "boxes": 0, "side": 281, "boss": false}
+{"n": 29, "checks": 17, "colors": 640, "boxes": 0, "side": 281, "boss": false}
+{"n": 30, "checks": 26, "colors": 670, "boxes": 0, "side": 281, "boss": true}
+{"n": 31, "checks": 17, "colors": 659, "boxes": 8, "side": 281, "boss": false}
+{"n": 32, "checks": 17, "colors": 716, "boxes": 0, "side": 281, "boss": false}
+{"n": 33, "checks": 17, "colors": 740, "boxes": 0, "side": 281, "boss": false}
+{"n": 34, "checks": 17, "colors": 798, "boxes": 0, "side": 281, "boss": false}
+{"n": 35, "checks": 26, "colors": 736, "boxes": 0, "side": 281, "boss": true}
+{"n": 36, "checks": 17, "colors": 781, "boxes": 0, "side": 281, "boss": false}
+{"n": 37, "checks": 17, "colors": 660, "boxes": 0, "side": 281, "boss": false}
+{"n": 38, "checks": 17, "colors": 683, "boxes": 0, "side": 281, "boss": false}
+{"n": 39, "checks": 17, "colors": 703, "boxes": 0, "side": 281, "boss": false}
+{"n": 40, "checks": 26, "colors": 665, "boxes": 0, "side": 281, "boss": true}
+{"n": 41, "checks": 17, "colors": 774, "boxes": 0, "side": 281, "boss": false}
+{"n": 42, "checks": 17, "colors": 663, "boxes": 0, "side": 281, "boss": false}
+{"n": 43, "checks": 17, "colors": 758, "boxes": 0, "side": 281, "boss": false}
+{"n": 44, "checks": 17, "colors": 702, "boxes": 5, "side": 281, "boss": false}
+{"n": 45, "checks": 26, "colors": 683, "boxes": 0, "side": 281, "boss": true}
+{"n": 46, "checks": 17, "colors": 835, "boxes": 0, "side": 281, "boss": false}
+{"n": 47, "checks": 17, "colors": 657, "boxes": 0, "side": 281, "boss": false}
+{"n": 48, "checks": 17, "colors": 807, "boxes": 6, "side": 281, "boss": false}
+{"n": 49, "checks": 17, "colors": 614, "boxes": 0, "side": 281, "boss": false}
+{"n": 50, "checks": 26, "colors": 711, "boxes": 0, "side": 281, "boss": true}
+{"form": "dev.html", "mobile": true, "levels": 50, "checks": 953, "pageErrors": []}
+
+exit=0
+
+===== mobile2.log =====
+{"n": 51, "checks": 17, "colors": 705, "boxes": 0, "side": 295, "boss": false}
+{"n": 52, "checks": 17, "colors": 766, "boxes": 0, "side": 281, "boss": false}
+{"n": 53, "checks": 17, "colors": 754, "boxes": 0, "side": 281, "boss": false}
+{"n": 54, "checks": 17, "colors": 822, "boxes": 0, "side": 281, "boss": false}
+{"n": 55, "checks": 26, "colors": 671, "boxes": 0, "side": 281, "boss": true}
+{"n": 56, "checks": 17, "colors": 666, "boxes": 0, "side": 281, "boss": false}
+{"n": 57, "checks": 17, "colors": 764, "boxes": 0, "side": 281, "boss": false}
+{"n": 58, "checks": 17, "colors": 695, "boxes": 0, "side": 281, "boss": false}
+{"n": 59, "checks": 17, "colors": 767, "boxes": 0, "side": 281, "boss": false}
+{"n": 60, "checks": 26, "colors": 682, "boxes": 0, "side": 281, "boss": true}
+{"n": 61, "checks": 17, "colors": 747, "boxes": 0, "side": 281, "boss": false}
+{"n": 62, "checks": 17, "colors": 655, "boxes": 0, "side": 281, "boss": false}
+{"n": 63, "checks": 17, "colors": 748, "boxes": 7, "side": 281, "boss": false}
+{"n": 64, "checks": 17, "colors": 808, "boxes": 0, "side": 281, "boss": false}
+{"n": 65, "checks": 26, "colors": 669, "boxes": 0, "side": 281, "boss": true}
+{"n": 66, "checks": 17, "colors": 717, "boxes": 5, "side": 281, "boss": false}
+{"n": 67, "checks": 17, "colors": 653, "boxes": 0, "side": 281, "boss": false}
+{"n": 68, "checks": 17, "colors": 751, "boxes": 0, "side": 281, "boss": false}
+{"n": 69, "checks": 17, "colors": 712, "boxes": 0, "side": 281, "boss": false}
+{"n": 70, "checks": 26, "colors": 743, "boxes": 0, "side": 281, "boss": true}
+{"n": 71, "checks": 17, "colors": 718, "boxes": 0, "side": 281, "boss": false}
+{"n": 72, "checks": 17, "colors": 787, "boxes": 0, "side": 281, "boss": false}
+{"n": 73, "checks": 17, "colors": 649, "boxes": 0, "side": 281, "boss": false}
+{"n": 74, "checks": 17, "colors": 757, "boxes": 7, "side": 281, "boss": false}
+{"n": 75, "checks": 26, "colors": 743, "boxes": 0, "side": 281, "boss": true}
+{"n": 76, "checks": 17, "colors": 697, "boxes": 8, "side": 281, "boss": false}
+{"n": 77, "checks": 17, "colors": 792, "boxes": 0, "side": 281, "boss": false}
+{"n": 78, "checks": 17, "colors": 753, "boxes": 0, "side": 281, "boss": false}
+{"n": 79, "checks": 17, "colors": 731, "boxes": 0, "side": 281, "boss": false}
+{"n": 80, "checks": 26, "colors": 628, "boxes": 0, "side": 281, "boss": true}
+{"n": 81, "checks": 17, "colors": 721, "boxes": 8, "side": 281, "boss": false}
+{"n": 82, "checks": 17, "colors": 838, "boxes": 0, "side": 281, "boss": false}
+{"n": 83, "checks": 17, "colors": 665, "boxes": 0, "side": 281, "boss": false}
+{"n": 84, "checks": 17, "colors": 747, "boxes": 10, "side": 281, "boss": false}
+{"n": 85, "checks": 26, "colors": 653, "boxes": 0, "side": 281, "boss": true}
+{"n": 86, "checks": 17, "colors": 769, "boxes": 7, "side": 281, "boss": false}
+{"n": 87, "checks": 17, "colors": 740, "boxes": 0, "side": 281, "boss": false}
+{"n": 88, "checks": 17, "colors": 821, "boxes": 0, "side": 281, "boss": false}
+{"n": 89, "checks": 17, "colors": 735, "boxes": 0, "side": 281, "boss": false}
+{"n": 90, "checks": 26, "colors": 788, "boxes": 0, "side": 281, "boss": true}
+{"n": 91, "checks": 17, "colors": 654, "boxes": 0, "side": 281, "boss": false}
+{"n": 92, "checks": 17, "colors": 711, "boxes": 8, "side": 281, "boss": false}
+{"n": 93, "checks": 17, "colors": 761, "boxes": 0, "side": 281, "boss": false}
+{"n": 94, "checks": 17, "colors": 718, "boxes": 9, "side": 281, "boss": false}
+{"n": 95, "checks": 26, "colors": 792, "boxes": 0, "side": 281, "boss": true}
+{"n": 96, "checks": 17, "colors": 721, "boxes": 7, "side": 281, "boss": false}
+{"n": 97, "checks": 17, "colors": 773, "boxes": 0, "side": 281, "boss": false}
+{"n": 98, "checks": 17, "colors": 706, "boxes": 0, "side": 281, "boss": false}
+{"n": 99, "checks": 17, "colors": 721, "boxes": 9, "side": 281, "boss": false}
+{"n": 100, "checks": 27, "colors": 2844, "boxes": 5117, "side": 281, "boss": true}
+{"form": "dev.html", "mobile": true, "levels": 50, "checks": 954, "pageErrors": []}
+
+exit=0
+
+===== oldboss.log =====
+index.html touch=False: 121 PASS, all forced failures recover
+index.html touch=True: 121 PASS, all forced failures recover
+dev.html touch=False: 121 PASS, all forced failures recover
+dev.html touch=True: 121 PASS, all forced failures recover
+STAGE159 FORCED-FAILURE 484 PASS
+
+exit=0
+
+===== parity1.log =====
+{"level": 1, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 2, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 3, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 4, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 5, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 6, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 7, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 8, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 9, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 10, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 11, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 12, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 13, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 14, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 15, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 16, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 17, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 18, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 19, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 20, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 21, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 22, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 23, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 24, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 25, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 26, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 27, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 28, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 29, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 30, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 31, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 32, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 33, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 34, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 35, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 36, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 37, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 38, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 39, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 40, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 41, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 42, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 43, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 44, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 45, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 46, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 47, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 48, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 49, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 50, "bothRadarModes": "identical", "combat": "identical"}
+50 levels, 100 pixel-identical minimaps, 50 identical combat states PASS
+
+exit=0
+
+===== parity2.log =====
+{"level": 51, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 52, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 53, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 54, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 55, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 56, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 57, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 58, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 59, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 60, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 61, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 62, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 63, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 64, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 65, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 66, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 67, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 68, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 69, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 70, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 71, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 72, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 73, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 74, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 75, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 76, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 77, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 78, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 79, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 80, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 81, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 82, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 83, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 84, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 85, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 86, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 87, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 88, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 89, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 90, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 91, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 92, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 93, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 94, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 95, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 96, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 97, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 98, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 99, "bothRadarModes": "identical", "combat": "identical"}
+{"level": 100, "bothRadarModes": "identical", "combat": "identical"}
+50 levels, 100 pixel-identical minimaps, 50 identical combat states PASS
+
+exit=0
+
+===== python.log =====
+................
+----------------------------------------------------------------------
+Ran 16 tests in 9.874s
+
+OK
+
+
+===== test_stage117_preview_worlds.cjs.log =====
+{"stage":118,"worlds":100,"meshes":5,"checks":1425,"distinctGeometry":100}
+
+exit=0
+
+===== test_stage122_room_chat.cjs.log =====
+STAGE122 ROOM CHAT RTC: 25 assertions passed
+
+exit=0
+
+===== test_stage175_campaign_economy.cjs.log =====
+STAGE175 ECONOMY: 12253 independent assertions; 100×31 enemy damages, 16 suits, 11 weapons, 12 permanent tracks, three 100-level budgets PASS
+
+exit=0
+
+===== test_stage176_final_pvp_spawns.cjs.log =====
+STAGE176 LEVIATHAN PVP: 100 assertions, 16 collision-safe player positions PASS
+
+exit=0
+
+===== test_stage179_commander_tactics.cjs.log =====
+Stage179 commander and squads: 51 assertions PASS; 6 routes, 8 occupancy probes
+
+exit=0
+
+===== test_stage181_species_tactics.cjs.log =====
+STAGE181 SPECIES AI: 211 PASS; 20 physical legal-route checks
+
+exit=0
+
+===== test_stage182_collision_radius.cjs.log =====
+STAGE182 CONSISTENT COLLISION: 12208 PASS (real wall, steel, corner, crowd, narrow corridor)
+
+exit=0
+
+===== test_stage204_airborne_contacts.cjs.log =====
+STAGE204 AIRBORNE CONTACT all 10442 PASS
+
+exit=0
+
+===== test_stage35_mp3_movement.cjs.log =====
+STAGE35 MP-3 MOVEMENT: 38 assertions passed
+
+exit=0
+
+===== test_stage36_mp4_combat.cjs.log =====
+STAGE36 MP-4 COMBAT: 44 assertions passed
+
+exit=0
+
+===== test_stage38_mp6_abilities.cjs.log =====
+STAGE38 MP-6 FLIGHT + ABILITIES: 69 assertions passed
+
+exit=0
+
+===== test_stage43_mp10_traffic_repair.cjs.log =====
+STAGE43 MP-10 TRAFFIC + REPAIR: 36 assertions passed
+  Realistic 2-player snapshot bytes: 494 -> 223 (54.9% saved)
+  Synthetic 8-player + 72 projectile bytes: 5664 -> 1811 (68.0% saved; 48 visuals)
+  Comparable V42 8-player/24-projectile baseline: 2910 bytes; V43 1811 bytes and 48 visible projectiles
+  Idle 3 s: 12 guest inputs, 12 host snapshots; active 3 s: 45 inputs, 31 snapshots
+
+exit=0

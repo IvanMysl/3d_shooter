@@ -1,0 +1,108 @@
+{
+  "build": "153",
+  "date": "2026-11-24",
+  "base_build": "152",
+  "network_protocol": 45,
+  "finale_map_schema": "v28",
+  "features": {
+    "roof_to_12m_links": 2,
+    "new_rooftop_exchanges": 2,
+    "new_physical_stairs": 90,
+    "total_physical_stairs": 1942,
+    "old_major_buildings": 12,
+    "new_small_pavilions": 2,
+    "sector_100_only": true
+  },
+  "geometry": {
+    "authored_aabbs": 4755,
+    "static_collision_aabbs": 6712,
+    "grid_references": 60141,
+    "static_triangles": 92008,
+    "previous_aabbs": 6569,
+    "previous_authored": 4612
+  },
+  "tests": {
+    "stage153_city_audit": {
+      "passed": 75279
+    },
+    "stage153_real_public_routes": {
+      "passed": 952,
+      "real_actor_steps": 900
+    },
+    "stage153_browser": {
+      "passed": 112,
+      "profiles": [
+        "index-desktop",
+        "index-touch",
+        "dev-desktop",
+        "dev-touch"
+      ]
+    },
+    "checkpoint_migration": {
+      "status": "PASS",
+      "profiles": 4,
+      "from_schemas": "v18-v27",
+      "to_schema": "v28"
+    },
+    "all_100_jetpack_maps": {
+      "passed": 54460
+    },
+    "energy": {
+      "passed": 104374
+    },
+    "thrust": {
+      "passed": 44
+    },
+    "pvp_isolation": {
+      "passed": 120
+    },
+    "boss_ground_movement": {
+      "passed": 14
+    },
+    "flying_boss": {
+      "status": "PASS",
+      "steps_per_profile": 500,
+      "profiles": 2,
+      "collision_count": 0,
+      "shots_observed": true
+    },
+    "visibility": {
+      "passed": 278282
+    },
+    "phase_orb": {
+      "passed": 233
+    },
+    "landing_dust": {
+      "passed": 321
+    },
+    "shared_fx": {
+      "passed": 64760
+    },
+    "python_unittest": {
+      "passed": 16,
+      "total": 16
+    },
+    "integrity": {
+      "passed": 10,
+      "total": 10
+    },
+    "js_build": {
+      "modules": 44,
+      "status": "PASS"
+    },
+    "full_historical_suite": {
+      "status": "NOT_RUN"
+    },
+    "physical_android_webgl_fps": {
+      "status": "NOT_TESTED"
+    },
+    "physical_pvp_two_clients": {
+      "status": "NOT_TESTED"
+    }
+  },
+  "limitations": [
+    "No real Android GPU/FPS measurements",
+    "No two-device physical PvP test",
+    "Not all historical regression scripts executed"
+  ]
+}

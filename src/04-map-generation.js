@@ -615,7 +615,956 @@ function bossApproachCells(plan){
  elbow(0,0,end[0],end[1],plan.variant%2===0);
  return [...cells.values()];
 }
+
+// STAGE140 — final arena, authored separately from the 99 procedural stages.
+// 109x109 tiles versus 71x71; the entire 91x91 central court is connected.
+// Sky platforms are REAL worldDeck collision tiles, including Canvas fallback.
+const FINAL_ARENA_SIZE=109,FINAL_ARENA_CEILING=42;
+// Stage144: the scattered floating pads and stacks were replaced by a CITY.
+// All floors, facades, shafts, skybridges and open stair flights are real
+// world solids; the same AABBs are consumed by WebGL, Canvas and physics.
+// No tiny islands are left to overlap the large architectural floor plates.
+const FINAL_SKY_ISLANDS=Object.freeze([]);
+const FINAL_CITY_TOWERS=Object.freeze([
+ {id:'NW',dx:-34,dz:-34,w:20,d:20,levels:6,role:'citadel'},
+ {id:'NE',dx:34,dz:-34,w:20,d:20,levels:6,role:'citadel'},
+ {id:'SW',dx:-34,dz:34,w:20,d:20,levels:6,role:'citadel'},
+ {id:'SE',dx:34,dz:34,w:20,d:20,levels:6,role:'citadel'},
+ {id:'W',dx:-36,dz:0,w:18,d:23,levels:5,role:'shipyard'},
+ {id:'E',dx:36,dz:0,w:18,d:23,levels:5,role:'shipyard'},
+ {id:'NW-DOCK',dx:-16,dz:-34,w:16,d:14,levels:5,role:'hangar'},
+ {id:'NE-DOCK',dx:16,dz:-34,w:16,d:14,levels:5,role:'hangar'},
+ {id:'SW-DOCK',dx:-16,dz:34,w:16,d:14,levels:5,role:'hangar'},
+ {id:'SE-DOCK',dx:16,dz:34,w:16,d:14,levels:5,role:'hangar'}
+]);
+let finalArenaPropsCached=null,finalLowerAlleySitesCached=[],finalThroughLaneSitesCached=[];
+function finalArenaPropBoxes(){
+ if(finalArenaPropsCached)return finalArenaPropsCached;
+ const c=FINAL_ARENA_SIZE/2,parts=[],dedup=new Set();
+ let cityGroup='skyworks';
+ const add=(kind,x0,y0,z0,x1,y1,z1,em=0)=>{
+  // A closed volume must have positive thickness; suppress exact duplicates.
+  if(x1-x0<.025||y1-y0<.025||z1-z0<.025)return;
+  const b=[x0,y0,z0,x1,y1,z1].map(v=>+v.toFixed(3));
+  const key=b.join(',');if(dedup.has(key))return;
+  dedup.add(key);parts.push({kind,box:b,em,group:cityGroup});
+ };
+ const slab=(x0,z0,x1,z1,y,kind='deck')=>add(kind,x0,y-.30,z0,x1,y,z1);
+ const beam=(x0,z0,x1,z1,y,kind='girder')=>add(kind,x0,y,z0,x1,y+.32,z1);
+ // Substantial enterable shells, with six-metre storeys, wide ground doors,
+ // upper shooting apertures and continuous ring-shaped landing floors.
+ // Stage148: a purposeful 6.2x6.2m stairwell surrounds a structural core;
+ // roof hatches replace the old 6x6m through-holes. Every storey has a
+ // continuous real floor with an accessible square-helical stairwell.
+ for(const spec of FINAL_CITY_TOWERS){
+  cityGroup=spec.id;
+  const x=c+spec.dx,z=c+spec.dz,w=spec.w,d=spec.d;
+  const x0=x-w/2,x1=x+w/2,z0=z-d/2,z1=z+d/2;
+  const top=spec.levels*6;
+  // Only four continuous corner cores; no solid full-height fake buildings.
+  for(const sx of [-1,1])for(const sz of [-1,1]){
+   const xx=x+sx*(w/2-.62),zz=z+sz*(d/2-.62);
+   add('pylon',xx-.42,0,zz-.42,xx+.42,top+.65,zz+.42);
+  }
+  for(let level=0;level<spec.levels;level++){
+   const base=level*6,roof=base+6;
+   // Ground has no floor slab (the real map floor is its foundation).
+   if(level>0){
+    // Four non-overlapping rectangles around a REAL shaft; no coplanar faces.
+    slab(x0,z0,x-3.1,z1,base,'deck');
+    slab(x+3.1,z0,x1,z1,base,'deck');
+    slab(x-3.1,z0,x+3.1,z-3.1,base,'deck');
+    slab(x-3.1,z+3.1,x+3.1,z1,base,'deck');
+   }
+   // Four open façades. Every wall has a >=4.8m opening; the base
+   // storey has an actual ground-level doorway on both axial sides.
+   const gap=level===0?3.0:3.5;
+   const wallH=level===0?3.75:3.28;
+   const thick=.38;
+   for(const X of [x0,x1-thick]){
+    add('facade',X,base+.09,z0,X+thick,base+wallH,z-gap);
+    add('facade',X,base+.09,z+gap,X+thick,base+wallH,z1);
+    add('girder',X,base+4.62,z0,X+thick,roof-.33,z1);
+   }
+   for(const Z of [z0,z1-thick]){
+    add('facade',x0+.40,base+.09,Z,x-gap,base+wallH,Z+thick);
+    add('facade',x+gap,base+.09,Z,x1-.40,base+wallH,Z+thick);
+    add('girder',x0+.40,base+4.62,Z,x1-.40,roof-.33,Z+thick);
+   }
+   // Light mechanical columns reinforce the readable outline from distance.
+   for(const sx of [-1,1]){
+    add('pylon',x+sx*(w/2-.8)-.22,base+1.0,z-.22,
+      x+sx*(w/2-.8)+.22,base+4.4,z+.22);
+   }
+  }
+  // Dense service core: no enormous open atrium through the building.
+  // Stairs curl around this true load-bearing column; its skins are never
+  // duplicated as two coplanar visible faces.
+  add('shaftCore',x-1.60,0,z-1.60,x+1.60,top+1.85,z+1.60);
+  // Functional interior rather than empty shells. All furniture is solid:
+  // actual cover from ground robots and shots, also on upper combat floors.
+  for(let level=0;level<spec.levels;level++){
+   const y=level*6,rx=w/2-2.10,rz=d/2-2.05;
+   const phase=(level+(spec.role==='citadel'?0:spec.role==='shipyard'?1:2))%3;
+   for(const side of [-1,1]){
+    const xx=x+side*rx,zz=z+(side>0?rz:-rz);
+    if(phase===0){
+     add('locker',xx-.85,y,zz-.68,xx+.85,y+1.75,zz+.68);
+     add('vent',xx-.56,y+1.79,zz-.41,xx+.56,y+1.95,zz+.41,.06);
+    }else if(phase===1){
+     add('console',xx-.95,y,zz-.64,xx+.95,y+1.26,zz+.64,.05);
+     add('sign',xx-.68,y+1.30,zz-.38,xx+.68,y+1.43,zz+.38,.40);
+    }else{
+     add('cargo',xx-1.60,y,zz-.61,xx+1.60,y+1.08,zz+.61);
+     add('cargo',xx-.72,y+1.12,zz-.49,xx+.72,y+1.75,zz+.49);
+    }
+   }
+   // Knee-high cover on the broad room perimeter, not across entry doors,
+   // fire ports, ground entrances or the 1.35m-wide helical stair corridor.
+   const side=level%2===0?-1:1;
+   add('barricade',x+side*(w/2-2.8)-.93,y,z-1.15,
+     x+side*(w/2-2.8)+.93,y+1.25,z+1.15);
+   // Stage149: smaller lived-in props deepen every floor without blocking
+   // the spiral circulation. Each floor gets a compact work island tucked
+   // into the wider outer ring plus a side cabinet on the opposite wall.
+   const islandX=x+(level%2===0?-(w/2-4.85):(w/2-4.85));
+   const islandZ=z+(level%2===0?1:-1)*(d/2-2.25);
+   add('cargo',islandX-1.05,y,islandZ-.42,islandX+1.05,y+.84,islandZ+.42);
+   add('console',islandX-.72,y+.88,islandZ-.34,islandX+.72,y+1.16,islandZ+.34,.08);
+   const wallZ=z+((level+1)%2===0?-(d/2-2.35):(d/2-2.35));
+   add('locker',x-1.35,y,wallZ-.46,x+1.35,y+1.62,wallZ+.46);
+   // Stage150: a real hab/work room beside the main 6m-high passage.
+   // Two solid bulkhead wings form a 3.8m-WIDE physical entry, not a fake
+   // painted-on door. The opposite side of the building stays an open hall.
+   // The bulkhead stays beyond the outer spiral turn (+/-3.10m); all older
+   // landings and routes remain in the broad inner corridor.
+   const roomSign=level%2===0?-1:1;
+   const roomZ=z+roomSign*(d/2-3.18),wallThickness=.27;
+   const roomA=Math.min(roomZ,roomZ+roomSign*wallThickness);
+   const roomB=Math.max(roomZ,roomZ+roomSign*wallThickness);
+   // Full-height bulkheads leave a 25 cm structural clearance below the
+   // next storey's plate; 3.13 m door height remains comfortably walkable.
+   add('bulkhead',x0+.90,y+.08,roomA,x-1.90,y+5.45,roomB);
+   add('bulkhead',x+1.90,y+.08,roomA,x1-.90,y+5.45,roomB);
+   // Overhead lintel is deliberately above body height; its bottom never
+   // blocks a 1.95m robot walking through the room doorway.
+   add('bulkhead',x-1.90,y+3.13,roomA,x+1.90,y+5.45,roomB);
+   // Emissive bay numbers and a recessed ventilator differentiate the rooms.
+   // Both sit on the HALL side of a real wall, not coplanar with it.
+   const hallwayFace=roomZ-roomSign*.17;
+   add('sign',x-1.00,y+3.43,hallwayFace-.055,
+     x+1.00,y+3.65,hallwayFace+.055,.48);
+   add('vent',x+2.25,y+2.95,hallwayFace-.055,
+     x+3.75,y+3.38,hallwayFace+.055,.07);
+   // Equipment is tucked inside the enclosed room, OFF the doorway axis;
+   // location and function vary from floor to floor / building to building.
+   if((level+spec.levels)%2===0){
+    const cabinetX=x+(level%3===0?-3.45:3.45);
+    const cabinetZ=z+roomSign*(d/2-1.50);
+    add(spec.role==='shipyard'?'console':spec.role==='hangar'?'cargo':'locker',
+      cabinetX-.72,y,cabinetZ-.56,cabinetX+.72,y+1.18,cabinetZ+.56,.09);
+   }
+   // Slim lit service panels tell players floor and building orientation.
+   add('sign',x+side*(w/2-.84)-.11,y+2.4,z-1.0,
+     x+side*(w/2-.84)+.11,y+2.68,z+1.0,.40);
+  }
+  // Nearly closed roof. A small L-shaped stair hatch is all that remains
+  // open at the NW corner, ensuring the final flight has real head clearance.
+  // Most of each roof is continuous, real walkable steel; only a narrow L hatch remains.
+  slab(x0,z0,x-3.1,z1,top,'deck');
+  slab(x+3.1,z0,x1,z1,top,'deck');
+  slab(x-3.1,z0,x+3.1,z-3.1,top,'deck');
+  slab(x-3.1,z+3.1,x+3.1,z1,top,'deck');
+  slab(x-1.75,z-1.75,x+3.1,z+3.1,top,'deck');
+  // Short roof parapets with deliberate 4m firing gaps.
+  for(const X of [x0,x1-.28])for(const k of [-1,1]){
+   const za=k<0?z0:z+3.2,zb=k<0?z-3.2:z1;
+   add('edge',X,top+.04,za,X+.28,top+1.0,zb,.13);
+  }
+  for(const Z of [z0,z1-.28])for(const k of [-1,1]){
+   const xa=k<0?x0:x+3.2,xb=k<0?x-3.2:x1;
+   add('edge',xa+.30,top+.04,Z,xb-.30,top+1.0,Z+.28,.13);
+  }
+  // Corner crane booms; their ends stay below the real 42m ceiling.
+  if(spec.role==='citadel'){
+   for(const sx of [-1,1]){
+    add('reactor',x+sx*6-.85,top+.35,z-1.05,
+      x+sx*6+.85,Math.min(40.2,top+2.65),z+1.05,.33);
+   }
+  }
+ }
+ // STAGE152: TWO ENTERABLE SHIP TRANSIT TERMINALS.
+ // They are 12x14m two-storey public buildings in the formerly empty gaps
+ // between northern/southern hangars. All walls, walkways and stair treads are
+ // actual physical solids, not visual-only props. At 8m tall the terminals
+ // remain entirely below the real 12m overpassing skywalks (3.7m headroom).
+ // Boss' lowest flight is >=16.6m, keeping this new architecture out of his
+ // physical flight lane. Both landmarks have physical routes to their roofs.
+ for(const sign of [-1,1]){
+  const id=sign<0?'N-TRANSIT':'S-TRANSIT';
+  cityGroup='transit-'+id;
+  const x=c,z=c+sign*34,x0=x-6,x1=x+6,z0=z-7,z1=z+7;
+  // Architectural corner posts and continuous lower+upper side walls.
+  for(const sx of [-1,1])for(const sz of [-1,1]){
+   const xx=x+sx*5.73,zz=z+sz*6.73;
+   add('pylon',xx-.27,0,zz-.27,xx+.27,8.70,zz+.27);
+  }
+  for(const y of [0,4]){
+   // At ground level two full-width doors lead to a concourse, at 4m
+   // repeated open gunports give safe views over the lower streets.
+   for(const Z of [z0,z1-.34]){
+    add('facade',x0+.33,y+.08,Z,x-2.10,y+3.05,Z+.34);
+    add('facade',x+2.10,y+.08,Z,x1-.33,y+3.05,Z+.34);
+    add('girder',x0+.33,y+3.20,Z,x1-.33,y+3.65,Z+.34);
+   }
+   for(const X of [x0,x1-.34]){
+    add('facade',X,y+.08,z0+.34,X+.34,y+2.05,z-2.25);
+    add('facade',X,y+.08,z+2.25,X+.34,y+2.05,z1-.34);
+    add('girder',X,y+3.0,z0+.34,X+.34,y+3.65,z1-.34);
+   }
+  }
+  // Lower interior gallery at +4m: cut only a 1.7x9.9m slit for its
+  // first stair run, no old 6x6m shaft. 3cm height thickness clearance
+  // permits the next run to pass without a low solid slab over the head.
+  slab(x0,z0,x+2.52,z1,4,'deck');
+  slab(x+4.28,z0,x1,z1,4,'deck');
+  slab(x+2.52,z0,x+4.28,z-4.95,4,'deck');
+  slab(x+2.52,z+4.95,x+4.28,z1,4,'deck');
+  // Rooftop at +8m leaves its own narrow stair slit on the opposite side.
+  slab(x0,z0,x-4.28,z1,8,'deck');
+  slab(x-2.52,z0,x1,z1,8,'deck');
+  slab(x-4.28,z0,x-2.52,z-4.95,8,'deck');
+  slab(x-4.28,z+4.95,x-2.52,z1,8,'deck');
+  const run=9.8,n=20,rise=4/n,step=run/n;
+  // Concourse -> mezzanine, physical 20cm steps with 49cm tread depth.
+  // The lower treads are thin separate steel elements, not huge solids
+  // intruding into the player's headroom at the top.
+  for(let k=0;k<n;k++){
+   const Z=z-4.9+k*step;
+   add('stair',x+2.60,(k+1)*rise-.18,Z,
+     x+4.20,(k+1)*rise,Z+step);
+  }
+  // Mezzanine -> roof, descending Z coordinate, same 20cm true step.
+  for(let k=0;k<n;k++){
+   const Z=z+4.9-(k+1)*step;
+   add('stair',x-4.20,4+(k+1)*rise-.18,Z,
+     x-2.60,4+(k+1)*rise,Z+step);
+  }
+  // Deliberately leave the final stair landing flush with the surrounding
+  // real floor and roof; no overlapping second surface on the same plane.
+  for(const X of [x0,x1-.30]){
+   add('edge',X,8.08,z0+.35,X+.30,9.08,z-1.9,.08);
+   add('edge',X,8.08,z+1.9,X+.30,9.08,z1-.35,.08);
+  }
+  for(const Z of [z0,z1-.30]){
+   add('edge',x0+.4,8.08,Z,x-1.9,9.08,Z+.30,.08);
+   add('edge',x+1.9,8.08,Z,x1-.4,9.08,Z+.30,.08);
+  }
+  // Station's concourse and mezzanine have physically solid utility units
+  // off the circulation axes; their luminous front panels give each stop
+  // an instantly recognizable silhouette.
+  for(const y of [0,4]){
+   // Keep the full 4.2m-wide central entrance axis OPEN. Ticket desks
+   // and luggage lockers occupy real side alcoves rather than sealing a door.
+   add('console',x-5.28,y,z-5.75,x-4.35,y+1.10,z-4.98,.07);
+   add('locker',x+4.42,y,z+5.20,x+5.35,y+1.72,z+6.15);
+   add('cargo',x+4.65,y,z-2.0,x+5.45,y+1.05,z+1.3);
+   add('sign',x-1.40,y+3.15,z0+.60,x+1.40,y+3.38,z0+.72,.55);
+  }
+  // A broad landing pad just beyond each outer door creates a useful
+  // approach/retreat position, with clear entrance rather than a fake wall.
+  add('cargo',x-4.60,0,z+sign*9.10-.40,x-2.70,1.10,z+sign*9.10+.40);
+  add('cargo',x+2.70,0,z+sign*9.10-.40,x+4.60,1.10,z+sign*9.10+.40);
+ }
+ // Two giant hullside loading gantries visually anchor the ship-city.
+ // Both lie safely outside the Leviathan's ~29m-radius flight corridor.
+ // Their 22m-wide cargo portals preserve an unobstructed public lane
+ // beneath them and frame the entrance/extraction terminal silhouettes.
+ for(const sign of [-1,1]){
+  cityGroup=sign<0?'crane-north':'crane-south';
+  const x=c,z=c+sign*43;
+  for(const sx of [-1,1]){
+   const X=x+sx*11;
+   add('pylon',X-.58,0,z-.65,X+.58,35.8,z+.65);
+   add('cargo',X-.95,0,z-1.20,X+.95,5.15,z+1.20);
+   add('girder',X-.85,12.0,z-1.05,X+.85,13.1,z+1.05);
+   add('girder',X-.85,25.2,z-1.05,X+.85,26.3,z+1.05);
+   add('sign',X-.52,28.2,z-1.13,X+.52,30.2,z-.96,.35);
+  }
+  add('girder',x-13,35.75,z-.85,x+13,37.30,z+.85);
+  add('girder',x-12.2,37.35,z-.48,x+12.2,38.05,z+.48);
+  // Industrial slung containers create a recognisable silhouette from
+  // the ground, but do not enclose the portal at the actual floor level.
+  for(const dx of [-5.8,5.8]){
+   add('pylon',x+dx-.20,30.3,z-.24,x+dx+.20,35.75,z+.24);
+   add('cargo',x+dx-2.35,27.8,z-.95,x+dx+2.35,30.3,z+.95);
+   add('reactor',x+dx-.70,30.32,z-1.00,x+dx+.70,31.15,z+1.00,.30);
+  }
+ }
+ // STAGE153: two real public stair links from the 8m station roofs
+ // to the existing 12m cross-city sky gallery. Both use a switchback route:
+ // the narrow outward roof walk stays clear of the ascending stair, and the
+ // shared end landing permits a 180-degree turn. The last tread meets the
+ // gallery edge, not its underside. Each rise is 20cm, below robot step cap.
+ for(const sign of [-1,1]){
+  cityGroup=sign<0?'transit-link-north':'transit-link-south';
+  const z=c+sign*34,walk0=z+sign*7,outer=z+sign*10.4;
+  // Existing roof has a deliberate centre gap in its parapet; this path
+  // exits through that opening, not through any solid wall or railing.
+  add('skyway',c+.30,7.70,Math.min(walk0,outer),c+1.72,8.0,Math.max(walk0,outer));
+  // Outside edge is still within the real 91x91 walkable map boundary.
+  const turnaround=z+sign*11.05;
+  add('landing',c-1.75,7.70,Math.min(outer,turnaround),
+    c+1.75,8.0,Math.max(outer,turnaround));
+  const risers=20,run=10.4-1.55,step=run/risers;
+  for(let i=0;i<risers;i++){
+   const a=z+sign*(10.4-i*step),b=z+sign*(10.4-(i+1)*step);
+   add('stair',c-1.75,8+(i+1)*.20-.19,Math.min(a,b),
+     c-.25,8+(i+1)*.20,Math.max(a,b),.07);
+  }
+  // A distinctive overhead wayfinding marker, supported by the existing
+  // gallery and high enough not to touch the player's head.
+  add('sign',c-1.45,14.10,z+sign*.75,c+1.45,14.39,z+sign*.94,.54);
+ }
+ // STAGE153: a pair of open-air commercial/engineering exchanges fills
+ // two verified free pockets between the major tower districts. Real doors,
+ // roof terraces, narrow stair cores and hard cover — never solid fake boxes.
+ const FINAL_EXCHANGES=Object.freeze([
+  {id:'WEST-EXCHANGE',dx:-17,dz:9},
+  {id:'EAST-EXCHANGE',dx:17,dz:-7}
+ ]);
+ for(const station of FINAL_EXCHANGES){
+  cityGroup='exchange-'+station.id;
+  const x=c+station.dx,z=c+station.dz,x0=x-4,x1=x+4,z0=z-4,z1=z+4;
+  // The roof is split into four non-overlapping plates around a real slit.
+  // The slit removes the overhead volume throughout the steep stair flight.
+  slab(x0,z0,x+1.65,z1,5,'deck');
+  slab(x+3.15,z0,x1,z1,5,'deck');
+  slab(x+1.65,z0,x+3.15,z-3.50,5,'deck');
+  slab(x+1.65,z+3.50,x+3.15,z1,5,'deck');
+  for(const sx of [-1,1])for(const sz of [-1,1]){
+   const X=x+sx*3.64,Z=z+sz*3.64;
+   add('pylon',X-.24,0,Z-.24,X+.24,8.10,Z+.24);
+  }
+  // Ground-level open archways facing both streets.
+  for(const Z of [z0,z1-.28]){
+   add('facade',x0+.30,.08,Z,x-1.70,3.70,Z+.28);
+   // North entry also opens directly into the ascending stair lane.
+   // A narrow right-side wing here would block the first tread and trap
+   // the 46cm-diameter player body before they can climb.
+   if(Z>z) add('facade',x+1.70,.08,Z,x1-.30,3.70,Z+.28);
+   add('girder',x0+.30,3.72,Z,x1-.30,4.46,Z+.28);
+  }
+  // Half-height engineering shutters and roofside posts give silhouette
+  // without enclosing the street-level access or blocking line of sight.
+  for(const X of [x0,x1-.28])for(const side of [-1,1]){
+   const A=side<0?z0+.35:z+1.25,B=side<0?z-1.25:z1-.35;
+   add('facade',X,.08,A,X+.28,2.6,B);
+  }
+  // Twenty-five real risers, total 5m, each 20cm rise and 28cm run.
+  // Underlying ground remains free, and the final tread meets roof plate.
+  for(let i=0;i<25;i++){
+   const a=z-3.50+i*.28,b=a+.28;
+   add('stair',x+1.75,(i+1)*.20-.18,a,
+     x+3.05,(i+1)*.20,b,.055);
+  }
+  // Low armored cashier counters and machinery alcoves below.
+  add('console',x-3.15,0,z-1.0,x-2.05,1.22,z+1.0,.13);
+  add('cargo',x-2.90,0,z+2.08,x-1.70,1.45,z+2.88);
+  add('locker',x-2.75,0,z-3.12,x-1.95,1.85,z-2.22);
+  // Roof turrets are waist-high cover, not an enclosed ceiling.
+  add('barricade',x-3.45,5.03,z-2.85,x-.75,6.10,z-2.49);
+  add('barricade',x-3.45,5.03,z+2.49,x-.75,6.10,z+2.85);
+  add('canopy',x-3.38,7.65,z-1.45,x-.45,8.0,z+1.45,.09);
+  add('sign',x-2.2,3.16,z0-.18,x+1.0,3.42,z0-.05,.50);
+ }
+ // STAGE154: two authored service districts expand the city without
+ // obstructing the previous 14 buildings or the 16.6m+ Leviathan flight.
+ // Repair depot: two 3m storeys and a walkable link to the WEST shipyard at 6m.
+ // Signal station: two 4m storeys and an 8m rooftop gun position.
+ const FINAL_ANNEXES=Object.freeze([
+  {id:'WEST-REPAIR',dx:-16,dz:-4,w:7,d:10,storey:3,levels:2,steps:15},
+  {id:'EAST-CONTROL',dx:24,dz:-5,w:6,d:8,storey:4,levels:2,steps:20}
+ ]);
+ for(const station of FINAL_ANNEXES){
+  cityGroup='annex-'+station.id;
+  const x=c+station.dx,z=c+station.dz,w=station.w,d=station.d;
+  const x0=x-w/2,x1=x+w/2,z0=z-d/2,z1=z+d/2;
+  const storey=station.storey,top=storey*station.levels;
+  const slit=.78,outer=w/2-.35,inner=outer-1.52;
+  const long=d/2-1.15,n=station.steps,rise=storey/n,step=long*2/n;
+  // Four full-height load-bearing corner frames.
+  for(const sx of [-1,1])for(const sz of [-1,1]){
+   const px=x+sx*(w/2-.32),pz=z+sz*(d/2-.32);
+   add('pylon',px-.24,0,pz-.24,px+.24,top+.55,pz+.24);
+  }
+  for(let lev=0;lev<2;lev++){
+   const y=lev*storey;
+   // North/south double-sided doors with large horizontal headers.
+   for(const Z of [z0,z1-.30]){
+    add('facade',x0+.35,y+.05,Z,x-1.75,y+storey-.93,Z+.30);
+    add('facade',x+1.75,y+.05,Z,x1-.35,y+storey-.93,Z+.30);
+    add('girder',x0+.35,y+storey-.57,Z,x1-.35,y+storey-.26,Z+.30);
+   }
+   // Broad wall windows on both street façades.
+   for(const X of [x0,x1-.30]){
+    add('facade',X,y+.08,z0+.35,X+.30,y+1.15,z-1.55);
+    add('facade',X,y+.08,z+1.55,X+.30,y+1.15,z1-.35);
+    add('girder',X,y+storey-.66,z0+.35,X+.30,y+storey-.28,z1-.35);
+   }
+   // One side is an equipment workshop and the other is a small control bay;
+   // never put furniture across the two pedestrian stair lanes.
+   add('console',x-.68,y,z-1.30,x+.68,y+1.04,z-.66,.09);
+   add('locker',x-.62,y,z+1.34,x+.62,y+1.48,z+2.05);
+   add('sign',x-1.25,y+storey-.95,z0-.13,x+1.25,y+storey-.70,z0-.01,.42);
+  }
+  // The +storey mezzanine has a slit above the first stair on the east;
+  // the top floor has a different slit above the west stair. No duplicate
+  // coplanar upper faces and no solid ceiling over the advancing head.
+  slab(x0,z0,x+inner,z1,storey,'deck');
+  slab(x+outer,z0,x1,z1,storey,'deck');
+  slab(x+inner,z0,x+outer,z-long,storey,'deck');
+  slab(x+inner,z+long,x+outer,z1,storey,'deck');
+  slab(x0,z0,x-outer,z1,top,'deck');
+  slab(x-inner,z0,x1,z1,top,'deck');
+  slab(x-outer,z0,x-inner,z-long,top,'deck');
+  slab(x-outer,z+long,x-inner,z1,top,'deck');
+  // Physically real low-riser switchback flights (20cm). Ascending lower
+  // stair travels north to south, upper stair travels south to north.
+  for(let i=0;i<n;i++){
+   const a=z-long+i*step,b=a+step,yy=(i+1)*rise;
+   add('stair',x+inner,yy-.18,a,x+outer,yy,b,.06);
+   const ra=z+long-(i+1)*step,rb=ra+step,uy=storey+(i+1)*rise;
+   add('stair',x-outer,uy-.18,ra,x-inner,uy,rb,.06);
+  }
+  // No fake stairs or occluded cut-throughs. Roof stays open for a broad
+  // firing terrace, with its small real stair slit preserved.
+  for(const X of [x0,x1-.24]){
+   add('edge',X,top+.07,z0+.35,X+.24,top+.88,z-1.1,.11);
+   // West roof railing has a true doorway for the shipyard sky bridge.
+   // A continuous railing here previously trapped the player on the roof.
+   const northEnd=station.id==='WEST-REPAIR'&&X===x0?z+2.7:z1-.35;
+   add('edge',X,top+.07,z+1.1,X+.24,top+.88,northEnd,.11);
+  }
+  if(station.id==='WEST-REPAIR'){
+   // Metal connection from the 6m roof of the annex to the REAL first
+   // floor of the west shipyard. It meets both decks at their edges rather
+   // than overlaying their upper surfaces (old mobile z-fighting defect).
+   cityGroup='repair-sky-link';
+   const B=c-27,A=x0,zz=z+long+.12;
+   add('skyway',B,top-.30,zz-.52,A,top,zz+.52,.06);
+   add('edge',B,top+.06,zz-.68,A,top+.86,zz-.54,.09);
+   add('edge',B,top+.06,zz+.54,A,top+.86,zz+.68,.09);
+   cityGroup='annex-'+station.id;
+   // Ground-side machine room with proper shoulder-height cover.
+   add('cargo',x-1.35,0,z+.2,x-.30,1.35,z+1.23);
+  }else{
+   // Higher command post, distinct silhouette and a shaded gun balcony.
+   add('canopy',x-.95,top+3.3,z+1.65,x+.95,top+3.54,z+2.35,.16);
+   add('barricade',x-.90,top+.04,z+2.66,x+.90,top+1.15,z+2.90,.08);
+   add('sign',x-.96,top+1.80,z1-.10,x+.96,top+2.22,z1+.02,.48);
+  }
+ }
+ cityGroup='skyworks';
+ // Four sky streets between the huge buildings, with player-width decks.
+ // These bridges are end-to-end with tower floors, not overlapping them.
+ for(const side of [-1,1]){
+  const zz=c+side*34;
+  // North/south monumental cross-city boulevards, elevation 24m.
+  slab(c-8,zz-1.85,c+8,zz+1.85,24,'skyway');
+  for(const [a,b] of [[c-8,c-6],[c+6,c+8]]){
+   beam(a,zz-2.03,b,zz-1.85,24.22,'edge');
+   beam(a,zz+1.85,b,zz+2.03,24.22,'edge');
+  }
+  const xx=c+side*34;
+  // Western/eastern sky streets linking two corner towers at 18m.
+  slab(xx-1.85,c-24,xx+1.85,c-11.5,18,'skyway');
+  slab(xx-1.85,c+11.5,xx+1.85,c+24,18,'skyway');
+  for(const [a,b] of [[c-24,c-11.5],[c+11.5,c+24]]){
+   beam(xx-2.03,a,xx-1.85,b,18.22,'edge');
+   beam(xx+1.85,a,xx+2.03,b,18.22,'edge');
+  }
+ }
+ // Elevated transverse observation galleries link the north/south docks.
+ // They have open tops and leave all space around the boss' 17.5–19m orbit.
+ for(const side of [-1,1]){
+  const zz=c+side*34;
+  // Separate 12m gallery level across the central gap, below 24m road.
+  slab(c-8,zz-1.55,c+8,zz+1.55,12,'skyway');
+ }
+ // STAGE155: BRIDGE FINISHING / NAVIGATION LANGUAGE. These elements
+ // are structural, lit details on the OUTER edges of existing walkable decks.
+ // They don't overlay floor surfaces (mobile z-fighting), close doorways,
+ // fill stairs or intrude into the Leviathan's protected air corridor.
+ const bridgeRailX=(id,z,x0,x1,y,half,side)=>{
+  cityGroup='bridge-finish-'+id;
+  const outside=z+side*(half+.20),lo=outside-.12,hi=outside+.12;
+  // The 12m gallery has a CENTRAL public entry from each terminal:
+  // leave a 4.4m gap in the outer rail, otherwise the walking route
+  // from the terminal roof would be trapped behind a pretty fence.
+  const outerTerminal=id.includes('-12-')&&
+    ((id.startsWith('north')&&side<0)||(id.startsWith('south')&&side>0));
+  if(outerTerminal){
+   const center=(x0+x1)/2;
+   add('edge',x0+.72,y+.12,lo,center-2.2,y+1.02,hi,.09);
+   add('edge',center+2.2,y+.12,lo,x1-.72,y+1.02,hi,.09);
+  }else add('edge',x0+.72,y+.12,lo,x1-.72,y+1.02,hi,.09);
+  // Two deliberately spaced structural uprights. Solid, no fake decor.
+  for(const xx of [x0+1.4,x1-1.4]){
+   add('pylon',xx-.11,y+.13,lo-.03,xx+.11,y+1.60,hi+.03);
+   add('sign',xx-.26,y+1.61,lo-.035,xx+.26,y+1.78,hi+.035,.58);
+  }
+  // Slender under-deck strengthening beam, below the existing platform;
+  // its upper face is NOT in the plane of the walkway.
+  add('girder',x0+1.15,y-.75,lo,x1-1.15,y-.36,hi,.06);
+ };
+ const bridgeRailZ=(id,x,z0,z1,y,half,side)=>{
+  cityGroup='bridge-finish-'+id;
+  const outside=x+side*(half+.20),lo=outside-.12,hi=outside+.12;
+  add('edge',lo,y+.12,z0+.70,hi,y+1.02,z1-.70,.09);
+  for(const zz of [z0+1.4,z1-1.4]){
+   add('pylon',lo-.03,y+.13,zz-.11,hi+.03,y+1.60,zz+.11);
+   add('sign',lo-.035,y+1.61,zz-.26,hi+.035,y+1.78,zz+.26,.58);
+  }
+  add('girder',lo,y-.75,z0+1.15,hi,y-.36,z1-1.15,.06);
+ };
+ for(const sign of [-1,1]){
+  const z=c+sign*34;
+  // Public 12m interchange: two guarded sides, kept safely BELOW boss feet.
+  for(const side of [-1,1])bridgeRailX((sign<0?'north':'south')+'-12-'+side,
+   z,c-8,c+8,12,1.55,side);
+  // Upper 24m boulevard: only the HULLSIDE rail, outside the boss' wing
+  // envelope. Inner edge stays open for aerial evasions, just as before.
+  bridgeRailX((sign<0?'north':'south')+'-24',z,c-5.75,c+5.75,24,1.85,sign);
+  // Repeated low mass below the 12m skyway reads as a suspension frame,
+  // without adding a ceiling or impairing the roof-to-gallery stairs.
+  cityGroup='bridge-finish-'+(sign<0?'north':'south')+'-under';
+  for(const xx of [c-4.2,c+4.2]){
+   add('girder',xx-.28,11.18,z-1.28,xx+.28,11.57,z+1.28,.045);
+  }
+  // Side-city 18m links: external guard only; don't close the inner-facing
+  // anti-Leviathan sightlines or bring solids into the flight envelope.
+  const x=c+sign*34;
+  for(const [z0,z1] of [[c-24,c-11.5],[c+11.5,c+24]])
+   bridgeRailZ((sign<0?'west':'east')+'-'+(z0<c?'north':'south'),
+    x,z0,z1,18,1.85,sign);
+ }
+ // Service interchanges share this visual language, but keep the
+ // entire human/robot walking width free. All details sit OUTSIDE the lanes.
+ cityGroup='bridge-finish-repair-transfer';
+ const repairZ=c-4+3.85+.12;
+ add('girder',c-25.0,5.13,repairZ+.70,c-21.0,5.48,repairZ+.83,.08);
+ add('pylon',c-23.0,6.02,repairZ+.78,c-22.78,7.40,repairZ+.98,.10);
+ add('sign',c-23.22,7.42,repairZ+.76,c-22.56,7.67,repairZ+1.0,.56);
+ for(const sign of [-1,1]){
+  cityGroup='bridge-finish-'+(sign<0?'north':'south')+'-transfer';
+  const zz=c+sign*34;
+  // Visible exit marker off the east side of the 8m roof turn-back;
+  // player takes x=c+1 / c-1, so the marker x=c+2.8 never fences it.
+  add('pylon',c+2.66,8.08,zz+sign*8.0,c+2.88,10.02,zz+sign*8.22,.12);
+  add('sign',c+2.50,10.05,zz+sign*7.98,c+3.04,10.32,zz+sign*8.24,.60);
+ }
+ // Resume the original grouping for the historical overhead ship trusses.
+ // Static culling groups must not accidentally be renamed by bridge trim.
+ cityGroup='skyworks';
+ // Huge suspension trusses above the skyline, but never through the boss.
+ for(const side of [-1,1]){
+  const z=c+side*35;
+  add('girder',c-23,39.65,z-.35,c+23,40.0,z+.35);
+  for(const xx of [c-23,c+23]){
+   add('pylon',xx-.32,36.5,z-.35,xx+.32,39.65,z+.35);
+  }
+ }
+ // A few substantial detached ground reactor bunkers, always outside the
+ // player's 10m-wide central starting and exit lanes.
+ for(const ox of [-26,26])for(const oz of [-13,13]){
+  const x=c+ox,z=c+oz;
+  // Stage155: the north end of the eastern reactor bunker used to leave
+  // only 60cm before EAST-CONTROL's front door, too tight for a 46cm robot.
+  // Recess this one bunker face by 60cm to create a real public approach.
+  add('cargo',x-3.2,0,z-3.4,x+3.2,3.4,z+(ox===26&&oz===-13?2.8:3.4));
+  add('pylon',x-3.5,3.4,z-3.7,x+3.5,4.12,z+3.7);
+  add('reactor',x-1.15,4.14,z-1.15,x+1.15,6.2,z+1.15,.28);
+ }
+ // STAGE146: coherent inhabited districts. Unlike the Stage145 experimental
+ // build, these additions are deliberately separated from entrances, the
+ // spiral cores, the boss' flight volume and existing floor plates.
+ // New objects use the same collidable/visible AABBs in both renderers.
+ cityGroup='ship-city-services';
+ const safePart=(kind,x0,y0,z0,x1,y1,z1,em=0)=>{
+  if(x1-x0<.035||y1-y0<.035||z1-z0<.035)return false;
+  // Never place a new coplanar upper face over any authored architecture.
+  // This is the exact Stage144 mobile z-fighting acceptance invariant.
+  for(const p of parts){const b=p.box;
+   if(Math.abs(b[4]-y1)<.0009&&
+    Math.min(x1,b[3])-Math.max(x0,b[0])>.003&&
+    Math.min(z1,b[5])-Math.max(z0,b[2])>.003)return false;
+  }
+  add(kind,x0,y0,z0,x1,y1,z1,em);
+  return true;
+ };
+ const stairRoutes=[];
+ // 10 fully physical 6 m entrance stair flights. Real 23 cm increments are
+ // beneath the player's .245 m step limit, not impossible 1 m risers.
+ // A flight touches an open facade and its first-floor ring at exactly y=6.
+ // Keeping each tread in its own horizontal interval avoids overlapping tops.
+ for(const spec of FINAL_CITY_TOWERS){
+  cityGroup='stairs-'+spec.id;
+  const x=c+spec.dx,z=c+spec.dz,st=26,run=13,rise=6/st;
+  // Citadel approaches are constrained by adjacent shipyards and docks.
+  // A radial ramp would pass THROUGH those buildings. Lay its approach
+  // parallel to the south/north entrance, then make a 90-degree landing.
+  if(spec.role==='citadel'){
+   const approachZ=z+(spec.dz<0?spec.d/2+3.75:-spec.d/2-3.75);
+   const arrivalX=x+(spec.dx<0?2.35:-2.35);
+   const farX=arrivalX+(spec.dx<0?-run:run),dir=spec.dx<0?1:-1;
+   for(let k=0;k<st;k++){
+    const a=farX+dir*k*run/st,b=farX+dir*(k+1)*run/st;
+    safePart('stair',Math.min(a,b),0,approachZ-.72,Math.max(a,b),
+     (k+1)*rise,approachZ+.72,.055);
+   }
+   // Landing joins the existing y=6 building floor with exactly shared edge,
+   // NEVER a second floor drawn on top of the first one.
+   const wallZ=z+(spec.dz<0?spec.d/2:-spec.d/2);
+   const landingZ0=Math.min(wallZ,approachZ+.72),landingZ1=Math.max(wallZ,approachZ-.72);
+   safePart('skyway',arrivalX-.72,5.7,landingZ0,arrivalX+.72,6,landingZ1,.08);
+   stairRoutes.push({id:spec.id,axis:'x',door:arrivalX,far:farX,mid:approachZ,step:rise,steps:st});
+  }else{
+   const axis=spec.role==='shipyard'?'x':'z';
+   const door=axis==='x'?x+(spec.dx<0?spec.w/2:-spec.w/2):
+    z+(spec.dz<0?spec.d/2:-spec.d/2);
+   const outward=axis==='x'?(spec.dx<0?1:-1):(spec.dz<0?1:-1);
+   const far=door+outward*run;
+   const stairCenter=(axis==='x'?z:x)+(axis==='x'?2.35:(spec.dx<0?2.35:-2.35));
+   for(let k=0;k<st;k++){
+    const a=far-outward*(k+1)*run/st,b=far-outward*k*run/st;
+    const y=(k+1)*rise;
+    if(axis==='x')safePart('stair',Math.min(a,b),0,stairCenter-.72,Math.max(a,b),y,stairCenter+.72,.055);
+    else safePart('stair',stairCenter-.72,0,Math.min(a,b),stairCenter+.72,y,Math.max(a,b),.055);
+   }
+   stairRoutes.push({id:spec.id,axis,center:stairCenter,door,far,step:rise,steps:st});
+  }
+  // Low, glowing wayfinding over the OPEN street-level doors. Above the
+  // player's 1.95 m head and below the 6 m deck.
+  const sideZ=z+(spec.dz<0?spec.d/2:-spec.d/2);
+  safePart('sign',x-1.7,4.10,sideZ-.17,x+1.7,4.34,sideZ+.17,.7);
+  // Alternating industrial interior stations on 3 landable tiers. Their
+  // footprints stay in the four real walking rings, not the lift void.
+  for(let level=1;level<Math.min(4,spec.levels);level++){
+   const y=level*6;
+   const cornerX=x-spec.w/2+1.9,cornerZ=z-spec.d/2+1.9;
+   safePart('console',cornerX,y,cornerZ,cornerX+1.45,y+1.22,cornerZ+1.85,.26);
+   safePart('sign',cornerX+.15,y+1.24,cornerZ+.20,cornerX+1.30,y+1.40,cornerZ+1.60,.83);
+  }
+ }
+ cityGroup='ship-city-boulevards';
+ // Roofed cross-dock galleries: real 3.5m headroom, no added floor laid
+ // over the existing 12/24m skyways. Landing floors already belong to Stage144.
+ for(const sign of [-1,1]){
+  const zz=c+sign*34;
+  for(const xx of [c-6,c+6]){
+   safePart('pylon',xx-.16,24.05,zz-1.52,xx+.16,27.35,zz-1.23);
+   safePart('pylon',xx-.16,24.05,zz+1.23,xx+.16,27.35,zz+1.52);
+  }
+  // Two separated roof trusses do not create overlapping planar strips.
+  safePart('canopy',c-7,27.35,zz-1.33,c,27.66,zz+1.33,.18);
+  safePart('canopy',c,27.35,zz-1.33,c+7,27.66,zz+1.33,.18);
+  // A landmark beacon at the side of each sky street, visibly different
+  // from the ordinary black platform props.
+  safePart('reactor',c-1.0,27.69,zz-.52,c+1.0,28.36,zz+.52,.52);
+ }
+ cityGroup='ship-city-ground';
+ // Four compact service districts outside the 6m central emergency lane.
+ // Their roof heights deliberately differ, keeping coplanar faces apart.
+ for(const sx of [-1,1])for(const sz of [-1,1]){
+  const x=c+sx*6.1,z=c+sz*17.5,w=3.6,d=4.2;
+  safePart('cargo',x-w/2,0,z-d/2,x+w/2,3.43,z+d/2);
+  safePart('reactor',x-.52,3.45,z-.52,x+.52,4.22,z+.52,.45);
+  safePart('pylon',x+sx*2.25,0,z-1.22,x+sx*2.53,4.8,z-1.0);
+ }
+ // Loading yards near the central spine: short, navigable cargo piles,
+ // maintenance transformers and protected line-of-fire corners.
+ for(const side of [-1,1])for(const k of [-1,1]){
+  const x=c+side*10.2,z=c+k*4.7;
+  safePart('cargo',x-2.0,0,z-1.15,x+2.0,1.84,z+1.15);
+  safePart('console',x-1.4,1.85,z-.65,x+1.4,2.25,z+.65,.17);
+ }
+ // Subtle district-facing dock pylons. All signs are attached to buildings,
+ // never to the central 3D corridor used by the Leviathan.
+ cityGroup='ship-city-lights';
+ for(const spec of FINAL_CITY_TOWERS){
+  const x=c+spec.dx,z=c+spec.dz,w=spec.w,d=spec.d;
+  for(const sign of [-1,1]){
+   safePart('sign',x+sign*(w/2-.80)-.10,11.20,z-1.60,
+    x+sign*(w/2-.80)+.10,11.52,z+1.60,.54);
+  }
+ }
+
+ // STAGE148: REAL compact helical staircases between ALL STOREYS in all
+ // ten buildings. Four 90-degree flights / 28 risers per 6m revolution.
+ // Rise 6/28 = 0.214286m < 0.245m player step cap. Square spiral is used
+ // deliberately: the engine's AABB physics also draws exactly the geometry
+ // it collides with. It is not a visual curve with invisible flat stairs.
+ for(const spec of FINAL_CITY_TOWERS){
+  cityGroup='spiral-'+spec.id;
+  const x=c+spec.dx,z=c+spec.dz;
+  const rise=6/28,lo=-3.10,hi=3.10,inner=1.75;
+  const segment=2*inner/7;
+  for(let level=0;level<spec.levels;level++){
+   const base=6*level;
+   // Southwest starting platform is either ground/floor or previous flight.
+   // South run: west to east.
+   for(let k=0;k<7;k++){
+    const x0=x-inner+k*segment,x1=x0+segment;
+    add('stair',x0,base+(k+1)*rise-.19,z+inner,x1,base+(k+1)*rise,z+hi);
+   }
+   add('landing',x+inner,base+7*rise-.28,z+inner,x+hi,base+7*rise,z+hi);
+   // East run: south to north.
+   for(let k=0;k<7;k++){
+    const z1=z+inner-k*segment,z0=z1-segment;
+    add('stair',x+inner,base+(8+k)*rise-.19,z0,x+hi,base+(8+k)*rise,z1);
+   }
+   add('landing',x+inner,base+14*rise-.28,z+lo,x+hi,base+14*rise,z-inner);
+   // North run: east to west.
+   for(let k=0;k<7;k++){
+    const x1=x+inner-k*segment,x0=x1-segment;
+    add('stair',x0,base+(15+k)*rise-.19,z+lo,x1,base+(15+k)*rise,z-inner);
+   }
+   add('landing',x+lo,base+21*rise-.28,z+lo,x-inner,base+21*rise,z-inner);
+   // West run: north to south, ending at the next real building floor.
+   for(let k=0;k<7;k++){
+    const z0=z-inner+k*segment,z1=z0+segment;
+    add('stair',x+lo,base+(22+k)*rise-.19,z0,x-inner,base+(22+k)*rise,z1);
+   }
+   add('landing',x+lo,base+5.72,z+inner,x-inner,base+6,z+hi);
+   // Minimal bannisters on the outer side: NOT across the walking path.
+   // Only at 90-degree corners, with no collision at the tread centreline.
+   for(const [dx,dz] of [[-3.16,2.45],[2.45,3.16],[3.16,-2.45],[-2.45,-3.16]]){
+    add('edge',x+dx-.07,base+1.8,z+dz-.07,
+      x+dx+.07,base+2.25,z+dz+.07,.04);
+   }
+  }
+ }
+ // Elevated gun-decks from Stage147 remain physically accessible from
+ // the new spiral 18m floor; the Leviathan's central orbit is unobstructed.
+ for(const spec of FINAL_CITY_TOWERS.filter(t=>t.role==='citadel')){
+  cityGroup='lookout-'+spec.id;
+  const x=c+spec.dx,z=c+spec.dz,inward=spec.dz<0?1:-1;
+  const edgeZ=z+inward*spec.d/2,endZ=edgeZ+inward*3.65;
+  const loZ=Math.min(edgeZ,endZ),hiZ=Math.max(edgeZ,endZ);
+  add('skyway',x-2.65,17.65,loZ,x+2.65,17.96,hiZ,.06);
+  for(const sx of [-1,1]){
+   const xx=x+sx*2.35;
+   add('edge',xx-.10,18.02,loZ+.35,xx+.10,18.85,hiZ-.35,.12);
+  }
+  const closeZ=edgeZ+inward*2.75;
+  add('canopy',x-2.85,21.15,closeZ-.30,x+2.85,21.40,closeZ+.30,.18);
+ }
+ // Real mid-height ground cover. Broken wall corners, cargo stacks and
+ // service cabinets create safe choices without turning streets into mazes.
+ cityGroup='ground-combat-cover';
+ for(const sx of [-1,1])for(const sz of [-1,1]){
+  for(const zz of [7.5,15.5,23.5]){
+   const x=c+sx*(zz<10?9.5:zz<20?12.5:17.0),z=c+sz*zz;
+   add('barricade',x-1.8,0,z-1.1,x+1.8,1.48,z-.72);
+   add('barricade',x+sx*1.50,0,z-.72,
+     x+sx*1.50+.34,1.48,z+1.6);
+   add('cargo',x-sx*1.0-.62,0,z+.60,x-sx*1.0+.62,1.94,z+1.70);
+  }
+ }
+ // Long side-street cover near ground bosses, without touching their spawn
+ // locations at (c-22,c-8) and (c+22,c+12).
+ for(const xx of [-23,23])for(const zz of [-20,20]){
+  const x=c+xx,z=c+zz;
+  add('cargo',x-2.0,0,z-1.0,x+2.0,1.8,z+1.0);
+  add('console',x-1.4,1.84,z-.72,x+1.4,2.14,z+.72,.06);
+ }
+ // Stage149: extra street furniture and small crossfire nests give the
+ // player more deliberate ground choices while keeping the central lanes
+ // readable and fully connected.
+ for(const sx of [-1,1])for(const sz of [-1,1]){
+  const x=c+sx*14,z=c+sz*14;
+  add('cargo',x-1.10,0,z-.92,x+1.10,1.56,z+.92);
+  add('barricade',x-2.15,0,z+sz*.95,x+.65,1.18,z+sz*1.30);
+  add('barricade',x+sx*.95,0,z-2.15,x+sx*1.30,1.18,z+.65);
+ }
+ for(const sx of [-1,1]){
+  const x=c+sx*28;
+  for(const zOff of [-17,0,17]){
+   const z=c+zOff;
+   add('console',x-.92,0,z-.64,x+.92,1.18,z+.64,.05);
+   add('cargo',x-1.18,1.22,z-.46,x+1.18,1.86,z+.46);
+  }
+ }
+ // Stage150: curated tactical strongpoints. All these obstacles are REAL
+ // collidable volumes and stop hitscan/rockets. Do not place an obstacle on a
+ // landing, inside a building doorway, across the boss spawn or in the
+ // central entry-to-portal corridor. Candidate sites are checked against all
+ // existing ground-level architecture so there is no hidden clipping.
+ cityGroup='ground-tactical-pockets';
+ const pocketCandidates=[
+  [-34,-14],[34,14],[-18,18],[18,-18],
+  [-10,-22],[10,22],[-34,14],[34,-14],
+  [-18,-18],[18,18],[-10,22],[10,-22]
+ ];
+ let pocketCount=0;
+ for(const [ox,oz] of pocketCandidates){
+  if(pocketCount>=12)break;
+  const X=c+ox,Z=c+oz;
+  if(Math.abs(ox)<6 ||
+     Math.hypot(ox+22,oz+8)<5.5 || Math.hypot(ox-22,oz-12)<5.5)continue;
+  const clear=parts.every(p=>{
+   const b=p.box;
+   if(b[1]>=2.05 || b[4]<=0)return true;
+   return b[3]<=X-2.15 || b[0]>=X+2.15 ||
+          b[5]<=Z-2.15 || b[2]>=Z+2.15;
+  });
+  if(!clear)continue;
+  // A steel shield in front and a short angled return form a genuine
+  // L-shaped fighting pocket. The back remains open for flanking / retreat.
+  const sx=ox<0?-1:1,sz=oz<0?-1:1;
+  add('barricade',X-1.62,0,Math.min(Z+sz*.86,Z+sz*1.14),
+    X+1.62,1.64,Math.max(Z+sz*.86,Z+sz*1.14));
+  add('barricade',Math.min(X+sx*1.33,X+sx*1.61),0,
+    Math.min(Z-sz*1.20,Z+sz*.86),
+    Math.max(X+sx*1.33,X+sx*1.61),1.43,
+    Math.max(Z-sz*1.20,Z+sz*.86));
+  add('cargo',X-sx*.84-.42,0,Z-sz*.66-.40,
+    X-sx*.84+.42,1.05,Z-sz*.66+.40);
+  pocketCount++;
+ }
+ // Stage156 — physically usable lower-deck backstreets. Each site is
+ // independent, opens into a genuine public lane, and uses no full ceiling.
+ // Curated candidate grid + clearance testing prevents overlap with existing
+ // stair exits, rooms, boss spawns and the main north-south arterial route.
+ cityGroup='lower-alley-districts';
+ const lowerSites=[],throughSites=[],offsetX=[];
+ // Scan actual ground clearance rather than assuming large empty tiles in an
+ // already crowded district. Two-metre scan spacing; placed sites must stay
+ // >=5.35m apart and leave real approach clearance for the player/enemies.
+ const offsetZ=[];
+ for(let v=-40;v<=40;v+=2){offsetX.push(v);offsetZ.push(v);}
+ const noBuild=[
+  [0,-36,6],[0,42,6],[-22,-8,7],[20,12,7],
+  ...FINAL_CITY_TOWERS.flatMap(spec=>[
+   [spec.dx,spec.dz-spec.d/2-2.1,3.0],
+   [spec.dx,spec.dz+spec.d/2+2.1,3.0],
+   [spec.dx-spec.w/2-2.1,spec.dz,2.5],
+   [spec.dx+spec.w/2+2.1,spec.dz,2.5]
+  ]),
+  [-17,4.4,3],[17,-11.6,3],[-16,-10,3],[24,-10,3]
+ ];
+ const ALLEY_HALF=2.14;
+ const turn=(u,v,r)=>r===0?[u,v]:r===1?[-v,u]:r===2?[-u,-v]:[v,-u];
+ const block=(kind,X,Z,u0,v0,u1,v1,y0,y1,r,em=0)=>{
+  const corners=[turn(u0,v0,r),turn(u0,v1,r),turn(u1,v0,r),turn(u1,v1,r)];
+  const xs=corners.map(p=>p[0]),zs=corners.map(p=>p[1]);
+  add(kind,X+Math.min(...xs),y0,Z+Math.min(...zs),
+      X+Math.max(...xs),y1,Z+Math.max(...zs),em);
+ };
+ for(let iz=0;iz<offsetZ.length;iz++)for(let ix=0;ix<offsetX.length;ix++){
+  if(lowerSites.length>=34)break;
+  const ox=offsetX[ix],oz=offsetZ[iz],X=c+ox,Z=c+oz;
+  if(Math.abs(ox)<7 || Math.abs(oz)>40 || Math.abs(ox)>40)continue;
+  if(noBuild.some(([nx,nz,r])=>Math.hypot(nx-ox,nz-oz)<r+ALLEY_HALF))continue;
+  if(lowerSites.some(q=>Math.hypot(q.ox-ox,q.oz-oz)<5.55))continue;
+  const near=parts.some(p=>{
+   const b=p.box;
+   if(b[1]>3.4||b[4]<.05)return false;
+   return b[0]<X+ALLEY_HALF+.33 && b[3]>X-ALLEY_HALF-.33 &&
+          b[2]<Z+ALLEY_HALF+.33 && b[5]>Z-ALLEY_HALF-.33;
+  });
+  if(near)continue;
+  const r=(ix*3+iz*5)%4,type=(ix+iz*2)%4;
+  cityGroup=`lower-alley-${lowerSites.length}-${ox}-${oz}`;
+  // North (v=-2) is always the mouth; rotated variants open toward other
+  // streets. Side-walls are set back from the 2.7m clear interior channel.
+  // Stage157: alternate sites are transformed into TWO-EXIT walk-through
+  // service streets, rather than multiplying single-entrance dead ends.
+  // Same pre-cleared 4.28m footprint, no extra obstruction of public roads.
+  const through=lowerSites.length%2===0;
+  if(through){
+   // Parallel structural walls create entrances at BOTH v=-2.3 and v=+2.3.
+   // Center u=0 is kept completely clear for a full-size robot.
+   block('facade',X,Z,-2.04,-1.92,-1.75,1.92,0,2.88,r);
+   block('facade',X,Z,1.75,-1.92,2.04,1.92,0,2.72,r);
+   // Staggered full-physics cover at the margins allows flanking without
+   // shutting the 2.9m centre line or making a fake one-way shortcut.
+   block('barricade',X,Z,-1.65,-.68,-.90,.14,0,1.35,r);
+   block('barricade',X,Z,.90,.30,1.65,1.08,0,1.45,r);
+   block('cargo',X,Z,-1.60,1.20,-1.07,1.73,0,1.10,r);
+   throughSites.push({x:X,z:Z,ox,oz,rotation:r,group:cityGroup});
+  }else if(type===0){
+   block('facade',X,Z,-2.05,-1.92,-1.74,.95,0,2.80,r);
+   block('facade',X,Z,1.74,-.75,2.05,1.92,0,2.80,r);
+   block('barricade',X,Z,-1.62,1.64,.1,1.95,0,1.46,r);
+   block('cargo',X,Z,.85,1.10,1.55,1.70,0,1.75,r);
+  }else if(type===1){
+   block('facade',X,Z,-2.04,-1.95,-1.75,.70,0,2.70,r);
+   block('facade',X,Z,1.75,-.70,2.04,1.95,0,2.70,r);
+   block('barricade',X,Z,-.70,1.03,.90,1.28,0,1.26,r);
+   block('cargo',X,Z,-1.45,1.47,-.83,1.91,0,1.42,r);
+  }else if(type===2){
+   block('facade',X,Z,-2.04,-1.96,-1.74,1.92,0,2.86,r);
+   block('facade',X,Z,-1.74,1.64,.23,1.94,0,2.86,r);
+   block('barricade',X,Z,1.03,.72,1.95,1.04,0,1.50,r);
+   block('console',X,Z,-1.38,.85,-.59,1.31,0,1.20,r);
+  }else{
+   block('facade',X,Z,-2.04,-1.95,-1.75,1.94,0,2.85,r);
+   block('facade',X,Z,-1.75,1.66,.42,1.96,0,2.85,r);
+   block('cargo',X,Z,1.15,.75,1.82,1.42,0,1.80,r);
+   block('barricade',X,Z,.39,-.75,.65,.35,0,1.16,r);
+  }
+  block('sign',X,Z,-1.55,1.45,-.85,1.60,2.96,3.15,r,.34);
+  lowerSites.push({x:X,z:Z,ox,oz,rotation:r,type,group:cityGroup});
+ }
+ finalLowerAlleySitesCached=lowerSites;
+ finalThroughLaneSitesCached=throughSites;
+ return finalArenaPropsCached=parts;
+}
+
+function buildFinalMegaArena(){
+ mapSize=FINAL_ARENA_SIZE;const c=Math.floor(mapSize/2);
+ sectorStyle=17;sectorArchitecture='НЕБЕСНЫЙ РАЗЛОМ · ГОРОД НА КОРАБЛЕ';worldMapBoss=true;
+ const m=Array.from({length:mapSize},(_,z)=>Array.from({length:mapSize},(_,x)=>
+   x>=9&&x<mapSize-9&&z>=9&&z<mapSize-9?0:1));
+ // Perimeter promenades open four cardinal wings: no sealed rooms or maze
+ // choke-points; the playfield is 91×91 contiguous traversable floor tiles.
+ for(const side of [-1,1])for(const t of [-32,32]){
+  const x=c+side*41,z=c+t;
+  // A short forked guard position WITHOUT an isolated/restricted volume.
+  for(let dz=-2;dz<=2;dz++)for(let dx=-2;dx<=2;dx++)m[z+dz][x+dx]=0;
+ }
+ mapCells=m;
+ spawnX=c+.5;spawnZ=c-36+.5;
+ portal={x:c+.5,z:c+42.5};
+ mapRooms=[{x:c+.5,z:c+.5,w:77,h:77},
+  ...FINAL_SKY_ISLANDS.map(s=>({x:c+s.dx+.5,z:c+s.dz+.5,w:s.w,h:s.h}))];
+ mapFeatures=[{x:c+.5,z:c+.5,kind:3,phase:0}];
+ balconyPlans=[];balconySpecs=[];galleryPlans=[];gallerySpecs=[];
+ skyFeaturePlans=[];skyFeatureSpecs=[];midlevelPlans=[];midlevelSpecs=[];
+ landmarkPlans=[];landmarkSpecs=[];tacticalRisePlan=null;tacticalRiseSpecs=[];
+ tacticalZone=null;secondaryYard=null;bossApproachPlan=null;bossCourtPlan=null;
+ ordinaryCourtPlan=null;relayFortPlan=null;extractionCourtPlan=null;
+ heightCells=new Float32Array(mapSize*mapSize);
+ deckCells=new Float32Array(mapSize*mapSize);
+ stairStages=[];bridgeSpecs=[];skyDeckSpecs=[];
+ for(const s of FINAL_SKY_ISLANDS){
+  const x=c+s.dx,z=c+s.dz;
+  for(let dz=0;dz<s.h;dz++)for(let dx=0;dx<s.w;dx++){
+   const X=x+dx-Math.floor(s.w/2),Z=z+dz-Math.floor(s.h/2);
+   if(mapCells[Z]?.[X]===0)deckCells[Z*mapSize+X]=s.y;
+  }
+  skyDeckSpecs.push({x:x+.5,z:z+.5,y:s.y,radius:Math.max(s.w,s.h)/2,
+   airborneOnly:true});
+ }
+ navField=null;navClock=0;portalRouteField=null;
+ createWorldMesh(100);
+}
+
 function buildMap(level){
+  stage162Level=level;
+  if(level===100)return buildFinalMegaArena();
   mapSize=55+8*Math.min(2,Math.floor((level-1)/6));
   const center=Math.floor(mapSize/2),boss=level%5===0;
   worldMapBoss=boss;

@@ -75,7 +75,7 @@ function completeDevice(g,d){
    toast('ϟ ПЕРЕГРУЗКА ЗАПУЩЕНА · '+Math.ceil(m.surgeRemaining)+' СЕКУНД',1.6);
   }else toast('ϟ ЭНЕРГОСТАНЦИЯ · ЗАРЯД И ОХЛАЖДЕНИЕ',1.5);
  }else if(d.kind==='coil'){
-  g.score+=160;save.credits+=3;
+  g.score+=160;
   const m=g.mission;
   if(m?.type==='conduit'&&(m.coilIds||[]).includes(d.id)){
    m.coilsDisabled=Math.min(m.coilsRequired,(m.coilsDisabled||0)+1);
@@ -219,7 +219,7 @@ function damagePowerNode(node,amount,depth=0){
    if(exposure<=0)continue;
    const dist=Math.hypot(e.x-node.x,e.z-node.z,
     (Number.isFinite(e.feetY)?e.feetY:floorHeight(e.x,e.z))+1.0-center.y);
-   hurtEnemy(e,(node.type===0?115:56)*(1-.45*Math.min(1,dist/r))*exposure);
+   hurtEnemy(e,(node.type===0?115:56)*(1-.45*Math.min(1,dist/r))*exposure,{source:{kind:'blast',x:center.x,z:center.z,feetY:center.y-1.05}});
    if(node.type===1)e.stun=Math.max(e.stun,2.7*exposure);
   }
   const pd=Math.hypot(g.p.x-node.x,g.p.z-node.z,

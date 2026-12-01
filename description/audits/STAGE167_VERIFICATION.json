@@ -1,0 +1,59 @@
+{
+  "project": "NEON RIFT 3D",
+  "build": 167,
+  "base": 166,
+  "date": "2026-11-25",
+  "ordinary_bosses": 19,
+  "authored_wing_profiles": 19,
+  "authored_head_crests": 19,
+  "authored_chest_emblems_retained": 19,
+  "old_boss_body_rig_changed": false,
+  "combat_damage_physics_changed": false,
+  "enemy_behavior_changed": false,
+  "campaign_maps_changed": false,
+  "save_schema_changed": false,
+  "multiplayer_protocol_changed": false,
+  "leviathan_changed": false,
+  "source_modules_changed": [
+    "00-core-save.js (build label only)",
+    "07-robot-foundry-core.js",
+    "09-robot-foundry-artifacts.js",
+    "11-fallback-render.js"
+  ],
+  "new_node_geometry_assertions": 468,
+  "prior_stage_visual_assertions": {
+    "stage166": 445,
+    "stage165_materials": 220,
+    "stage165_renderer": 78
+  },
+  "previous_coverage_regression": {
+    "stage164_render_contract": 137,
+    "stage164_projectiles": 240,
+    "stage163_ecology": 2704,
+    "stage163_meshes": 35,
+    "stage163_vertical_ai": 9024,
+    "stage162_ceiling": 4688
+  },
+  "browser": {
+    "stage167_real_canvas_gallery_models": 38,
+    "stage167_distinct_alpha_silhouettes_at_sizes": [
+      24,
+      36,
+      56
+    ],
+    "distinct_silhouette_masks_per_size": 19,
+    "stage164_map_profiles": 18,
+    "stage160_checkpoint_checks": 484,
+    "stage162_save_upgrade_checks": 148,
+    "stage137_multiplayer_jetpack_checks": 120
+  },
+  "python_unit_tests_passed": 16,
+  "python_integrity_tests_passed": 10,
+  "checked_js_modules": 44,
+  "regression_commands_passed": 17,
+  "real_webgl_gpu_tested": false,
+  "physical_android_fps_tested": false,
+  "two_device_wan_pvp_tested": false,
+  "full_historical_regression_suite_completed": false,
+  "notes": "Canvas verified in Chromium; GPU arrays and selection contracts verified with Node. Hardware WebGL remains unverified."
+}

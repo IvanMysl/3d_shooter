@@ -1,0 +1,101 @@
+BUILD OK: 44 JS modules -> dist/game.js (1,182,864 bytes) and standalone index.html (1,274,446 bytes)
+SHA-256: 9369e63710e401956c8c0a3d1d055e4598b7bed2ae73dd4570894bffd1769071
+CHECK OK: 44 JS modules -> dist/game.js (1,182,864 bytes) and standalone index.html (1,274,446 bytes)
+SHA-256: 9369e63710e401956c8c0a3d1d055e4598b7bed2ae73dd4570894bffd1769071
+test_changes_propagate_and_stale_build_is_detected (__main__.ModularIntegrity.test_changes_propagate_and_stale_build_is_detected) ... ok
+test_dev_uses_all_local_assets_in_order (__main__.ModularIntegrity.test_dev_uses_all_local_assets_in_order) ... ok
+test_each_css_segment_balanced (__main__.ModularIntegrity.test_each_css_segment_balanced) ... ok
+test_each_js_segment_parses_in_original_closure (__main__.ModularIntegrity.test_each_js_segment_parses_in_original_closure) ... ok
+test_every_module_is_in_manifest_once (__main__.ModularIntegrity.test_every_module_is_in_manifest_once) ... ok
+test_javaScript_bundle_exactly_matches_parts (__main__.ModularIntegrity.test_javaScript_bundle_exactly_matches_parts) ... ok
+test_launchers_share_exact_dom_ids (__main__.ModularIntegrity.test_launchers_share_exact_dom_ids) ... ok
+test_nested_script_closer_rejected (__main__.ModularIntegrity.test_nested_script_closer_rejected) ... ok
+test_new_unlisted_modules_cannot_go_missing_silently (__main__.ModularIntegrity.test_new_unlisted_modules_cannot_go_missing_silently) ... ok
+test_standalone_has_all_assets_inline (__main__.ModularIntegrity.test_standalone_has_all_assets_inline) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 9.242s
+
+OK
+................
+----------------------------------------------------------------------
+Ran 16 tests in 10.519s
+
+OK
+Stage170 elevated robot attachment and telegraph anchors: 41087 PASS
+Stage169 opaque debris visual lifetime: 105 PASS
+Stage168 BRDF/Fresnel stability contract: 16 PASS
+{"stage":167,"checks":468,"uniqueSilhouettes":19,"uniqueTextures":19,"uniqueGpuMeshes":19,"legacyBosses":19,"leviathanUnchanged":true}
+{"stage":166,"assertions":445,"emblems":19,"bossMeshes":19,"fullVertices":{"min":2364,"max":3408},"testedIntactAndBroken":38,"legacyBosses":19,"leviathanUnchanged":true}
+{"build":165,"checks":220,"uniqueBosses":19,"palettes":19,"fullVertices":{"min":2364,"max":3408},"checkpointLegacy":true,"leviathanUnmodified":true}
+{"build":165,"rendererChecks":78,"fullBossModels":19,"liteBossModels":19,"leviathanMesh":true}
+{"build":164,"checks":137,"airframes":8,"legacyDrone":true}
+{"checks":240,"types":{"kestrel":"PASS","cinderwing":"PASS","aegisfly":"PASS","prismray":"PASS","sickle":"PASS","mantaray":"PASS","zenith":"PASS","nightjar":"PASS"},"heights":5,"distances":2}
+{"stage":163,"checks":2704,"low":30,"high":70,"newGround":10,"newAerial":8}
+{"stage":163,"checks":35,"uniqueMeshes":18,"vertexCount":24972}
+{"stage":163,"checks":9024,"types":8,"heightTargets":[0,6,12,14.5]}
+{"low":30,"high":70,"checks":4688}
+{"low":30,"high":70,"checks":2803}
+Stage157 16 buildings and 22 usable alleys 63979 PASS; alleyActorSteps=1672,throughSites=11,throughWalks=22,throughOcclusion=11, blockedShotChecks=22, bridgeGroups=14, physicalAABBs=7073, indexRefs=61954
+Stage155 16-building ingress+bridge access 60505 PASS; buildings=16, bridgeAABBs=71, bridgeGroups=14, walkingSteps=1494, physicalAABBs=7073, indexRefs=61954
+Stage154 real annex routes 1090 PASS; walked steps=1040, props=5116, physical AABBs=7073, grid refs=61954
+Stage154 exchange city 77901 PASS; habRooms=54,habWalkSteps=2774,pockets=12,blockedShots=12, props=5116, treads=2012, realSteps=15236, worldBoxes=7073, gridRefs=61954, groundReachable=5826
+Stage153 real routes 952 PASS; walked steps=900, authored AABBs=5116, physical AABBs=7073, grid refs=61954
+Stage138 jetpack energy: 104374 PASS
+{"test":"Stage155 sampled actual geometry conservative visibility","checks":119738,"chunks":230,"totalTriangles":96340,"totalMeshVertices":287430,"baselineVertices":61744464,"cullVertices":33470742,"renderedPercent":54.2,"culledCandidates":25497,"visibleCandidates":45936,"forwardCulled":14192,"mobileProfiles":[{"width":820,"height":360,"renderedPercent":61.5,"checked":20122},{"width":360,"height":820,"renderedPercent":39.9,"checked":45988}]}
+Stage155 non-finale real map visibility: levels 1, 35, 99 PASS
+Stage132 phase orb: 233 checks PASS, baseline 6.14m vs upgraded 13.45m in flat test
+Stage135 landing dust: 321 PASS, count by height 0,12,18,25,35,38, normal 26, mobile-low 10
+Stage136 REAL jets: maps=20, launches=40, hover=16, greater-rise=3, 10892 PASS
+Stage136 REAL jets: maps=20, launches=40, hover=16, greater-rise=5, 10892 PASS
+Stage136 REAL jets: maps=20, launches=40, hover=16, greater-rise=4, 10892 PASS
+Stage136 REAL jets: maps=20, launches=40, hover=16, greater-rise=6, 10892 PASS
+Stage136 REAL jets: maps=10, launches=20, hover=6, greater-rise=4, 5442 PASS
+Stage136 REAL jets: maps=9, launches=18, hover=9, greater-rise=4, 4905 PASS
+Stage136 REAL jets: maps=1, launches=2, hover=1, greater-rise=0, 545 PASS
+{'gallery': '38 real rendered bosses', 'differentPixels': [1708, 1560, 1705, 1606, 1759, 1536, 1698, 1636, 1554, 1723, 1570, 1706, 1662, 1547, 1621, 1556, 1610, 1551, 1721], 'uniqueHealthy': 19, 'uniqueBroken': 19, 'uniqueCrests': 19, 'pageErrors': []}
+{'24': {'distinctSilhouetteMasks': 19, 'minHamming': 72, 'maxHamming': 279, 'identicalPairs': 0}, '36': {'distinctSilhouetteMasks': 19, 'minHamming': 169, 'maxHamming': 623, 'identicalPairs': 0}, '56': {'distinctSilhouetteMasks': 19, 'minHamming': 422, 'maxHamming': 1483, 'identicalPairs': 0}}
+Stage167 mobile silhouette diversity: PASS
+BROWSER Stage164 desktop 9 maps PASS
+BROWSER Stage164 mobile 9 maps PASS
+index.html mobile False 13 checks PASS, floor+bridge posts 158 max active 25
+index.html mobile True 13 checks PASS, floor+bridge posts 158 max active 25
+dev.html mobile False 13 checks PASS, floor+bridge posts 158 max active 25
+dev.html mobile True 13 checks PASS, floor+bridge posts 158 max active 25
+PASS TOTAL 52
+index.html mobile False 103 PASS
+index.html mobile True 103 PASS
+dev.html mobile False 103 PASS
+dev.html mobile True 103 PASS
+TOTAL 412 PASS
+index.html mobile False 37 PASS
+index.html mobile True 37 PASS
+dev.html mobile False 37 PASS
+dev.html mobile True 37 PASS
+TOTAL 148 PASS
+index.html mobile False 13 checks PASS, floor+bridge posts 158 max active 25
+index.html mobile True 13 checks PASS, floor+bridge posts 158 max active 25
+dev.html mobile False 13 checks PASS, floor+bridge posts 158 max active 25
+dev.html mobile True 13 checks PASS, floor+bridge posts 158 max active 25
+PASS TOTAL 52
+index.html touch=False: 121 PASS, all forced failures recover
+index.html touch=True: 121 PASS, all forced failures recover
+dev.html touch=False: 121 PASS, all forced failures recover
+dev.html touch=True: 121 PASS, all forced failures recover
+STAGE159 FORCED-FAILURE 484 PASS
+index.html touch=False: 7 PASS
+index.html touch=True: 7 PASS
+dev.html touch=False: 7 PASS
+dev.html touch=True: 7 PASS
+STAGE159 SENTRY 28 PASS
+index.html mobile=False {'first': 16, 'hits': 0, 'shots': 3, 'minY': 19.1551, 'maxY': 27.79998198773955, 'awake': True, 'total': 19} PASS
+index.html mobile=True {'first': 16, 'hits': 0, 'shots': 3, 'minY': 19.1551, 'maxY': 27.79998198773955, 'awake': True, 'total': 19} PASS
+dev.html mobile=False {'first': 16, 'hits': 0, 'shots': 3, 'minY': 19.1551, 'maxY': 27.79998198773955, 'awake': True, 'total': 19} PASS
+dev.html mobile=True {'first': 16, 'hits': 0, 'shots': 3, 'minY': 19.1551, 'maxY': 27.79998198773955, 'awake': True, 'total': 19} PASS
+STAGE158 COMBAT STRESS 24 PASS
+index.html desktop 30 PASS
+index.html mobile 30 PASS
+dev.html desktop 30 PASS
+dev.html mobile 30 PASS
+Stage137 PvP jetpack isolation: 120 PASS
+ZIP OK: /mnt/data/NEON_RIFT_3D_STAGE170_ELEVATED_ROBOTS_2026-11-25.zip (603 files, 4,328,771 bytes)

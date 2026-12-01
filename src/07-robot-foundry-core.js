@@ -60,6 +60,45 @@ function robotMaker(){
       facet([a[0],a[1],z0],[b[0],b[1],z1],[b[0],b[1],z0],col,em);
     }
   }
+  // Exact concave extrusion for *decorative* boss wing polygons.
+  // Generic poly() stays unchanged, preserving older robot geometry byte-for-byte.
+  function polyExact(shape,z0,z1,col,em=0){
+    const area=shape.reduce((a,p,i)=>{const q=shape[(i+1)%shape.length];return a+p[0]*q[1]-q[0]*p[1];},0);
+    if(shape.length<3||Math.abs(area)<1e-8)throw Error('Invalid decorative boss wing');
+    const sign=area>0?1:-1,inside=(p,a,b,c)=>{
+      const orient=(x,y,z)=>(y[0]-x[0])*(z[1]-x[1])-(y[1]-x[1])*(z[0]-x[0]);
+      return orient(a,b,p)*sign>=-1e-8&&orient(b,c,p)*sign>=-1e-8&&orient(c,a,p)*sign>=-1e-8;
+    };
+    const indices=shape.map((_,i)=>i),faces=[];
+    while(indices.length>3){
+      let found=false;
+      for(let j=0;j<indices.length;j++){
+        const ia=indices[(j+indices.length-1)%indices.length],ib=indices[j],ic=indices[(j+1)%indices.length];
+        const a=shape[ia],b=shape[ib],c=shape[ic];
+        const cross=((b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]))*sign;
+        if(cross<=1e-8||indices.some(i=>i!==ia&&i!==ib&&i!==ic&&inside(shape[i],a,b,c)))continue;
+        faces.push([ia,ib,ic]);indices.splice(j,1);found=true;break;
+      }
+      if(!found)throw Error('Failed to triangulate decorative boss wing');
+    }
+    faces.push(indices);
+    for(const face of faces){
+      const pts=face.map(i=>shape[i]);
+      if(sign<0)[pts[1],pts[2]]=[pts[2],pts[1]];
+      facet([pts[0][0],pts[0][1],z1],[pts[1][0],pts[1][1],z1],[pts[2][0],pts[2][1],z1],col,em);
+      facet([pts[0][0],pts[0][1],z0],[pts[2][0],pts[2][1],z0],[pts[1][0],pts[1][1],z0],col,em);
+    }
+    for(let i=0;i<shape.length;i++){
+      const a=shape[i],b=shape[(i+1)%shape.length];
+      if(sign>0){
+       facet([a[0],a[1],z0],[b[0],b[1],z0],[b[0],b[1],z1],col,em);
+       facet([a[0],a[1],z0],[b[0],b[1],z1],[a[0],a[1],z1],col,em);
+      }else{
+       facet([b[0],b[1],z0],[a[0],a[1],z0],[a[0],a[1],z1],col,em);
+       facet([b[0],b[1],z0],[a[0],a[1],z1],[b[0],b[1],z1],col,em);
+      }
+    }
+  }
   function slab(cx,cy,cz,w,h,d,col,em=0){box(v,cx-w/2,cy-h/2,cz-d/2,cx+w/2,cy+h/2,cz+d/2,col,em);}
   function rod(a,b,r,col,em=0,sides=9){
     const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2],length=Math.hypot(dx,dy,dz)||1;
@@ -81,7 +120,138 @@ function robotMaker(){
   function vent(x,y,z,n=4,w=.24,col=RF.dark){
     for(let i=0;i<n;i++)slab(x,y+(i-(n-1)/2)*.048,z,w,.018,.025,col);
   }
-  return {v,panel,poly,slab,rod,ellipsoid,fastener,vent,finish:()=>toMesh(v)};
+  return {v,panel,poly,polyExact,slab,rod,ellipsoid,fastener,vent,finish:()=>toMesh(v)};
+}
+// Stage165: 19 independent boss skins for sectors 5,10,...,95.
+// Each has its own pigments, etched procedural material and 3D crest / glyph.
+// These are cosmetic only: enemy colour used by attacks/mission logic stays intact.
+const BOSS_SKINS=[
+ {base:[.54,.30,.27],mark:[.99,.72,.42]}, // 05: oxidized ember
+ {base:[.22,.44,.53],mark:[.52,.94,1.00]}, // 10: polar blue
+ {base:[.45,.31,.59],mark:[.98,.54,.98]}, // 15: violet dusk
+ {base:[.39,.47,.25],mark:[.92,.96,.40]}, // 20: chrono brass
+ {base:[.57,.46,.26],mark:[1.00,.83,.53]}, // 25: gilded titan
+ {base:[.20,.34,.46],mark:[.52,.71,1.00]}, // 30: abyss
+ {base:[.48,.25,.43],mark:[1.00,.43,.77]}, // 35: singularity
+ {base:[.40,.42,.48],mark:[.94,.97,1.00]}, // 40: silver archon
+ {base:[.29,.47,.41],mark:[.46,1.00,.78]}, // 45: jade reactor
+ {base:[.52,.38,.22],mark:[1.00,.58,.29]}, // 50: desert furnace
+ {base:[.29,.36,.57],mark:[.65,.79,1.00]}, // 55: cobalt
+ {base:[.54,.25,.28],mark:[1.00,.51,.49]}, // 60: crimson titan
+ {base:[.36,.48,.57],mark:[.65,1.00,.98]}, // 65: pale glacier
+ {base:[.39,.28,.49],mark:[.77,.58,1.00]}, // 70: midnight amethyst
+ {base:[.41,.46,.27],mark:[.91,1.00,.53]}, // 75: acid bronze
+ {base:[.21,.46,.48],mark:[.53,1.00,.95]}, // 80: teal relic
+ {base:[.51,.39,.44],mark:[1.00,.72,.79]}, // 85: rose steel
+ {base:[.29,.33,.39],mark:[.95,.76,.38]}, // 90: obsidian gold
+ {base:[.49,.33,.22],mark:[1.00,.87,.62]}  // 95: last sentinel
+];
+// Stage166: 19 authored, readable insignias. Normalized (-1 .. +1) strokes,
+// shared verbatim by GPU mesh construction and the emergency Canvas renderer.
+// Unlike stage165's five repeating engraving families, each commander owns
+// an unmistakable glyph silhouette, even without its identifying colour.
+const BOSS_EMBLEMS=[
+ // 05: three rising flame tongues
+ [[[-.84,-.65],[-.54,.28],[-.16,-.14],[0,.85],[.23,-.14],[.59,.28],[.88,-.65]], [[-.49,-.72],[.50,-.72]]],
+ // 10: six-spoke polar star
+ [[[-.82,0],[.82,0]],[[0,-.86],[0,.86]],[[-.61,-.61],[.61,.61]],[[-.61,.61],[.61,-.61]]],
+ // 15: double opposing crescents
+ [[[-.6,.79],[-.93,.25],[-.78,-.42],[-.30,-.80],[.16,-.77]],[ [.60,.79],[.93,.25],[.78,-.42],[.30,-.80],[-.16,-.77] ]],
+ // 20: hourglass with sealed nodes
+ [[[-.72,.79],[.72,.79],[-.65,-.79],[.65,-.79],[-.72,.79]], [[-.55,-.79],[.55,.79]], [[0,-.13],[0,.14]]],
+ // 25: five-point imperial crest
+ [[[-.88,-.28],[-.79,.67],[-.42,.12],[0,.84],[.42,.12],[.79,.67],[.88,-.28],[-.88,-.28]],[[0,-.28],[0,-.83]]],
+ // 30: abyss eye enclosing vertical pupil
+ [[[-.89,0],[-.48,.55],[0,.76],[.48,.55],[.89,0],[.48,-.55],[0,-.76],[-.48,-.55],[-.89,0]], [[0,.50],[0,-.50]],[[-.25,0],[.25,0]]],
+ // 35: inward-turning singularity spiral
+ [[[-.75,.65],[.72,.65],[.72,-.59],[-.49,-.59],[-.49,.38],[.41,.38],[.41,-.28],[-.17,-.28],[-.17,.08]]],
+ // 40: archon gate shield
+ [[[-.76,.78],[-.76,-.20],[0,-.90],[.76,-.20],[.76,.78],[-.76,.78]], [[0,.66],[0,-.59]],[[-.42,.15],[.42,.15]]],
+ // 45: reactor cell with three orbiting struts
+ [[[-.70,-.66],[0,.77],[.70,-.66],[-.70,-.66]], [[-.85,.18],[.83,.18]], [[-.36,-.15],[.40,-.15]],[[-.11,.4],[.1,.4]]],
+ // 50: stepped furnace vent stack
+ [[[-.78,-.71],[-.78,-.21],[-.43,-.21],[-.43,.24],[-.13,.24],[-.13,.76]], [[.13,.76],[.13,.24],[.43,.24],[.43,-.21],[.78,-.21],[.78,-.71]],[[-.80,-.77],[.80,-.77]]],
+ // 55: vertical lightning bolt in a fork
+ [[[-.07,.91],[-.77,-.04],[-.14,-.04],[-.43,-.89],[.81,.19],[.18,.19],[.47,.91]], [[-.77,-.04],[-.13,.40]]],
+ // 60: crossed war-hammers
+ [[[-.83,.77],[.73,-.78]],[[.83,.77],[-.73,-.78]], [[-.88,.53],[-.58,.86],[-.30,.58]],[[.88,.53],[.58,.86],[.30,.58]]],
+ // 65: triple faceted ice shards
+ [[[-.76,-.72],[-.56,.45],[-.23,.83],[-.21,-.72]],[[-.10,-.72],[0,.89],[.23,.52],[.18,-.72]],[[.30,-.72],[.57,.64],[.82,-.72]]],
+ // 70: descending moon inside a wedge
+ [[[-.75,.80],[.65,.80],[.15,-.11],[.78,-.68],[-.63,-.68],[-.75,.80]],[[-.29,.36],[.32,.36],[-.10,-.15],[-.29,.36]]],
+ // 75: three poisonous blades
+ [[[-.89,.74],[-.40,.42],[-.60,-.85]],[[-.20,.89],[.18,.37],[0,-.85]],[[.55,.77],[.85,.39],[.54,-.85]],[[-.77,-.66],[.74,-.66]]],
+ // 80: stepped temple trident
+ [[[0,-.83],[0,.86]], [[-.78,-.11],[-.78,.68],[-.40,.30],[0,.55],[.40,.30],[.78,.68],[.78,-.11]], [[-.56,-.40],[.56,-.40]]],
+ // 85: five-petal mechanical rose
+ [[[0,.86],[.25,.30],[.85,.42],[.43,-.08],[.60,-.75],[0,-.43],[-.60,-.75],[-.43,-.08],[-.85,.42],[-.25,.30],[0,.86]], [[-.27,-.03],[0,.30],[.27,-.03],[0,-.31],[-.27,-.03]]],
+ // 90: obsidian diamond & transverse key
+ [[[0,.91],[.76,0],[0,-.91],[-.76,0],[0,.91]], [[-.77,0],[.77,0]],[[-.28,.35],[.28,-.35]],[[-.28,-.35],[.28,.35]]],
+ // 95: last sentinel triple crown and guard
+ [[[-.85,.56],[-.60,.89],[-.29,.29],[0,.87],[.29,.29],[.60,.89],[.85,.56]], [[-.81,-.26],[.81,-.26]], [[-.55,-.72],[.55,-.72]],[[-.55,-.26],[-.55,-.72]],[[.55,-.26],[.55,-.72]]]
+];
+// Stage167: explicitly authored armor silhouettes. They are cosmetics, not
+// hitboxes; the same data drives 3D GPU meshes and the 2D fallback. Each
+// shoulder is a polygon in robot-local (x,y) meters, reflected left/right.
+const BOSS_WING_PROFILES=[
+ [[.56,1.53],[.72,1.80],[.84,2.14],[.92,1.88],[1.04,1.70],[.85,1.50]], // ember fins
+ [[.54,1.52],[.67,2.00],[.84,2.39],[.89,1.88],[1.02,1.78],[.89,1.52]], // icy blade
+ [[.55,1.55],[.74,1.71],[1.07,2.04],[.99,1.66],[.91,1.48]], // dusk hook
+ [[.57,1.48],[.68,2.02],[.82,2.07],[.93,1.73],[1.04,1.78],[.91,1.48]], // time twin peak
+ [[.55,1.51],[.64,1.92],[.77,2.25],[.86,2.07],[.94,2.26],[1.08,1.72],[.88,1.47]], // golden crenel
+ [[.55,1.49],[.70,1.79],[.82,2.20],[.96,1.81],[1.01,1.51]], // deep spear
+ [[.56,1.51],[.68,1.94],[.87,2.27],[.91,1.98],[1.07,2.08],[.97,1.53]], // gravity prong
+ [[.54,1.48],[.57,2.14],[.76,2.24],[.92,2.14],[1.01,1.48]], // archon tower
+ [[.56,1.52],[.66,1.89],[.84,2.14],[.95,1.89],[1.11,1.95],[.95,1.47]], // reactor coil
+ [[.57,1.48],[.57,1.99],[.70,1.99],[.70,2.18],[.90,2.18],[1.02,1.49]], // furnace stairs
+ [[.57,1.49],[.81,2.32],[.86,2.05],[1.08,2.18],[.95,1.49]], // cobalt lightning
+ [[.55,1.49],[.70,2.16],[.84,1.95],[1.02,2.25],[.95,1.52]], // hammer twin crowns
+ [[.55,1.52],[.68,2.22],[.79,1.95],[.88,2.33],[1.00,1.51]], // glacier shards
+ [[.56,1.51],[.65,2.18],[.81,2.22],[1.06,1.84],[.96,1.51]], // moon sabre
+ [[.56,1.50],[.69,2.27],[.79,1.80],[.88,2.12],[1.05,1.66],[.94,1.49]], // toxin barbs
+ [[.56,1.52],[.59,2.19],[.75,2.19],[.76,1.91],[.95,1.91],[1.06,1.48]], // temple battlement
+ [[.55,1.49],[.73,1.94],[.86,2.22],[1.04,2.07],[1.13,1.73],[.96,1.49]], // rose petals
+ [[.55,1.49],[.71,2.07],[.88,2.39],[1.04,2.06],[.96,1.47]], // obsidian spear
+ [[.56,1.50],[.63,2.16],[.77,2.43],[.88,2.16],[1.05,2.37],[1.15,1.53]] // sentinel crown
+];
+// One hand-drawn forehead crest per boss, not a five-shape cycle.
+const BOSS_CROWN_PROFILES=[
+ [[-.35,2.27],[-.16,2.56],[0,2.35],[.16,2.56],[.35,2.27]],
+ [[-.31,2.30],[0,2.63],[.31,2.30]],
+ [[-.38,2.51],[-.16,2.35],[.06,2.49],[.36,2.34]],
+ [[-.32,2.51],[-.09,2.51],[0,2.32],[.09,2.51],[.32,2.51]],
+ [[-.38,2.28],[-.35,2.56],[-.16,2.41],[0,2.61],[.16,2.41],[.35,2.56],[.38,2.28]],
+ [[-.38,2.41],[-.15,2.55],[0,2.45],[.15,2.55],[.38,2.41]],
+ [[-.30,2.31],[.04,2.61],[-.09,2.42],[.33,2.48]],
+ [[-.33,2.28],[-.33,2.60],[.33,2.60],[.33,2.28]],
+ [[-.38,2.29],[-.21,2.49],[0,2.59],[.21,2.49],[.38,2.29]],
+ [[-.34,2.34],[-.34,2.50],[-.09,2.50],[-.09,2.63],[.24,2.63],[.24,2.34]],
+ [[-.27,2.59],[.05,2.41],[-.08,2.41],[.27,2.57]],
+ [[-.35,2.58],[.31,2.32],[-.31,2.32],[.35,2.58]],
+ [[-.32,2.32],[-.21,2.58],[-.08,2.37],[0,2.64],[.09,2.38],[.22,2.57],[.32,2.32]],
+ [[-.34,2.57],[.29,2.57],[-.09,2.33],[.34,2.33]],
+ [[-.35,2.61],[-.19,2.38],[0,2.59],[.18,2.39],[.36,2.61]],
+ [[-.38,2.37],[-.30,2.57],[0,2.57],[.30,2.57],[.38,2.37]],
+ [[-.32,2.45],[0,2.64],[.32,2.45],[.17,2.31],[-.17,2.31],[-.32,2.45]],
+ [[0,2.67],[-.32,2.43],[0,2.20],[.32,2.43],[0,2.67]],
+ [[-.41,2.31],[-.32,2.61],[-.11,2.46],[0,2.67],[.11,2.46],[.32,2.61],[.41,2.31]]
+];
+function bossArmorCondition(e){
+ return e.maxProtection>0?clamp((Number(e.protection)||0)/e.maxProtection,0,1):
+  clamp((Number(e.hp)||0)/Math.max(1,Number(e.maxhp)||1),0,1);
+}
+function bossSkinIndex(e,sector){
+ if(!e?.boss||e.megaBoss)return -1;
+ const fixed=Number(e.bossSkin);
+ if(e.bossSkin!==undefined&&e.bossSkin!==null&&Number.isInteger(fixed)&&fixed>=0&&fixed<19)return fixed;
+ // Old stage164 checkpoints have no bossSkin; resolve by sector, except
+ // stage100's two distinct legacy ground guardians.
+ if(e.megaMinion){
+  if(e.legacyName==='ХРОНО-СТРАЖ'||e.variant===3)return 3;
+  if(e.legacyName==='ПРОТОКОЛЬНЫЙ ТИТАН'||e.variant===4)return 11;
+ }
+ const level=Number(sector)||0;
+ return Math.max(0,Math.min(18,Math.floor(level/5)-1));
 }
 function robotPalette(kind){
   const styles={

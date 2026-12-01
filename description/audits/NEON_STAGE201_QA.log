@@ -1,0 +1,1096 @@
+STAGE201 QA — actual test outputs
+Stage200 archive verified CRC and 715 SHA256 entries; baseline comparison tree byte-identical.
+
+===== new_unit_final =====
+TRACE COUNTS 680 segments 1867 pass 1533 blocked 539 dynamic blocks 7130 1856 3400 680
+CROWD SCAN primary 13
+CROWD SCAN extended 109
+STAGE201 TRACE 5302 PASS
+INCOMPLETE GOALS scans 10 / 120 requests
+STAGE197 SCAN 2 checks PASS
+................
+----------------------------------------------------------------------
+Ran 16 tests in 11.576s
+
+OK
+RESULT=0
+
+===== compare_final =====
+short-5-0-0-forward (65, 85, 65) (62, 72, 56) IDENTICAL
+short-5-0-0-reverse (65, 85, 65) (62, 72, 56) IDENTICAL
+short-5-0-1-forward (65, 85, 65) (62, 72, 56) IDENTICAL
+short-5-0-1-reverse (65, 85, 65) (62, 72, 56) IDENTICAL
+short-5-1-0-forward (65, 83, 65) (65, 83, 65) IDENTICAL
+short-5-1-0-reverse (65, 83, 65) (65, 83, 65) IDENTICAL
+short-5-1-1-forward (65, 83, 65) (65, 83, 65) IDENTICAL
+short-5-1-1-reverse (65, 83, 65) (65, 83, 65) IDENTICAL
+short-6-0-0-forward (76, 100, 76) (70, 78, 62) IDENTICAL
+short-6-0-0-reverse (76, 100, 76) (70, 78, 62) IDENTICAL
+short-6-0-1-forward (76, 100, 76) (70, 78, 62) IDENTICAL
+short-6-0-1-reverse (76, 100, 76) (70, 78, 62) IDENTICAL
+short-6-1-0-forward (76, 98, 76) (73, 87, 69) IDENTICAL
+short-6-1-0-reverse (76, 98, 76) (73, 87, 69) IDENTICAL
+short-6-1-1-forward (76, 98, 76) (73, 87, 69) IDENTICAL
+short-6-1-1-reverse (76, 98, 76) (73, 87, 69) IDENTICAL
+short-8-0-0-forward (100, 132, 100) (88, 88, 72) IDENTICAL
+short-8-0-0-reverse (100, 132, 100) (88, 88, 72) IDENTICAL
+short-8-0-1-forward (100, 132, 100) (88, 88, 72) IDENTICAL
+short-8-0-1-reverse (100, 132, 100) (88, 88, 72) IDENTICAL
+short-8-1-0-forward (100, 130, 100) (91, 97, 79) IDENTICAL
+short-8-1-0-reverse (100, 130, 100) (91, 97, 79) IDENTICAL
+short-8-1-1-forward (100, 130, 100) (91, 97, 79) IDENTICAL
+short-8-1-1-reverse (100, 130, 100) (91, 97, 79) IDENTICAL
+short-10-0-0-forward (122, 162, 122) (104, 96, 80) IDENTICAL
+short-10-0-0-reverse (122, 162, 122) (104, 96, 80) IDENTICAL
+short-10-0-1-forward (122, 162, 122) (104, 96, 80) IDENTICAL
+short-10-0-1-reverse (122, 162, 122) (104, 96, 80) IDENTICAL
+short-10-1-0-forward (122, 160, 122) (107, 105, 87) IDENTICAL
+short-10-1-0-reverse (122, 160, 122) (107, 105, 87) IDENTICAL
+short-10-1-1-forward (122, 160, 122) (107, 105, 87) IDENTICAL
+short-10-1-1-reverse (122, 160, 122) (107, 105, 87) IDENTICAL
+short-12-0-0-forward (144, 192, 144) (120, 104, 88) IDENTICAL
+short-12-0-0-reverse (144, 192, 144) (120, 104, 88) IDENTICAL
+short-12-0-1-forward (144, 192, 144) (120, 104, 88) IDENTICAL
+short-12-0-1-reverse (144, 192, 144) (120, 104, 88) IDENTICAL
+short-12-1-0-forward (144, 190, 144) (123, 113, 95) IDENTICAL
+short-12-1-0-reverse (144, 190, 144) (123, 113, 95) IDENTICAL
+short-12-1-1-forward (144, 190, 144) (123, 113, 95) IDENTICAL
+short-12-1-1-reverse (144, 190, 144) (123, 113, 95) IDENTICAL
+long-5-0-0-forward (175, 259, 175) (168, 161, 105) IDENTICAL
+long-5-0-0-reverse (175, 259, 175) (168, 158, 104) IDENTICAL
+long-5-0-1-forward (175, 259, 175) (168, 161, 105) IDENTICAL
+long-5-0-1-reverse (175, 259, 175) (168, 158, 104) IDENTICAL
+long-5-1-0-forward (175, 252, 175) (174, 189, 126) IDENTICAL
+long-5-1-0-reverse (175, 251, 175) (174, 188, 126) IDENTICAL
+long-5-1-1-forward (175, 252, 175) (174, 189, 126) IDENTICAL
+long-5-1-1-reverse (175, 251, 175) (174, 188, 126) IDENTICAL
+long-6-0-0-forward (192, 296, 192) (179, 169, 109) IDENTICAL
+long-6-0-0-reverse (192, 296, 192) (179, 166, 108) IDENTICAL
+long-6-0-1-forward (192, 296, 192) (179, 169, 109) IDENTICAL
+long-6-0-1-reverse (192, 296, 192) (179, 166, 108) IDENTICAL
+long-6-1-0-forward (192, 284, 192) (185, 190, 125) IDENTICAL
+long-6-1-0-reverse (192, 284, 192) (185, 187, 124) IDENTICAL
+long-6-1-1-forward (192, 284, 192) (185, 190, 125) IDENTICAL
+long-6-1-1-reverse (192, 284, 192) (185, 187, 124) IDENTICAL
+long-8-0-0-forward (226, 348, 226) (201, 200, 128) IDENTICAL
+long-8-0-0-reverse (226, 348, 226) (201, 200, 128) IDENTICAL
+long-8-0-1-forward (226, 348, 226) (201, 200, 128) IDENTICAL
+long-8-0-1-reverse (226, 348, 226) (201, 200, 128) IDENTICAL
+long-8-1-0-forward (226, 341, 226) (207, 221, 144) IDENTICAL
+long-8-1-0-reverse (226, 341, 226) (207, 221, 144) IDENTICAL
+long-8-1-1-forward (226, 341, 226) (207, 221, 144) IDENTICAL
+long-8-1-1-reverse (226, 341, 226) (207, 221, 144) IDENTICAL
+long-10-0-0-forward (280, 428, 280) (243, 218, 144) IDENTICAL
+long-10-0-0-reverse (280, 428, 280) (243, 218, 144) IDENTICAL
+long-10-0-1-forward (280, 428, 280) (243, 218, 144) IDENTICAL
+long-10-0-1-reverse (280, 428, 280) (243, 218, 144) IDENTICAL
+long-10-1-0-forward (280, 421, 280) (249, 239, 160) IDENTICAL
+long-10-1-0-reverse (280, 421, 280) (249, 239, 160) IDENTICAL
+long-10-1-1-forward (280, 421, 280) (249, 239, 160) IDENTICAL
+long-10-1-1-reverse (280, 421, 280) (249, 239, 160) IDENTICAL
+long-12-0-0-forward (346, 532, 346) (297, 240, 162) IDENTICAL
+long-12-0-0-reverse (346, 532, 346) (297, 240, 162) IDENTICAL
+long-12-0-1-forward (481, 678, 481) (432, 275, 196) IDENTICAL
+long-12-0-1-reverse (481, 678, 481) (432, 275, 196) IDENTICAL
+long-12-1-0-forward (346, 525, 346) (303, 261, 178) IDENTICAL
+long-12-1-0-reverse (346, 525, 346) (303, 261, 178) IDENTICAL
+long-12-1-1-forward (499, 689, 499) (456, 303, 219) IDENTICAL
+long-12-1-1-reverse (499, 689, 499) (456, 303, 219) IDENTICAL
+three-5-0-forward (172, 256, 172) (165, 168, 113) IDENTICAL
+three-5-0-reverse (172, 255, 172) (165, 170, 114) IDENTICAL
+three-5-1-forward (172, 256, 172) (165, 168, 113) IDENTICAL
+three-5-1-reverse (172, 255, 172) (165, 170, 114) IDENTICAL
+three-6-0-forward (170, 255, 170) (157, 171, 112) IDENTICAL
+three-6-0-reverse (170, 255, 170) (157, 171, 112) IDENTICAL
+three-6-1-forward (170, 255, 170) (157, 171, 112) IDENTICAL
+three-6-1-reverse (170, 255, 170) (157, 171, 112) IDENTICAL
+three-7-0-forward (199, 297, 199) (180, 181, 121) IDENTICAL
+three-7-0-reverse (199, 297, 199) (180, 184, 122) IDENTICAL
+three-7-1-forward (199, 297, 199) (180, 181, 121) IDENTICAL
+three-7-1-reverse (199, 297, 199) (180, 184, 122) IDENTICAL
+three-8-0-forward (248, 376, 248) (247, 231, 155) NEW PLAN
+three-8-0-reverse (248, 376, 248) (247, 231, 155) NEW PLAN
+three-8-1-forward (334, 462, 334) (309, 227, 163) IDENTICAL
+three-8-1-reverse (334, 462, 334) (309, 227, 163) IDENTICAL
+three-9-0-forward (279, 421, 279) (275, 242, 166) NEW PLAN
+three-9-0-reverse (279, 421, 279) (275, 242, 166) NEW PLAN
+three-9-1-forward (383, 526, 383) (352, 239, 174) IDENTICAL
+three-9-1-reverse (383, 526, 383) (352, 239, 174) IDENTICAL
+three-same-8-forward (246, 376, 246) (283, 212, 142) NEW PLAN
+three-same-8-reverse (246, 376, 246) (283, 212, 142) NEW PLAN
+three-same-9-forward (282, 427, 282) (330, 224, 153) NEW PLAN
+three-same-9-reverse (282, 427, 282) (330, 224, 153) NEW PLAN
+variant-8-2.35-.55 (264, 445, 264) (245, 334, 193) IDENTICAL
+variant-8-2.4-.6 (264, 445, 264) (245, 334, 193) IDENTICAL
+variant-8-2.6-.55 (302, 517, 302) (283, 406, 231) IDENTICAL
+variant-10-2.35-.55 (318, 524, 318) (287, 351, 209) IDENTICAL
+variant-10-2.4-.6 (318, 524, 318) (287, 351, 209) IDENTICAL
+variant-10-2.6-.55 (343, 571, 343) (312, 414, 242) IDENTICAL
+asymmetric (345, 526, 345) (326, 245, 170) IDENTICAL
+closed-exit (412, 556, 412) (387, 208, 148) IDENTICAL
+STAGE201 PLAN IDENTITY 104/104 PASS; NEW CLEARANCE 8/8 PASS
+TOTAL physical sweeps, pose calculations, boundary enumeration (20548, 30004, 20548) -> (18714, 17843, 12337)
+RESULT=0
+
+===== direct_final =====
+N=8 MIXED=0
+DENSE 30 false 8 same direct 8/8 time 36.467 plan true
+DENSE 30 true 8 same direct 8/8 time 36.1 plan true
+DENSE 60 false 8 same direct 8/8 time 36.133 plan true
+DENSE 60 true 8 same direct 8/8 time 36.183 plan true
+DENSE 120 false 8 same direct 8/8 time 36.125 plan true
+DENSE 120 true 8 same direct 8/8 time 36.142 plan true
+STAGE199 LONG APRON 6 scenarios 625853 checks max probes 290 max batches 35 PASS
+N=8 MIXED=1
+DENSE 30 false 8 mixed direct 8/8 time 38.5 plan true
+DENSE 30 true 8 mixed direct 8/8 time 38.667 plan true
+DENSE 60 false 8 mixed direct 8/8 time 38.417 plan true
+DENSE 60 true 8 mixed direct 8/8 time 38.483 plan true
+DENSE 120 false 8 mixed direct 8/8 time 38.425 plan true
+DENSE 120 true 8 mixed direct 8/8 time 38.458 plan true
+STAGE199 LONG APRON 6 scenarios 657085 checks max probes 248 max batches 35 PASS
+N=9 MIXED=0
+DENSE 30 false 9 same direct 9/9 time 42.467 plan true
+DENSE 30 true 9 same direct 9/9 time 42.133 plan true
+DENSE 60 false 9 same direct 9/9 time 42.183 plan true
+DENSE 60 true 9 same direct 9/9 time 42.233 plan true
+DENSE 120 false 9 same direct 9/9 time 42.192 plan true
+DENSE 120 true 9 same direct 9/9 time 42.217 plan true
+STAGE199 LONG APRON 6 scenarios 901951 checks max probes 340 max batches 41 PASS
+N=9 MIXED=1
+DENSE 30 false 9 mixed direct 9/9 time 45.267 plan true
+DENSE 30 true 9 mixed direct 9/9 time 45.133 plan true
+DENSE 60 false 9 mixed direct 9/9 time 45.217 plan true
+DENSE 60 true 9 mixed direct 9/9 time 45 plan true
+DENSE 120 false 9 mixed direct 9/9 time 44.933 plan true
+DENSE 120 true 9 mixed direct 9/9 time 44.967 plan true
+STAGE199 LONG APRON 6 scenarios 953493 checks max probes 279 max batches 41 PASS
+ALL_PASS
+
+===== direct_lifecycle =====
+PLAN ONLY 9 9 279 true physical sweeps 275
+STAGE199 LONG APRON 1 scenarios 10 checks max probes 0 max batches 0 PASS
+
+===== direct_variants =====
+==== N=8 ARM=2.35 WIDTH=.55
+DENSE 60 false 8 mixed direct 8/8 time 34.917 plan true
+STAGE199 LONG APRON 1 scenarios 84491 checks max probes 277 max batches 31 PASS
+==== N=8 ARM=2.4 WIDTH=.6
+DENSE 60 false 8 mixed direct 8/8 time 34.917 plan true
+STAGE199 LONG APRON 1 scenarios 84491 checks max probes 277 max batches 31 PASS
+==== N=9 ARM=2.35 WIDTH=.55
+DENSE 60 false 9 mixed direct 9/9 time 44.067 plan true
+STAGE199 LONG APRON 1 scenarios 132933 checks max probes 308 max batches 39 PASS
+==== N=9 ARM=2.4 WIDTH=.6
+DENSE 60 false 9 mixed direct 9/9 time 44.067 plan true
+STAGE199 LONG APRON 1 scenarios 132933 checks max probes 308 max batches 39 PASS
+ALL_PASS
+
+===== direct_negative_variants =====
+==== /mnt/data/st200 N=8
+PLAN ONLY 8 0 0 false physical sweeps 242
+STAGE199 LONG APRON 1 scenarios 5 checks max probes 0 max batches 0 PASS
+PLAN ONLY 8 0 0 false physical sweeps 304
+STAGE199 LONG APRON 1 scenarios 5 checks max probes 0 max batches 0 PASS
+==== /mnt/data/st200 N=9
+PLAN ONLY 9 0 0 false physical sweeps 261
+STAGE199 LONG APRON 1 scenarios 5 checks max probes 0 max batches 0 PASS
+PLAN ONLY 9 0 0 false physical sweeps 337
+STAGE199 LONG APRON 1 scenarios 5 checks max probes 0 max batches 0 PASS
+==== /mnt/data/st201 N=8
+PLAN ONLY 8 0 0 false physical sweeps 217
+STAGE199 LONG APRON 1 scenarios 5 checks max probes 0 max batches 0 PASS
+PLAN ONLY 8 0 0 false physical sweeps 279
+STAGE199 LONG APRON 1 scenarios 5 checks max probes 0 max batches 0 PASS
+==== /mnt/data/st201 N=9
+PLAN ONLY 9 0 0 false physical sweeps 230
+STAGE199 LONG APRON 1 scenarios 5 checks max probes 0 max batches 0 PASS
+PLAN ONLY 9 0 0 false physical sweeps 306
+STAGE199 LONG APRON 1 scenarios 5 checks max probes 0 max batches 0 PASS
+ALL_PASS
+
+===== full_matrix =====
+196_0_1 0
+196_1_1 0
+196_0_0 0
+196_1_0 0
+197_0_0 0
+197_0_1 0
+197_1_0 0
+197_1_1 0
+198_0_1 0
+198_0_0 0
+199_5_0_0 0
+198_1_1 0
+198_1_0 0
+199_5_0_1 0
+199_5_1_0 0
+199_6_0_0 0
+199_5_1_1 0
+199_6_1_0 0
+199_6_0_1 0
+199_6_1_1 0
+199_8_0_0 0
+199_8_0_1 0
+199_8_1_0 0
+199_8_1_1 0
+199_10_0_0 0
+199_10_0_1 0
+199_10_1_1 0
+199_10_1_0 0
+199_12_0_1 0
+199_12_0_0 0
+199_12_1_1 0
+199_12_1_0 0
+MATRIX JOBS 32 32 PASS
+RESULT=0
+
+===== matrix_196_0_0 =====
+DENSE 30 false 5 same direct 5/5 time 17.233 plan true
+DENSE 30 false 6 same direct 6/6 time 23.4 plan true
+DENSE 30 false 8 same direct 8/8 time 32.933 plan true
+DENSE 30 true 5 same direct 5/5 time 17.267 plan true
+DENSE 30 true 6 same direct 6/6 time 23.5 plan true
+DENSE 30 true 8 same direct 8/8 time 33.133 plan true
+DENSE 60 false 5 same direct 5/5 time 17.2 plan true
+DENSE 60 false 6 same direct 6/6 time 23.383 plan true
+DENSE 60 false 8 same direct 8/8 time 32.933 plan true
+DENSE 60 true 5 same direct 5/5 time 17.217 plan true
+DENSE 60 true 6 same direct 6/6 time 23.417 plan true
+DENSE 60 true 8 same direct 8/8 time 33.017 plan true
+DENSE 120 false 5 same direct 5/5 time 17.15 plan true
+DENSE 120 false 6 same direct 6/6 time 23.333 plan true
+DENSE 120 false 8 same direct 8/8 time 32.833 plan true
+DENSE 120 true 5 same direct 5/5 time 17.15 plan true
+DENSE 120 true 6 same direct 6/6 time 23.35 plan true
+DENSE 120 true 8 same direct 8/8 time 32.883 plan true
+STAGE196 DENSE 18 scenarios 865052 checks max probes 72 max batches 43 PASS
+
+===== matrix_196_0_1 =====
+DENSE 30 false 5 same memory 5/5 time 16.433 plan true
+DENSE 30 false 6 same memory 6/6 time 22.333 plan true
+DENSE 30 false 8 same memory 8/8 time 31.6 plan true
+DENSE 30 true 5 same memory 5/5 time 16.467 plan true
+DENSE 30 true 6 same memory 6/6 time 22.433 plan true
+DENSE 30 true 8 same memory 8/8 time 31.8 plan true
+DENSE 60 false 5 same memory 5/5 time 16.4 plan true
+DENSE 60 false 6 same memory 6/6 time 22.3 plan true
+DENSE 60 false 8 same memory 8/8 time 31.567 plan true
+DENSE 60 true 5 same memory 5/5 time 16.417 plan true
+DENSE 60 true 6 same memory 6/6 time 22.333 plan true
+DENSE 60 true 8 same memory 8/8 time 31.65 plan true
+DENSE 120 false 5 same memory 5/5 time 16.325 plan true
+DENSE 120 false 6 same memory 6/6 time 22.225 plan true
+DENSE 120 false 8 same memory 8/8 time 31.442 plan true
+DENSE 120 true 5 same memory 5/5 time 16.325 plan true
+DENSE 120 true 6 same memory 6/6 time 22.242 plan true
+DENSE 120 true 8 same memory 8/8 time 31.492 plan true
+STAGE196 DENSE 18 scenarios 827412 checks max probes 72 max batches 43 PASS
+
+===== matrix_196_1_0 =====
+DENSE 30 false 5 mixed direct 5/5 time 19.7 plan true
+DENSE 30 false 6 mixed direct 6/6 time 26.333 plan true
+DENSE 30 false 8 mixed direct 8/8 time 35.933 plan true
+DENSE 30 true 5 mixed direct 5/5 time 19.767 plan true
+DENSE 30 true 6 mixed direct 6/6 time 26.433 plan true
+DENSE 30 true 8 mixed direct 8/8 time 36.133 plan true
+DENSE 60 false 5 mixed direct 5/5 time 19.583 plan true
+DENSE 60 false 6 mixed direct 6/6 time 26.183 plan true
+DENSE 60 false 8 mixed direct 8/8 time 35.733 plan true
+DENSE 60 true 5 mixed direct 5/5 time 19.6 plan true
+DENSE 60 true 6 mixed direct 6/6 time 26.217 plan true
+DENSE 60 true 8 mixed direct 8/8 time 35.817 plan true
+DENSE 120 false 5 mixed direct 5/5 time 19.542 plan true
+DENSE 120 false 6 mixed direct 6/6 time 26.15 plan true
+DENSE 120 false 8 mixed direct 8/8 time 35.667 plan true
+DENSE 120 true 5 mixed direct 5/5 time 19.55 plan true
+DENSE 120 true 6 mixed direct 6/6 time 26.167 plan true
+DENSE 120 true 8 mixed direct 8/8 time 35.708 plan true
+STAGE196 DENSE 18 scenarios 959974 checks max probes 72 max batches 43 PASS
+
+===== matrix_196_1_1 =====
+DENSE 30 false 5 mixed memory 5/5 time 18.633 plan true
+DENSE 30 false 6 mixed memory 6/6 time 25.033 plan true
+DENSE 30 false 8 mixed memory 8/8 time 34.333 plan true
+DENSE 30 true 5 mixed memory 5/5 time 18.7 plan true
+DENSE 30 true 6 mixed memory 6/6 time 25.133 plan true
+DENSE 30 true 8 mixed memory 8/8 time 34.533 plan true
+DENSE 60 false 5 mixed memory 5/5 time 18.467 plan true
+DENSE 60 false 6 mixed memory 6/6 time 24.833 plan true
+DENSE 60 false 8 mixed memory 8/8 time 34.067 plan true
+DENSE 60 true 5 mixed memory 5/5 time 18.483 plan true
+DENSE 60 true 6 mixed memory 6/6 time 24.867 plan true
+DENSE 60 true 8 mixed memory 8/8 time 34.15 plan true
+DENSE 120 false 5 mixed memory 5/5 time 18.408 plan true
+DENSE 120 false 6 mixed memory 6/6 time 24.783 plan true
+DENSE 120 false 8 mixed memory 8/8 time 33.983 plan true
+DENSE 120 true 5 mixed memory 5/5 time 18.417 plan true
+DENSE 120 true 6 mixed memory 6/6 time 24.8 plan true
+DENSE 120 true 8 mixed memory 8/8 time 34.025 plan true
+STAGE196 DENSE 18 scenarios 913310 checks max probes 72 max batches 43 PASS
+
+===== matrix_197_0_0 =====
+DENSE 30 false 5 same direct 5/5 time 17.533 plan true
+DENSE 30 false 6 same direct 6/6 time 23.733 plan true
+DENSE 30 false 8 same direct 8/8 time 34.233 plan true
+DENSE 30 true 5 same direct 5/5 time 17.6 plan true
+DENSE 30 true 6 same direct 6/6 time 23.833 plan true
+DENSE 30 true 8 same direct 8/8 time 34.4 plan true
+DENSE 60 false 5 same direct 5/5 time 17.4 plan true
+DENSE 60 false 6 same direct 6/6 time 23.633 plan true
+DENSE 60 false 8 same direct 8/8 time 34.15 plan true
+DENSE 60 true 5 same direct 5/5 time 17.433 plan true
+DENSE 60 true 6 same direct 6/6 time 23.683 plan true
+DENSE 60 true 8 same direct 8/8 time 34.233 plan true
+DENSE 120 false 5 same direct 5/5 time 17.35 plan true
+DENSE 120 false 6 same direct 6/6 time 23.583 plan true
+DENSE 120 false 8 same direct 8/8 time 34.075 plan true
+DENSE 120 true 5 same direct 5/5 time 17.367 plan true
+DENSE 120 true 6 same direct 6/6 time 23.608 plan true
+DENSE 120 true 8 same direct 8/8 time 34.125 plan true
+STAGE197 RECOVERY 18 scenarios 895426 checks max probes 76 max batches 45 PASS
+
+===== matrix_197_0_1 =====
+DENSE 30 false 5 same memory 5/5 time 16.733 plan true
+DENSE 30 false 6 same memory 6/6 time 22.667 plan true
+DENSE 30 false 8 same memory 8/8 time 32.9 plan true
+DENSE 30 true 5 same memory 5/5 time 16.8 plan true
+DENSE 30 true 6 same memory 6/6 time 22.767 plan true
+DENSE 30 true 8 same memory 8/8 time 33.067 plan true
+DENSE 60 false 5 same memory 5/5 time 16.6 plan true
+DENSE 60 false 6 same memory 6/6 time 22.55 plan true
+DENSE 60 false 8 same memory 8/8 time 32.783 plan true
+DENSE 60 true 5 same memory 5/5 time 16.633 plan true
+DENSE 60 true 6 same memory 6/6 time 22.6 plan true
+DENSE 60 true 8 same memory 8/8 time 32.867 plan true
+DENSE 120 false 5 same memory 5/5 time 16.525 plan true
+DENSE 120 false 6 same memory 6/6 time 22.475 plan true
+DENSE 120 false 8 same memory 8/8 time 32.683 plan true
+DENSE 120 true 5 same memory 5/5 time 16.542 plan true
+DENSE 120 true 6 same memory 6/6 time 22.5 plan true
+DENSE 120 true 8 same memory 8/8 time 32.733 plan true
+STAGE197 RECOVERY 18 scenarios 857786 checks max probes 76 max batches 45 PASS
+
+===== matrix_197_1_0 =====
+DENSE 30 false 5 mixed direct 5/5 time 20.1 plan true
+DENSE 30 false 6 mixed direct 6/6 time 26.767 plan true
+DENSE 30 false 8 mixed direct 8/8 time 37.467 plan true
+DENSE 30 true 5 mixed direct 5/5 time 20.2 plan true
+DENSE 30 true 6 mixed direct 6/6 time 26.867 plan true
+DENSE 30 true 8 mixed direct 8/8 time 37.6 plan true
+DENSE 60 false 5 mixed direct 5/5 time 19.967 plan true
+DENSE 60 false 6 mixed direct 6/6 time 26.6 plan true
+DENSE 60 false 8 mixed direct 8/8 time 37.267 plan true
+DENSE 60 true 5 mixed direct 5/5 time 20 plan true
+DENSE 60 true 6 mixed direct 6/6 time 26.633 plan true
+DENSE 60 true 8 mixed direct 8/8 time 37.317 plan true
+DENSE 120 false 5 mixed direct 5/5 time 19.925 plan true
+DENSE 120 false 6 mixed direct 6/6 time 26.542 plan true
+DENSE 120 false 8 mixed direct 8/8 time 37.2 plan true
+DENSE 120 true 5 mixed direct 5/5 time 19.942 plan true
+DENSE 120 true 6 mixed direct 6/6 time 26.558 plan true
+DENSE 120 true 8 mixed direct 8/8 time 37.225 plan true
+STAGE197 RECOVERY 18 scenarios 998726 checks max probes 76 max batches 45 PASS
+
+===== matrix_197_1_1 =====
+DENSE 30 false 5 mixed memory 5/5 time 19.033 plan true
+DENSE 30 false 6 mixed memory 6/6 time 25.467 plan true
+DENSE 30 false 8 mixed memory 8/8 time 35.867 plan true
+DENSE 30 true 5 mixed memory 5/5 time 19.133 plan true
+DENSE 30 true 6 mixed memory 6/6 time 25.567 plan true
+DENSE 30 true 8 mixed memory 8/8 time 36 plan true
+DENSE 60 false 5 mixed memory 5/5 time 18.85 plan true
+DENSE 60 false 6 mixed memory 6/6 time 25.25 plan true
+DENSE 60 false 8 mixed memory 8/8 time 35.6 plan true
+DENSE 60 true 5 mixed memory 5/5 time 18.883 plan true
+DENSE 60 true 6 mixed memory 6/6 time 25.283 plan true
+DENSE 60 true 8 mixed memory 8/8 time 35.65 plan true
+DENSE 120 false 5 mixed memory 5/5 time 18.792 plan true
+DENSE 120 false 6 mixed memory 6/6 time 25.175 plan true
+DENSE 120 false 8 mixed memory 8/8 time 35.517 plan true
+DENSE 120 true 5 mixed memory 5/5 time 18.808 plan true
+DENSE 120 true 6 mixed memory 6/6 time 25.192 plan true
+DENSE 120 true 8 mixed memory 8/8 time 35.542 plan true
+STAGE197 RECOVERY 18 scenarios 952062 checks max probes 76 max batches 45 PASS
+
+===== matrix_198_0_0 =====
+DENSE 30 false 10 same direct 10/10 time 45.867 plan true
+DENSE 30 false 12 same direct 12/12 time 51.733 plan true
+DENSE 30 true 10 same direct 10/10 time 46 plan true
+DENSE 30 true 12 same direct 12/12 time 51.9 plan true
+DENSE 60 false 10 same direct 10/10 time 45.767 plan true
+DENSE 60 false 12 same direct 12/12 time 51.717 plan true
+DENSE 60 true 10 same direct 10/10 time 45.833 plan true
+DENSE 60 true 12 same direct 12/12 time 51.8 plan true
+DENSE 120 false 10 same direct 10/10 time 45.7 plan true
+DENSE 120 false 12 same direct 12/12 time 51.733 plan true
+DENSE 120 true 10 same direct 10/10 time 45.733 plan true
+DENSE 120 true 12 same direct 12/12 time 51.775 plan true
+STAGE198 LARGE JUNCTION 12 scenarios 2859781 checks max probes 108 max batches 61 PASS
+
+===== matrix_198_0_1 =====
+DENSE 30 false 10 same memory 10/10 time 44.267 plan true
+DENSE 30 false 12 same memory 12/12 time 49.867 plan true
+DENSE 30 true 10 same memory 10/10 time 44.4 plan true
+DENSE 30 true 12 same memory 12/12 time 50.033 plan true
+DENSE 60 false 10 same memory 10/10 time 44.133 plan true
+DENSE 60 false 12 same memory 12/12 time 49.817 plan true
+DENSE 60 true 10 same memory 10/10 time 44.2 plan true
+DENSE 60 true 12 same memory 12/12 time 49.9 plan true
+DENSE 120 false 10 same memory 10/10 time 44.033 plan true
+DENSE 120 false 12 same memory 12/12 time 49.792 plan true
+DENSE 120 true 10 same memory 10/10 time 44.067 plan true
+DENSE 120 true 12 same memory 12/12 time 49.833 plan true
+STAGE198 LARGE JUNCTION 12 scenarios 2756265 checks max probes 108 max batches 61 PASS
+
+===== matrix_198_1_0 =====
+DENSE 30 false 10 mixed direct 10/10 time 50.433 plan true
+DENSE 30 false 12 mixed direct 12/12 time 55.433 plan true
+DENSE 30 true 10 mixed direct 10/10 time 50.6 plan true
+DENSE 30 true 12 mixed direct 12/12 time 55.6 plan true
+DENSE 60 false 10 mixed direct 10/10 time 50.25 plan true
+DENSE 60 false 12 mixed direct 12/12 time 55.283 plan true
+DENSE 60 true 10 mixed direct 10/10 time 50.333 plan true
+DENSE 60 true 12 mixed direct 12/12 time 55.367 plan true
+DENSE 120 false 10 mixed direct 10/10 time 52.3 plan true
+DENSE 120 false 12 mixed direct 12/12 time 56.525 plan true
+DENSE 120 true 10 mixed direct 10/10 time 52.342 plan true
+DENSE 120 true 12 mixed direct 12/12 time 56.558 plan true
+STAGE198 LARGE JUNCTION 12 scenarios 3153846 checks max probes 108 max batches 61 PASS
+
+===== matrix_198_1_1 =====
+DENSE 30 false 10 mixed memory 10/10 time 48.567 plan true
+DENSE 30 false 12 mixed memory 12/12 time 53.333 plan true
+DENSE 30 true 10 mixed memory 10/10 time 48.733 plan true
+DENSE 30 true 12 mixed memory 12/12 time 53.5 plan true
+DENSE 60 false 10 mixed memory 10/10 time 48.317 plan true
+DENSE 60 false 12 mixed memory 12/12 time 53.117 plan true
+DENSE 60 true 10 mixed memory 10/10 time 48.4 plan true
+DENSE 60 true 12 mixed memory 12/12 time 53.2 plan true
+DENSE 120 false 10 mixed memory 10/10 time 50 plan true
+DENSE 120 false 12 mixed memory 12/12 time 54.567 plan true
+DENSE 120 true 10 mixed memory 10/10 time 50.042 plan true
+DENSE 120 true 12 mixed memory 12/12 time 54.6 plan true
+STAGE198 LARGE JUNCTION 12 scenarios 3035578 checks max probes 108 max batches 61 PASS
+
+===== matrix_199_10_0_0 =====
+DENSE 30 false 10 same direct 10/10 time 47.767 plan true
+DENSE 30 true 10 same direct 10/10 time 47.9 plan true
+DENSE 60 false 10 same direct 10/10 time 47.933 plan true
+DENSE 60 true 10 same direct 10/10 time 48 plan true
+DENSE 120 false 10 same direct 10/10 time 47.908 plan true
+DENSE 120 true 10 same direct 10/10 time 47.933 plan true
+STAGE199 LONG APRON 6 scenarios 1229516 checks max probes 250 max batches 48 PASS
+
+===== matrix_199_10_0_1 =====
+DENSE 30 false 10 same memory 10/10 time 47.033 plan true
+DENSE 30 true 10 same memory 10/10 time 47.167 plan true
+DENSE 60 false 10 same memory 10/10 time 47.117 plan true
+DENSE 60 true 10 same memory 10/10 time 47.183 plan true
+DENSE 120 false 10 same memory 10/10 time 47.067 plan true
+DENSE 120 true 10 same memory 10/10 time 47.092 plan true
+STAGE199 LONG APRON 6 scenarios 1210060 checks max probes 250 max batches 48 PASS
+
+===== matrix_199_10_1_0 =====
+DENSE 30 false 10 mixed direct 10/10 time 52.9 plan true
+DENSE 30 true 10 mixed direct 10/10 time 53.033 plan true
+DENSE 60 false 10 mixed direct 10/10 time 52.867 plan true
+DENSE 60 true 10 mixed direct 10/10 time 52.933 plan true
+DENSE 120 false 10 mixed direct 10/10 time 52.8 plan true
+DENSE 120 true 10 mixed direct 10/10 time 52.842 plan true
+STAGE199 LONG APRON 6 scenarios 1357666 checks max probes 250 max batches 48 PASS
+
+===== matrix_199_10_1_1 =====
+DENSE 30 false 10 mixed memory 10/10 time 51.8 plan true
+DENSE 30 true 10 mixed memory 10/10 time 51.967 plan true
+DENSE 60 false 10 mixed memory 10/10 time 51.767 plan true
+DENSE 60 true 10 mixed memory 10/10 time 51.85 plan true
+DENSE 120 false 10 mixed memory 10/10 time 51.708 plan true
+DENSE 120 true 10 mixed memory 10/10 time 51.758 plan true
+STAGE199 LONG APRON 6 scenarios 1332279 checks max probes 250 max batches 48 PASS
+
+===== matrix_199_12_0_0 =====
+DENSE 30 false 12 same direct 12/12 time 51.467 plan true
+DENSE 30 true 12 same direct 12/12 time 51.567 plan true
+DENSE 60 false 12 same direct 12/12 time 51.683 plan true
+DENSE 60 true 12 same direct 12/12 time 51.733 plan true
+DENSE 120 false 12 same direct 12/12 time 51.7 plan true
+DENSE 120 true 12 same direct 12/12 time 51.717 plan true
+STAGE199 LONG APRON 6 scenarios 1853011 checks max probes 310 max batches 50 PASS
+
+===== matrix_199_12_0_1 =====
+DENSE 30 false 12 same memory 12/12 time 50.133 plan true
+DENSE 30 true 12 same memory 12/12 time 50.233 plan true
+DENSE 60 false 12 same memory 12/12 time 50.233 plan true
+DENSE 60 true 12 same memory 12/12 time 50.283 plan true
+DENSE 120 false 12 same memory 12/12 time 50.167 plan true
+DENSE 120 true 12 same memory 12/12 time 50.192 plan true
+STAGE199 LONG APRON 6 scenarios 1821961 checks max probes 445 max batches 54 PASS
+
+===== matrix_199_12_1_0 =====
+DENSE 30 false 12 mixed direct 12/12 time 55.867 plan true
+DENSE 30 true 12 mixed direct 12/12 time 55.967 plan true
+DENSE 60 false 12 mixed direct 12/12 time 55.833 plan true
+DENSE 60 true 12 mixed direct 12/12 time 55.883 plan true
+DENSE 120 false 12 mixed direct 12/12 time 55.775 plan true
+DENSE 120 true 12 mixed direct 12/12 time 55.8 plan true
+STAGE199 LONG APRON 6 scenarios 2000211 checks max probes 310 max batches 50 PASS
+
+===== matrix_199_12_1_1 =====
+DENSE 30 false 12 mixed memory 12/12 time 53.933 plan true
+DENSE 30 true 12 mixed memory 12/12 time 54.133 plan true
+DENSE 60 false 12 mixed memory 12/12 time 53.95 plan true
+DENSE 60 true 12 mixed memory 12/12 time 54.05 plan true
+DENSE 120 false 12 mixed memory 12/12 time 53.908 plan true
+DENSE 120 true 12 mixed memory 12/12 time 53.958 plan true
+STAGE199 LONG APRON 6 scenarios 1976405 checks max probes 463 max batches 54 PASS
+
+===== matrix_199_5_0_0 =====
+DENSE 30 false 5 same direct 5/5 time 19.667 plan true
+DENSE 30 true 5 same direct 5/5 time 19.7 plan true
+DENSE 60 false 5 same direct 5/5 time 19.7 plan true
+DENSE 60 true 5 same direct 5/5 time 19.717 plan true
+DENSE 120 false 5 same direct 5/5 time 19.667 plan true
+DENSE 120 true 5 same direct 5/5 time 19.675 plan true
+STAGE199 LONG APRON 6 scenarios 145253 checks max probes 160 max batches 22 PASS
+
+===== matrix_199_5_0_1 =====
+DENSE 30 false 5 same memory 5/5 time 19.3 plan true
+DENSE 30 true 5 same memory 5/5 time 19.367 plan true
+DENSE 60 false 5 same memory 5/5 time 19.317 plan true
+DENSE 60 true 5 same memory 5/5 time 19.35 plan true
+DENSE 120 false 5 same memory 5/5 time 19.283 plan true
+DENSE 120 true 5 same memory 5/5 time 19.3 plan true
+STAGE199 LONG APRON 6 scenarios 141629 checks max probes 160 max batches 22 PASS
+
+===== matrix_199_5_1_0 =====
+DENSE 30 false 5 mixed direct 5/5 time 23.8 plan true
+DENSE 30 true 5 mixed direct 5/5 time 23.867 plan true
+DENSE 60 false 5 mixed direct 5/5 time 23.717 plan true
+DENSE 60 true 5 mixed direct 5/5 time 23.733 plan true
+DENSE 120 false 5 mixed direct 5/5 time 23.675 plan true
+DENSE 120 true 5 mixed direct 5/5 time 23.683 plan true
+STAGE199 LONG APRON 6 scenarios 175901 checks max probes 160 max batches 22 PASS
+
+===== matrix_199_5_1_1 =====
+DENSE 30 false 5 mixed memory 5/5 time 22.8 plan true
+DENSE 30 true 5 mixed memory 5/5 time 22.867 plan true
+DENSE 60 false 5 mixed memory 5/5 time 22.733 plan true
+DENSE 60 true 5 mixed memory 5/5 time 22.767 plan true
+DENSE 120 false 5 mixed memory 5/5 time 22.692 plan true
+DENSE 120 true 5 mixed memory 5/5 time 22.708 plan true
+STAGE199 LONG APRON 6 scenarios 168191 checks max probes 160 max batches 22 PASS
+
+===== matrix_199_6_0_0 =====
+DENSE 30 false 6 same direct 6/6 time 26.033 plan true
+DENSE 30 true 6 same direct 6/6 time 26.167 plan true
+DENSE 60 false 6 same direct 6/6 time 26.117 plan true
+DENSE 60 true 6 same direct 6/6 time 26.183 plan true
+DENSE 120 false 6 same direct 6/6 time 26.092 plan true
+DENSE 120 true 6 same direct 6/6 time 26.117 plan true
+STAGE199 LONG APRON 6 scenarios 272930 checks max probes 174 max batches 28 PASS
+
+===== matrix_199_6_0_1 =====
+DENSE 30 false 6 same memory 6/6 time 25.433 plan true
+DENSE 30 true 6 same memory 6/6 time 25.567 plan true
+DENSE 60 false 6 same memory 6/6 time 25.467 plan true
+DENSE 60 true 6 same memory 6/6 time 25.533 plan true
+DENSE 120 false 6 same memory 6/6 time 25.433 plan true
+DENSE 120 true 6 same memory 6/6 time 25.458 plan true
+STAGE199 LONG APRON 6 scenarios 266264 checks max probes 174 max batches 28 PASS
+
+===== matrix_199_6_1_0 =====
+DENSE 30 false 6 mixed direct 6/6 time 30.167 plan true
+DENSE 30 true 6 mixed direct 6/6 time 30.233 plan true
+DENSE 60 false 6 mixed direct 6/6 time 30.067 plan true
+DENSE 60 true 6 mixed direct 6/6 time 30.083 plan true
+DENSE 120 false 6 mixed direct 6/6 time 30.033 plan true
+DENSE 120 true 6 mixed direct 6/6 time 30.05 plan true
+STAGE199 LONG APRON 6 scenarios 314760 checks max probes 174 max batches 28 PASS
+
+===== matrix_199_6_1_1 =====
+DENSE 30 false 6 mixed memory 6/6 time 29.133 plan true
+DENSE 30 true 6 mixed memory 6/6 time 29.267 plan true
+DENSE 60 false 6 mixed memory 6/6 time 29.083 plan true
+DENSE 60 true 6 mixed memory 6/6 time 29.133 plan true
+DENSE 120 false 6 mixed memory 6/6 time 29.05 plan true
+DENSE 120 true 6 mixed memory 6/6 time 29.083 plan true
+STAGE199 LONG APRON 6 scenarios 304924 checks max probes 174 max batches 28 PASS
+
+===== matrix_199_8_0_0 =====
+DENSE 30 false 8 same direct 8/8 time 36.233 plan true
+DENSE 30 true 8 same direct 8/8 time 36.4 plan true
+DENSE 60 false 8 same direct 8/8 time 36.333 plan true
+DENSE 60 true 8 same direct 8/8 time 36.417 plan true
+DENSE 120 false 8 same direct 8/8 time 36.292 plan true
+DENSE 120 true 8 same direct 8/8 time 36.325 plan true
+STAGE199 LONG APRON 6 scenarios 634029 checks max probes 202 max batches 38 PASS
+
+===== matrix_199_8_0_1 =====
+DENSE 30 false 8 same memory 8/8 time 35.567 plan true
+DENSE 30 true 8 same memory 8/8 time 35.733 plan true
+DENSE 60 false 8 same memory 8/8 time 35.6 plan true
+DENSE 60 true 8 same memory 8/8 time 35.683 plan true
+DENSE 120 false 8 same memory 8/8 time 35.542 plan true
+DENSE 120 true 8 same memory 8/8 time 35.575 plan true
+STAGE199 LONG APRON 6 scenarios 622549 checks max probes 202 max batches 38 PASS
+
+===== matrix_199_8_1_0 =====
+DENSE 30 false 8 mixed direct 8/8 time 40.167 plan true
+DENSE 30 true 8 mixed direct 8/8 time 40.333 plan true
+DENSE 60 false 8 mixed direct 8/8 time 40.117 plan true
+DENSE 60 true 8 mixed direct 8/8 time 40.183 plan true
+DENSE 120 false 8 mixed direct 8/8 time 40.083 plan true
+DENSE 120 true 8 mixed direct 8/8 time 40.125 plan true
+STAGE199 LONG APRON 6 scenarios 699397 checks max probes 202 max batches 38 PASS
+
+===== matrix_199_8_1_1 =====
+DENSE 30 false 8 mixed memory 8/8 time 39.2 plan true
+DENSE 30 true 8 mixed memory 8/8 time 39.367 plan true
+DENSE 60 false 8 mixed memory 8/8 time 39.167 plan true
+DENSE 60 true 8 mixed memory 8/8 time 39.233 plan true
+DENSE 120 false 8 mixed memory 8/8 time 39.133 plan true
+DENSE 120 true 8 mixed memory 8/8 time 39.175 plan true
+STAGE199 LONG APRON 6 scenarios 684921 checks max probes 202 max batches 38 PASS
+
+===== routes =====
+NW 0 6 563
+NW 6 0 569
+NW 6 12 564
+NW 12 6 569
+NE 0 6 565
+NE 6 0 569
+NE 6 12 564
+NE 12 6 569
+SW 0 6 562
+SW 6 0 569
+SW 6 12 564
+SW 12 6 569
+SE 0 6 565
+SE 6 0 569
+SE 6 12 564
+SE 12 6 569
+W 0 6 560
+W 6 0 569
+W 6 12 564
+W 12 6 569
+E 0 6 558
+E 6 0 569
+E 6 12 564
+E 12 6 569
+NW-DOCK 0 6 558
+NW-DOCK 6 0 565
+NW-DOCK 6 12 561
+NW-DOCK 12 6 561
+NE-DOCK 0 6 558
+NE-DOCK 6 0 565
+NE-DOCK 6 12 561
+NE-DOCK 12 6 561
+SW-DOCK 0 6 558
+SW-DOCK 6 0 565
+SW-DOCK 6 12 561
+SW-DOCK 12 6 561
+SE-DOCK 0 6 558
+SE-DOCK 6 0 565
+SE-DOCK 6 12 561
+SE-DOCK 12 6 561
+STAGE184 CITY NAVIGATION 67737 PASS
+STAIRS=0
+shaft NW 0 359
+shaft NW 6 439
+shaft NW 12 439
+shaft W 0 359
+shaft W 6 439
+shaft W 12 438
+shaft NW-DOCK 0 315
+shaft NW-DOCK 6 405
+shaft NW-DOCK 12 403
+STAGE184 CITY NAVIGATION 10808 PASS
+LOCAL=0
+DISTANT NW NW-DOCK 0 0 647
+DISTANT NW NW-DOCK 0 6 1547
+DISTANT NW NW-DOCK 6 0 1471
+DISTANT NW NW-DOCK 6 6 637
+DISTANT W E 0 0 2925
+DISTANT NW SE 0 0 5567
+DISTANT NW SE 6 6 6099
+DISTANT W E 12 6 4693
+DISTANT NW NW-DOCK 12 12 637
+DISTANT NW NW-DOCK 0 12 2288
+STAGE186 LONG ROUTE 132567 PASS
+MIXED EXPANSIONS [
+  16, 48, 16, 48, 16,
+  48, 16, 48, 16, 48,
+  16, 48
+]
+STAGE186 SCHEDULER AND MOVING HEIGHT 132749 PASS
+LONG=0
+
+===== chassis_normal =====
+CHASSIS scout false 1576
+CHASSIS shooter false 5220
+CHASSIS brute false 6651
+CHASSIS sniper false 4211
+CHASSIS charger false 1317
+CHASSIS medic false 5617
+CHASSIS warden false 6437
+CHASSIS artillery false 6777
+CHASSIS raider false 3268
+CHASSIS dockrat false 1505
+CHASSIS riveter false 5111
+CHASSIS rammer false 1375
+CHASSIS forgeguard false 6449
+CHASSIS railstalker false 4153
+CHASSIS sapper false 6251
+CHASSIS bastion false 6514
+CHASSIS vaultkeeper false 6679
+CHASSIS voidrunner false 3289
+CHASSIS eclipseguard false 4082
+STAGE189 CHASSIS 19 routes 432470 PASS
+RESULT=0
+
+===== chassis_elite =====
+CHASSIS scout true 1418
+CHASSIS shooter true 5693
+CHASSIS brute true 8130
+CHASSIS sniper true 3828
+CHASSIS charger true 1174
+CHASSIS medic true 4258
+CHASSIS warden true 7875
+CHASSIS artillery true 6108
+CHASSIS raider true 3660
+CHASSIS dockrat true 1355
+CHASSIS riveter true 5580
+CHASSIS rammer true 1565
+CHASSIS forgeguard true 5796
+CHASSIS railstalker true 3780
+CHASSIS sapper true 5667
+CHASSIS bastion true 7954
+CHASSIS vaultkeeper true 5923
+CHASSIS voidrunner true 3697
+CHASSIS eclipseguard true 4570
+STAGE189 CHASSIS 19 routes 440215 PASS
+RESULT=0
+
+===== regression_final =====
+===== test_stage182_collision_radius =====
+STAGE182 CONSISTENT COLLISION: 12208 PASS (real wall, steel, corner, crowd, narrow corridor)
+===== test_stage183_navigation_budget =====
+STAGE183 NAVIGATION: all 11229 PASS
+===== test_stage185_fair_city_navigation =====
+Fixed-order search progress [
+  12, 12, 12, 12, 12,
+  12, 12, 12, 12, 12,
+  12, 12
+]
+Fixed-order search progress [
+  24, 24, 24, 24, 24,
+  24, 24, 24, 24, 24,
+  24, 24
+]
+Fixed-order search progress [
+  24, 24, 24, 24, 24,
+  24, 24, 24, 24, 24,
+  24, 24
+]
+Moving goal arrived after 542 steps
+STAGE185 FAIR CITY NAVIGATION 1753 PASS
+===== test_stage188_bounded_retries =====
+FAN 30 [
+  [ 16, 16 ], [ 16, 16 ],
+  [ 16, 16 ], [ 16, 16 ],
+  [ 16, 16 ], [ 16, 16 ],
+  [ 16, 16 ], [ 16, 16 ],
+  [ 16, 16 ], [ 16, 16 ],
+  [ 16, 16 ], [ 16, 16 ]
+]
+FAN 60 [
+  [ 16, 16 ], [ 16, 16 ],
+  [ 16, 16 ], [ 16, 16 ],
+  [ 16, 16 ], [ 16, 16 ],
+  [ 16, 16 ], [ 16, 16 ],
+  [ 16, 16 ], [ 16, 16 ],
+  [ 16, 16 ], [ 16, 16 ]
+]
+FAN 120 [
+  [ 16, 16 ], [ 16, 16 ],
+  [ 16, 16 ], [ 16, 16 ],
+  [ 16, 16 ], [ 16, 16 ],
+  [ 16, 16 ], [ 16, 16 ],
+  [ 16, 16 ], [ 16, 16 ],
+  [ 16, 16 ], [ 16, 16 ]
+]
+REJOIN 0 6 preserved route
+ENCLOSURE { x: 19.5, z: 16.5 } 49 true 0.13333333333333333
+PORTAL 49 49 both bounded, no loop
+STAGE188 1370 PASS
+===== test_stage190_search_work =====
+MEMO scout false 1617 1098 expanded 174 peak 1090 route 178
+MEMO warden true 26232 11703 expanded 2834 peak 2048 route 222
+MEMO bastion true 26232 11703 expanded 2834 peak 2048 route 222
+MEMO brute true 26220 11699 expanded 2833 peak 2048 route 222
+TOTAL 80301 36203
+STAGE190 SEARCH 10621 PASS
+===== test_stage191_group_traffic =====
+MULTI 30 false 2 [ [ 4.05, 0 ], [ 3.06, 0 ], [ -4.05, 0.06 ], [ -3.08, -0.09 ] ] [ 1, 0, 2, 3 ] true
+MULTI 30 false 3 [
+  [ 5.01, 0 ],
+  [ 4.02, 0 ],
+  [ 3.03, 0 ],
+  [ -5.03, -0.09 ],
+  [ -4.06, 0.05 ],
+  [ -3.07, -0.12 ]
+] [ 2, 1, 0, 5, 4, 3 ] true
+MULTI 30 true 2 [ [ 4.02, 0 ], [ 3.03, 0 ], [ -4.03, 0.07 ], [ -3.08, -0.09 ] ] [ 1, 0, 2, 3 ] true
+MULTI 30 true 3 [
+  [ 5.04, 0 ],
+  [ 4.09, -0.11 ],
+  [ 3.03, 0 ],
+  [ -5.03, -0.09 ],
+  [ -4.06, 0.05 ],
+  [ -3.09, -0.16 ]
+] [ 2, 0, 1, 5, 4, 3 ] true
+MULTI 60 false 2 [ [ 4.02, 0 ], [ 3.03, 0 ], [ -4.03, 0.07 ], [ -3.05, -0.11 ] ] [ 0, 1, 2, 3 ] true
+MULTI 60 false 3 [
+  [ 5.01, 0 ],
+  [ 4.02, 0 ],
+  [ 3.02, 0 ],
+  [ -5.02, -0.09 ],
+  [ -4.03, 0.07 ],
+  [ -3.09, -0.15 ]
+] [ 2, 1, 0, 5, 4, 3 ] true
+MULTI 60 true 2 [ [ 4.02, 0 ], [ 3.03, 0 ], [ -4.02, 0.07 ], [ -3.05, -0.11 ] ] [ 0, 1, 2, 3 ] true
+MULTI 60 true 3 [
+  [ 5.01, 0 ],
+  [ 4.02, 0 ],
+  [ 3.03, 0 ],
+  [ -5.04, -0.08 ],
+  [ -4.03, 0.07 ],
+  [ -3.09, -0.15 ]
+] [ 2, 1, 0, 5, 4, 3 ] true
+MULTI 120 false 2 [ [ 4.01, 0 ], [ 3.01, 0 ], [ -4.02, 0.07 ], [ -3.05, -0.11 ] ] [ 0, 1, 2, 3 ] true
+MULTI 120 false 3 [
+  [ 5.01, 0 ],
+  [ 4, 0 ],
+  [ 3.01, 0 ],
+  [ -5.03, -0.08 ],
+  [ -4.01, 0.07 ],
+  [ -3.08, -0.16 ]
+] [ 2, 1, 0, 5, 4, 3 ] true
+MULTI 120 true 2 [ [ 4, 0 ], [ 3.01, 0 ], [ -4.01, 0.07 ], [ -3.05, -0.11 ] ] [ 0, 1, 2, 3 ] true
+MULTI 120 true 3 [
+  [ 5.01, 0 ],
+  [ 4, 0 ],
+  [ 3.01, 0 ],
+  [ -5.02, -0.08 ],
+  [ -4.01, 0.07 ],
+  [ -3.08, -0.16 ]
+] [ 2, 1, 0, 5, 4, 3 ] true
+ORIGINAL STAGE190 FIXTURE 4 PASS
+LATE JOIN 3 PASS
+STAGE191 116334 PASS
+===== test_stage193_intersection =====
+INTERSECTION 30 false 4 /4 [ [ 2.84, 0.03 ], [ -2.84, -0.01 ], [ -0.02, 2.86 ], [ 0.02, -2.81 ] ] protocol true
+INTERSECTION 30 true 4 /4 [ [ 2.83, 0 ], [ -2.83, -0.01 ], [ -0.02, 2.82 ], [ 0.02, -2.83 ] ] protocol true
+INTERSECTION 60 false 4 /4 [ [ 2.82, 0 ], [ -2.81, -0.01 ], [ 0, 2.82 ], [ 0.01, -2.81 ] ] protocol true
+INTERSECTION 60 true 4 /4 [ [ 2.83, 0 ], [ -2.81, -0.01 ], [ -0, 2.82 ], [ 0.02, -2.82 ] ] protocol true
+INTERSECTION 120 false 4 /4 [ [ 2.81, 0 ], [ -2.81, -0.01 ], [ 0, 2.8 ], [ 0.01, -2.81 ] ] protocol true
+INTERSECTION 120 true 4 /4 [ [ 2.8, 0 ], [ -2.81, -0.01 ], [ -0, 2.81 ], [ 0.02, -2.8 ] ] protocol true
+STAGE193 LIFECYCLE 9 PASS
+STAGE193 INTERSECTION 40687 PASS
+===== test_stage194_arrival_relief =====
+STAGE194 ARRIVAL 904 PASS
+===== test_stage195_move_snapshot =====
+STAGE195 SNAPSHOTS 1802 old 3869 new 900
+STAGE195 FILTER VISITS 94560 35524
+STAGE195 PASS 2404
+===== test_stage197_scan_budget =====
+INCOMPLETE GOALS scans 10 / 120 requests
+STAGE197 SCAN 2 checks PASS
+===== test_stage181_species_tactics =====
+STAGE181 SPECIES AI: 211 PASS; 20 physical legal-route checks
+===== test_stage180_boss_phases =====
+Stage180 BOSS PROTOCOL: 7060 assertions PASS; 1 route checks, 1 solid probes
+===== test_stage175_campaign_economy =====
+STAGE175 ECONOMY: 12253 independent assertions; 100×31 enemy damages, 16 suits, 11 weapons, 12 permanent tracks, three 100-level budgets PASS
+===== test_stage176_final_pvp_spawns =====
+STAGE176 LEVIATHAN PVP: 100 assertions, 16 collision-safe player positions PASS
+ALL_PASS
+
+===== fairness =====
+REPEATED 30 1 false 0,1,0,1
+REPEATED 30 1 true 0,1,0,1
+REPEATED 30 2 false 0,1,0,1
+REPEATED 30 2 true 0,1,0,1
+REPEATED 30 3 false 0,1,0,1
+REPEATED 30 3 true 0,1,0,1
+REPEATED 60 1 false 0,1,0,1
+REPEATED 60 1 true 0,1,0,1
+REPEATED 60 2 false 0,1,0,1
+REPEATED 60 2 true 0,1,0,1
+REPEATED 60 3 false 0,1,0,1
+REPEATED 60 3 true 0,1,0,1
+REPEATED 120 1 false 0,1,0,1
+REPEATED 120 1 true 0,1,0,1
+REPEATED 120 2 false 0,1,0,1
+REPEATED 120 2 true 0,1,0,1
+REPEATED 120 3 false 0,1,0,1
+REPEATED 120 3 true 0,1,0,1
+STAGE192 481400 PASS
+RESULT=0
+
+===== traffic =====
+CORRIDOR 30 { x: 22.5, z: 16.5 } [
+  [ 3.3286746561526215, 0 ],
+  [ -3.3628549033071913, -0.0784052105937576 ]
+] 2
+CORRIDOR 60 { x: 22.5, z: 16.5 } [
+  [ 3.30212352275867, 0 ],
+  [ -3.3329521471578083, -0.0952758585116733 ]
+] 2
+CORRIDOR 120 { x: 22.5, z: 16.5 } [
+  [ 3.301709804535097, 0 ],
+  [ -3.3350295186578407, -0.0941977691939897 ]
+] 2
+PROFILE scout false 2
+PROFILE scout true 2
+PROFILE shooter false 2
+PROFILE shooter true 2
+PROFILE brute false 2
+PHYSICALLY TOO WIDE brute true 0.3508649999999999
+PROFILE sniper false 2
+PROFILE sniper true 2
+PROFILE charger false 2
+PROFILE charger true 2
+PROFILE medic false 2
+PROFILE medic true 2
+PROFILE warden false 2
+PROFILE warden true 2
+PROFILE artillery false 2
+PROFILE artillery true 2
+PROFILE raider false 2
+PROFILE raider true 2
+PROFILE dockrat false 2
+PROFILE dockrat true 2
+PROFILE riveter false 2
+PROFILE riveter true 2
+PROFILE rammer false 2
+PROFILE rammer true 2
+PROFILE forgeguard false 2
+PROFILE forgeguard true 2
+PROFILE railstalker false 2
+PROFILE railstalker true 2
+PROFILE sapper false 2
+PROFILE sapper true 2
+PROFILE bastion false 2
+PROFILE bastion true 2
+PROFILE vaultkeeper false 2
+PROFILE vaultkeeper true 2
+PROFILE voidrunner false 2
+PROFILE voidrunner true 2
+PROFILE eclipseguard false 2
+PROFILE eclipseguard true 2
+PROFILE ROUTES 37
+BROADPHASE 68006 3021
+STAGE189 47720 PASS
+RESULT=0
+
+===== lifecycle =====
+PLAN ONLY 12 12 445 true physical sweeps 432
+STAGE199 LONG APRON 1 scenarios 5 checks max probes 0 max batches 0 PASS
+STAGE199 LIFECYCLE 17 cancellations + transit and action invariants PASS 126 total checks
+RESULT=0
+
+===== full9_final =====
+DENSE 120 true 9 mixed memory 9/9 time 39.6 plan true
+STAGE199 LONG APRON 1 scenarios 252163 checks max probes 356 max batches 40 PASS
+RESULT=0
+
+===== browser_direct8 =====
+index.html {'ok': True, 'checks': 101432, 'failures': [], 'results': {'street': {'x': 55.5, 'z': 43.5}, 'used': True, 'extended': True, 'compact': False, 'clearance': True, 'direct': True, 'arrived': True, 'steps': 2305, 'transitSteps': 241, 'relief': 0, 'planning': [{'ms': 6.400000000372529, 'probes': 248, 'batches': 35}], 'expired': False, 'poses': [[2.8200000000000074, 0], [-2.8194268368828332, 0.0004292791849849209], [9.97249429062208e-05, 2.8322070625563853], [-0.13435028842545194, 3.665649711574545], [3.6656497115745523, 0.13435028842544483], [-3.9973078011821244, 0.0007060485204561928], [0.00030040873491543607, 4.641981053247193], [4.450000000000003, 0.19333333333332092]]}, 'gl': False}
+dev.html {'ok': True, 'checks': 101432, 'failures': [], 'results': {'street': {'x': 55.5, 'z': 43.5}, 'used': True, 'extended': True, 'compact': False, 'clearance': True, 'direct': True, 'arrived': True, 'steps': 2305, 'transitSteps': 241, 'relief': 0, 'planning': [{'ms': 9.699999999254942, 'probes': 248, 'batches': 35}], 'expired': False, 'poses': [[2.8200000000000074, 0], [-2.8194268368828332, 0.0004292791849849209], [9.97249429062208e-05, 2.8322070625563853], [-0.13435028842545194, 3.665649711574545], [3.6656497115745523, 0.13435028842544483], [-3.9973078011821244, 0.0007060485204561928], [0.00030040873491543607, 4.641981053247193], [4.450000000000003, 0.19333333333332092]]}, 'gl': False}
+SKIP WebGL: context unavailable
+STAGE201 DIRECT BROWSER 202864 PASS
+RESULT=0
+
+===== browser_direct9 =====
+index.html {'ok': True, 'checks': 291397, 'failures': [], 'results': {'street': {'x': 55.5, 'z': 43.5}, 'used': True, 'extended': True, 'compact': False, 'clearance': True, 'direct': True, 'arrived': True, 'steps': 5396, 'transitSteps': 502, 'relief': 0, 'planning': [{'ms': 16.600000001490116, 'probes': 279, 'batches': 41}], 'expired': False, 'poses': [[2.8068062742950204, 0.0008950313883886452], [-2.806305729591756, 0.0004973040341980095], [0.000323651239774847, 2.8147084952717876], [-0.13435028842530272, 3.6656497115746944], [3.662951913125653, 0.13821126339675516], [-3.8003144569360856, 0.18786636009837565], [0.0002744028545222932, 4.641950269030438], [4.45029947935091, 0.1831563705899768], [-4.646198444754049, 0.0012368454497888592]]}, 'gl': False}
+dev.html {'ok': True, 'checks': 291397, 'failures': [], 'results': {'street': {'x': 55.5, 'z': 43.5}, 'used': True, 'extended': True, 'compact': False, 'clearance': True, 'direct': True, 'arrived': True, 'steps': 5396, 'transitSteps': 502, 'relief': 0, 'planning': [{'ms': 8.300000000745058, 'probes': 279, 'batches': 41}], 'expired': False, 'poses': [[2.8068062742950204, 0.0008950313883886452], [-2.806305729591756, 0.0004973040341980095], [0.000323651239774847, 2.8147084952717876], [-0.13435028842530272, 3.6656497115746944], [3.662951913125653, 0.13821126339675516], [-3.8003144569360856, 0.18786636009837565], [0.0002744028545222932, 4.641950269030438], [4.45029947935091, 0.1831563705899768], [-4.646198444754049, 0.0012368454497888592]]}, 'gl': False}
+SKIP WebGL: context unavailable
+STAGE201 DIRECT BROWSER 582794 PASS
+RESULT=0
+
+===== browser12_final =====
+index.html {'ok': True, 'checks': 582767, 'failures': [], 'results': {'street': {'x': 55.5, 'z': 43.5}, 'used': True, 'extended': True, 'compact': True, 'clearance': False, 'direct': False, 'arrived': True, 'steps': 6475, 'transitSteps': 161, 'relief': 0, 'planning': [{'ms': 12.400000000372529, 'probes': 463, 'batches': 54}], 'expired': False, 'poses': [[3.398967208990122, -0.564696391967118], [-3.3976351605154207, 0.5630325931317657], [-0.5580921036908251, 3.3940125813206876], [0.571531970282237, -3.4037997501746915], [-0.5630230653498245, 4.197500601157969], [0.5686339168551271, -4.201463945478089], [4.200079183807333, -0.5670846744529214], [-4.195499115229204, 0.5598652939529103], [0.27008217726434225, 3.9687112453887323], [0.5707709077042082, -5.00270904497701], [3.965834219093807, 0.2712441983514964], [-5.003799816164246, 0.5715320474940171]]}, 'gl': False}
+dev.html {'ok': True, 'checks': 582767, 'failures': [], 'results': {'street': {'x': 55.5, 'z': 43.5}, 'used': True, 'extended': True, 'compact': True, 'clearance': False, 'direct': False, 'arrived': True, 'steps': 6475, 'transitSteps': 161, 'relief': 0, 'planning': [{'ms': 15.699999999254942, 'probes': 463, 'batches': 54}], 'expired': False, 'poses': [[3.398967208990122, -0.564696391967118], [-3.3976351605154207, 0.5630325931317657], [-0.5580921036908251, 3.3940125813206876], [0.571531970282237, -3.4037997501746915], [-0.5630230653498245, 4.197500601157969], [0.5686339168551271, -4.201463945478089], [4.200079183807333, -0.5670846744529214], [-4.195499115229204, 0.5598652939529103], [0.27008217726434225, 3.9687112453887323], [0.5707709077042082, -5.00270904497701], [3.965834219093807, 0.2712441983514964], [-5.003799816164246, 0.5715320474940171]]}, 'gl': False}
+SKIP WebGL: context unavailable
+STAGE199 BROWSER 1165534 PASS
+RESULT=0
+
+===== browser_memory_final =====
+index.html {'ok': True, 'checks': 256621, 'failures': [], 'results': {'street': {'x': 55.5, 'z': 43.5}, 'used': True, 'extended': True, 'compact': True, 'clearance': False, 'direct': False, 'arrived': True, 'steps': 4752, 'transitSteps': 118, 'relief': 0, 'planning': [{'ms': 38.30000000074506, 'probes': 356, 'batches': 40}], 'expired': False, 'poses': [[3.398967208990122, -0.564696391967118], [-3.3976351605154207, 0.5630325931317657], [0.5580921036908251, 3.3940125813206876], [0.5715319202814229, 4.203799707441078], [4.197500601157969, -0.5630230653498245], [-4.201463945478089, 0.5686339168551271], [0.5709394381727435, 4.853246496567515], [3.816994311767438, 0.29112311638954935], [-4.845450194929306, 0.5602088300365651]]}, 'gl': False}
+dev.html {'ok': True, 'checks': 256621, 'failures': [], 'results': {'street': {'x': 55.5, 'z': 43.5}, 'used': True, 'extended': True, 'compact': True, 'clearance': False, 'direct': False, 'arrived': True, 'steps': 4752, 'transitSteps': 118, 'relief': 0, 'planning': [{'ms': 15, 'probes': 356, 'batches': 40}], 'expired': False, 'poses': [[3.398967208990122, -0.564696391967118], [-3.3976351605154207, 0.5630325931317657], [0.5580921036908251, 3.3940125813206876], [0.5715319202814229, 4.203799707441078], [4.197500601157969, -0.5630230653498245], [-4.201463945478089, 0.5686339168551271], [0.5709394381727435, 4.853246496567515], [3.816994311767438, 0.29112311638954935], [-4.845450194929306, 0.5602088300365651]]}, 'gl': False}
+SKIP WebGL: context unavailable
+STAGE199 BROWSER 513242 PASS
+RESULT=0
+index.html {'ok': True, 'checks': 43309, 'failures': [], 'results': {'street': {'x': 55.5, 'z': 43.5}, 'used': True, 'extended': True, 'compact': True, 'clearance': False, 'direct': False, 'arrived': False, 'steps': 481, 'transitSteps': 0, 'relief': 0, 'planning': [{'ms': 60.600000001490116, 'probes': 463, 'batches': 54}], 'expired': True, 'poses': [[-2.450000000000003, -1.7999999999999972], [2.4499513242075395, -1.7883178098085182], [-1.7999999999999972, -2.450000000000003], [-1.7999999999999972, 2.450000000000003], [-1.798333333333467, -3.778333333333329], [-1.7999999999999972, 3.768333333333331], [-3.774166666666666, -1.7999999999999972], [3.7633333333333283, -1.7966666666667734], [0, 2.070000000000043], [0.9183333333333081, 4.575833333333335], [-0.9100000000001529, 0], [4.600000000000001, 0.9200000000000017]]}, 'gl': False}
+dev.html {'ok': True, 'checks': 43309, 'failures': [], 'results': {'street': {'x': 55.5, 'z': 43.5}, 'used': True, 'extended': True, 'compact': True, 'clearance': False, 'direct': False, 'arrived': False, 'steps': 481, 'transitSteps': 0, 'relief': 0, 'planning': [{'ms': 21.899999998509884, 'probes': 463, 'batches': 54}], 'expired': True, 'poses': [[-2.450000000000003, -1.7999999999999972], [2.4499513242075395, -1.7883178098085182], [-1.7999999999999972, -2.450000000000003], [-1.7999999999999972, 2.450000000000003], [-1.798333333333467, -3.778333333333329], [-1.7999999999999972, 3.768333333333331], [-3.774166666666666, -1.7999999999999972], [3.7633333333333283, -1.7966666666667734], [0, 2.070000000000043], [0.9183333333333081, 4.575833333333335], [-0.9100000000001529, 0], [4.600000000000001, 0.9200000000000017]]}, 'gl': False}
+SKIP WebGL: context unavailable
+STAGE199 BROWSER 86618 PASS
+RESULT=0
+
+===== browser_real_city =====
+index.html {'ok': True, 'checks': 10811, 'failures': [], 'results': [{'id': 'NW', 'steps': 337}, {'id': 'NE', 'steps': 341}, {'id': 'SW', 'steps': 336}, {'id': 'SE', 'steps': 342}, {'id': 'W', 'steps': 346}, {'id': 'E', 'steps': 345}, {'id': 'NW-DOCK', 'steps': 347}, {'id': 'NE-DOCK', 'steps': 347}, {'id': 'SW-DOCK', 'steps': 347}, {'id': 'SE-DOCK', 'steps': 348}], 'gl': False}
+dev.html {'ok': True, 'checks': 10811, 'failures': [], 'results': [{'id': 'NW', 'steps': 337}, {'id': 'NE', 'steps': 341}, {'id': 'SW', 'steps': 336}, {'id': 'SE', 'steps': 342}, {'id': 'W', 'steps': 346}, {'id': 'E', 'steps': 345}, {'id': 'NW-DOCK', 'steps': 347}, {'id': 'NE-DOCK', 'steps': 347}, {'id': 'SW-DOCK', 'steps': 347}, {'id': 'SE-DOCK', 'steps': 348}], 'gl': False}
+SKIP WebGL: context unavailable
+STAGE185 BROWSER 21622 PASS
+RESULT=0
+index.html {'ok': True, 'checks': 9911, 'failures': [], 'results': [{'travel': [0, 0], 'actors': [['scout', 17.47599999999998, 23.380500000000012, 6, 0.7175000000000232], ['brute', 17.651107127314226, 22.17604007262304, 6, 0.8707063184937041]]}], 'gl': False}
+dev.html {'ok': True, 'checks': 9911, 'failures': [], 'results': [{'travel': [0, 0], 'actors': [['scout', 17.47599999999998, 23.380500000000012, 6, 0.7175000000000232], ['brute', 17.651107127314226, 22.17604007262304, 6, 0.8707063184937041]]}], 'gl': False}
+SKIP WebGL: context unavailable
+STAGE187 BROWSER 19822 PASS
+RESULT=0
+
+===== python_release =====
+................
+----------------------------------------------------------------------
+Ran 16 tests in 8.043s
+
+OK
+RESULT=0
+
+===== browser_release =====
+index.html {'ok': True, 'checks': 291397, 'failures': [], 'results': {'street': {'x': 55.5, 'z': 43.5}, 'used': True, 'extended': True, 'compact': False, 'clearance': True, 'direct': True, 'arrived': True, 'steps': 5396, 'transitSteps': 0, 'relief': 0, 'planning': [{'ms': 10.900000000372529, 'probes': 279, 'batches': 41}], 'expired': False, 'poses': [[2.8068062742950204, 0.0008950313883886452], [-2.806305729591756, 0.0004973040341980095], [0.000323651239774847, 2.8147084952717876], [-0.13435028842530272, 3.6656497115746944], [3.662951913125653, 0.13821126339675516], [-3.8003144569360856, 0.18786636009837565], [0.0002744028545222932, 4.641950269030438], [4.45029947935091, 0.1831563705899768], [-4.646198444754049, 0.0012368454497888592]]}, 'gl': False}
+dev.html {'ok': True, 'checks': 291397, 'failures': [], 'results': {'street': {'x': 55.5, 'z': 43.5}, 'used': True, 'extended': True, 'compact': False, 'clearance': True, 'direct': True, 'arrived': True, 'steps': 5396, 'transitSteps': 0, 'relief': 0, 'planning': [{'ms': 10.899999998509884, 'probes': 279, 'batches': 41}], 'expired': False, 'poses': [[2.8068062742950204, 0.0008950313883886452], [-2.806305729591756, 0.0004973040341980095], [0.000323651239774847, 2.8147084952717876], [-0.13435028842530272, 3.6656497115746944], [3.662951913125653, 0.13821126339675516], [-3.8003144569360856, 0.18786636009837565], [0.0002744028545222932, 4.641950269030438], [4.45029947935091, 0.1831563705899768], [-4.646198444754049, 0.0012368454497888592]]}, 'gl': False}
+SKIP WebGL: context unavailable
+STAGE201 DIRECT BROWSER 582794 PASS
+RESULT=0
+
+===== Stage200 negative trace performance control =====
+TRACE COUNTS 680 segments 1867 pass 1533 blocked 539 dynamic blocks 7130 7130 3400 3400
+node:internal/assert/utils:281
+    throw err;
+    ^
+
+AssertionError [ERR_ASSERTION]: geometry pose work reduced
+    at ok (/mnt/data/st201/tests/test_stage201_sweep_trace.cjs:20:40)
+    at Object.<anonymous> (/mnt/data/st201/tests/test_stage201_sweep_trace.cjs:69:1)
+    at Module._compile (node:internal/modules/cjs/loader:1730:14)
+    at Object..js (node:internal/modules/cjs/loader:1895:10)
+    at Module.load (node:internal/modules/cjs/loader:1465:32)
+    at Function._load (node:internal/modules/cjs/loader:1282:12)
+    at TracingChannel.traceSync (node:diagnostics_channel:322:14)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:235:24)
+    at Function.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5)
+    at node:internal/main/run_main_module:36:49 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: false,
+  expected: true,
+  operator: '=='
+}
+
+Node.js v22.16.0
+
+===== Historical scan instrumentation note =====
+Initial old test counted only Array.filter, so failed after early-out implementation moved enumeration to Array.some. Corrected instrumentation; both base and new scan tests now pass 10/120, as shown above.

@@ -23,7 +23,7 @@ for(const name of ['03-height-and-collision.js','04a-static-world-solids.js',
  vm.runInContext(src(name),c,{filename:name});
 const ev=e=>vm.runInContext(e,c);
 check(/const GAME_BUILD='(83|84|85|86|87|88|89|90|91|92|93|94|95|96|97|98|99|100|101|102|103|104|105|106|107|108|109|110|111|112|113|114|115)'/.test(src('00-core-save.js')),'wrong build');
-check(/const MP_VERSION=(36|37|38|39|40|41|42)\b/.test(src('21b-multiplayer-lobby.js')),'wrong multiplayer geometry version');
+check(/const MP_VERSION=(36|37|38|39|40|41|42|45)\b/.test(src('21b-multiplayer-lobby.js')),'wrong multiplayer geometry version');
 let scenes=0,exposed=0,balls=0,min=Infinity,max=0,missing=[];
 const profiles=new Set();const types=Array(10).fill(0),variants=Array(10).fill(0);
 for(let level=1;level<=100;level++){

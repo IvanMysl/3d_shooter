@@ -1,0 +1,552 @@
+{
+  "build": 175,
+  "source": "calculated from actual game src/ and tools/balance_audit.cjs",
+  "levels": 100,
+  "distinctEnemyTypes": 31,
+  "records": 3122,
+  "verifiedNoDropFirstClearCredits": 205725,
+  "allSuitPrices": [
+    {
+      "tier": 1,
+      "name": "Патрульный жилет",
+      "price": 45
+    },
+    {
+      "tier": 2,
+      "name": "Усиленный композит",
+      "price": 150
+    },
+    {
+      "tier": 3,
+      "name": "Керамический дозор",
+      "price": 290
+    },
+    {
+      "tier": 4,
+      "name": "Титановый каркас",
+      "price": 510
+    },
+    {
+      "tier": 5,
+      "name": "Вольфрамовый бастион",
+      "price": 820
+    },
+    {
+      "tier": 6,
+      "name": "Экзопанцирь «Атлас»",
+      "price": 1230
+    },
+    {
+      "tier": 7,
+      "name": "Гравитон-X",
+      "price": 1800
+    },
+    {
+      "tier": 8,
+      "name": "Фазовая мантия",
+      "price": 2750
+    },
+    {
+      "tier": 9,
+      "name": "Адамантовый корпус",
+      "price": 4100
+    },
+    {
+      "tier": 10,
+      "name": "Вакуумный бастион",
+      "price": 5900
+    },
+    {
+      "tier": 11,
+      "name": "Архонтов панцирь",
+      "price": 8500
+    },
+    {
+      "tier": 12,
+      "name": "Сингулярный экзокостюм",
+      "price": 12500
+    },
+    {
+      "tier": 13,
+      "name": "Квантовый рубеж",
+      "price": 17300
+    },
+    {
+      "tier": 14,
+      "name": "Сфера нулевого импульса",
+      "price": 24500
+    },
+    {
+      "tier": 15,
+      "name": "Оболочка горизонта",
+      "price": 34000
+    },
+    {
+      "tier": 16,
+      "name": "Сингулярность Ω",
+      "price": 49000
+    }
+  ],
+  "gunResearchBases": [
+    {
+      "id": 0,
+      "name": "ИМПУЛЬСНЫЙ КАРАБИН",
+      "priceBase": 39
+    },
+    {
+      "id": 1,
+      "name": "ПЛАЗМЕННЫЙ ДРОБОВИК",
+      "priceBase": 49
+    },
+    {
+      "id": 2,
+      "name": "РЕЛЬСОВЫЙ УСКОРИТЕЛЬ",
+      "priceBase": 60
+    },
+    {
+      "id": 3,
+      "name": "АВТО-ПУЛЕМЁТ",
+      "priceBase": 60
+    },
+    {
+      "id": 4,
+      "name": "РАКЕТНАЯ УСТАНОВКА",
+      "priceBase": 68
+    },
+    {
+      "id": 5,
+      "name": "ВЕКТОР · ПИСТОЛЕТ-ПУЛЕМЁТ",
+      "priceBase": 51
+    },
+    {
+      "id": 6,
+      "name": "ТРИАДА · ШТУРМОВАЯ ВИНТОВКА",
+      "priceBase": 65
+    },
+    {
+      "id": 7,
+      "name": "ИОННЫЙ ИЗЛУЧАТЕЛЬ",
+      "priceBase": 73
+    },
+    {
+      "id": 8,
+      "name": "ГРОМ · ГРАНАТОМЁТ",
+      "priceBase": 77
+    },
+    {
+      "id": 9,
+      "name": "КРИО-ЛУЧ",
+      "priceBase": 56
+    },
+    {
+      "id": 10,
+      "name": "ФАЗОВАЯ СФЕРА",
+      "priceBase": 128
+    }
+  ],
+  "permanentFirstRank": [
+    {
+      "index": 0,
+      "price": 42
+    },
+    {
+      "index": 1,
+      "price": 48
+    },
+    {
+      "index": 2,
+      "price": 19
+    },
+    {
+      "index": 3,
+      "price": 35
+    },
+    {
+      "index": 4,
+      "price": 35
+    },
+    {
+      "index": 5,
+      "price": 26
+    },
+    {
+      "index": 6,
+      "price": 32
+    },
+    {
+      "index": 7,
+      "price": 43
+    },
+    {
+      "index": 8,
+      "price": 30
+    },
+    {
+      "index": 9,
+      "price": 29
+    },
+    {
+      "index": 10,
+      "price": 30
+    },
+    {
+      "index": 11,
+      "price": 30
+    }
+  ],
+  "jetpacks": [
+    {
+      "index": 0,
+      "price": 1100
+    },
+    {
+      "index": 1,
+      "price": 2650
+    },
+    {
+      "index": 2,
+      "price": 5050
+    }
+  ],
+  "phaseWeaponPrice": 420,
+  "milestones": [
+    {
+      "level": 1,
+      "creditsBefore": 0,
+      "guaranteedAfter": 48,
+      "recommendedSuit": 1,
+      "plans": {
+        "steady": {
+          "totalCost": 0,
+          "buffer": 0,
+          "bossWorstHits": 0,
+          "bossIdealSeconds": 0
+        },
+        "guard": {
+          "totalCost": 0,
+          "buffer": 0,
+          "bossWorstHits": 0,
+          "bossIdealSeconds": 0
+        },
+        "striker": {
+          "totalCost": 0,
+          "buffer": 0,
+          "bossWorstHits": 0,
+          "bossIdealSeconds": 0
+        }
+      }
+    },
+    {
+      "level": 5,
+      "creditsBefore": 341,
+      "guaranteedAfter": 489,
+      "recommendedSuit": 1,
+      "plans": {
+        "steady": {
+          "totalCost": 232,
+          "buffer": 109,
+          "bossWorstHits": 3,
+          "bossIdealSeconds": 11.25
+        },
+        "guard": {
+          "totalCost": 179,
+          "buffer": 162,
+          "bossWorstHits": 3,
+          "bossIdealSeconds": 13.733333333333333
+        },
+        "striker": {
+          "totalCost": 232,
+          "buffer": 109,
+          "bossWorstHits": 3,
+          "bossIdealSeconds": 11.25
+        }
+      }
+    },
+    {
+      "level": 10,
+      "creditsBefore": 1350,
+      "guaranteedAfter": 1635,
+      "recommendedSuit": 1,
+      "plans": {
+        "steady": {
+          "totalCost": 789,
+          "buffer": 561,
+          "bossWorstHits": 3,
+          "bossIdealSeconds": 16.25
+        },
+        "guard": {
+          "totalCost": 768,
+          "buffer": 582,
+          "bossWorstHits": 3,
+          "bossIdealSeconds": 23.55
+        },
+        "striker": {
+          "totalCost": 846,
+          "buffer": 504,
+          "bossWorstHits": 2,
+          "bossIdealSeconds": 15.9
+        }
+      }
+    },
+    {
+      "level": 20,
+      "creditsBefore": 5550,
+      "guaranteedAfter": 6145,
+      "recommendedSuit": 7,
+      "plans": {
+        "steady": {
+          "totalCost": 5113,
+          "buffer": 437,
+          "bossWorstHits": 3,
+          "bossIdealSeconds": 28.133333333333333
+        },
+        "guard": {
+          "totalCost": 3333,
+          "buffer": 2217,
+          "bossWorstHits": 2,
+          "bossIdealSeconds": 45.333333333333336
+        },
+        "striker": {
+          "totalCost": 3604,
+          "buffer": 1946,
+          "bossWorstHits": 2,
+          "bossIdealSeconds": 26.316666666666666
+        }
+      }
+    },
+    {
+      "level": 30,
+      "creditsBefore": 13075,
+      "guaranteedAfter": 14030,
+      "recommendedSuit": 7,
+      "plans": {
+        "steady": {
+          "totalCost": 8446,
+          "buffer": 4629,
+          "bossWorstHits": 2,
+          "bossIdealSeconds": 37.06666666666666
+        },
+        "guard": {
+          "totalCost": 7967,
+          "buffer": 5108,
+          "bossWorstHits": 2,
+          "bossIdealSeconds": 65.66666666666667
+        },
+        "striker": {
+          "totalCost": 8949,
+          "buffer": 4126,
+          "bossWorstHits": 2,
+          "bossIdealSeconds": 32.75
+        }
+      }
+    },
+    {
+      "level": 40,
+      "creditsBefore": 24425,
+      "guaranteedAfter": 25790,
+      "recommendedSuit": 11,
+      "plans": {
+        "steady": {
+          "totalCost": 21221,
+          "buffer": 3204,
+          "bossWorstHits": 3,
+          "bossIdealSeconds": 45.61666666666667
+        },
+        "guard": {
+          "totalCost": 21235,
+          "buffer": 3190,
+          "bossWorstHits": 3,
+          "bossIdealSeconds": 85.3
+        },
+        "striker": {
+          "totalCost": 22210,
+          "buffer": 2215,
+          "bossWorstHits": 3,
+          "bossIdealSeconds": 38.88333333333333
+        }
+      }
+    },
+    {
+      "level": 50,
+      "creditsBefore": 40100,
+      "guaranteedAfter": 41925,
+      "recommendedSuit": 11,
+      "plans": {
+        "steady": {
+          "totalCost": 28246,
+          "buffer": 11854,
+          "bossWorstHits": 2,
+          "bossIdealSeconds": 50.333333333333336
+        },
+        "guard": {
+          "totalCost": 26592,
+          "buffer": 13508,
+          "bossWorstHits": 2,
+          "bossIdealSeconds": 99.18333333333334
+        },
+        "striker": {
+          "totalCost": 29668,
+          "buffer": 10432,
+          "bossWorstHits": 2,
+          "bossIdealSeconds": 37.2
+        }
+      }
+    },
+    {
+      "level": 60,
+      "creditsBefore": 60600,
+      "guaranteedAfter": 62935,
+      "recommendedSuit": 13,
+      "plans": {
+        "steady": {
+          "totalCost": 53025,
+          "buffer": 7575,
+          "bossWorstHits": 3,
+          "bossIdealSeconds": 52.61666666666667
+        },
+        "guard": {
+          "totalCost": 51285,
+          "buffer": 9315,
+          "bossWorstHits": 4,
+          "bossIdealSeconds": 113.3
+        },
+        "striker": {
+          "totalCost": 36994,
+          "buffer": 23606,
+          "bossWorstHits": 2,
+          "bossIdealSeconds": 38.516666666666666
+        }
+      }
+    },
+    {
+      "level": 70,
+      "creditsBefore": 86425,
+      "guaranteedAfter": 89320,
+      "recommendedSuit": 13,
+      "plans": {
+        "steady": {
+          "totalCost": 61704,
+          "buffer": 24721,
+          "bossWorstHits": 3,
+          "bossIdealSeconds": 54.81666666666666
+        },
+        "guard": {
+          "totalCost": 59336,
+          "buffer": 27089,
+          "bossWorstHits": 3,
+          "bossIdealSeconds": 119.51666666666667
+        },
+        "striker": {
+          "totalCost": 63981,
+          "buffer": 22444,
+          "bossWorstHits": 3,
+          "bossIdealSeconds": 38.71666666666667
+        }
+      }
+    },
+    {
+      "level": 80,
+      "creditsBefore": 118075,
+      "guaranteedAfter": 121580,
+      "recommendedSuit": 15,
+      "plans": {
+        "steady": {
+          "totalCost": 107219,
+          "buffer": 10856,
+          "bossWorstHits": 7,
+          "bossIdealSeconds": 52.516666666666666
+        },
+        "guard": {
+          "totalCost": 104924,
+          "buffer": 13151,
+          "bossWorstHits": 8,
+          "bossIdealSeconds": 123.11666666666666
+        },
+        "striker": {
+          "totalCost": 76790,
+          "buffer": 41285,
+          "bossWorstHits": 3,
+          "bossIdealSeconds": 35.81666666666666
+        }
+      }
+    },
+    {
+      "level": 90,
+      "creditsBefore": 156050,
+      "guaranteedAfter": 160215,
+      "recommendedSuit": 15,
+      "plans": {
+        "steady": {
+          "totalCost": 120611,
+          "buffer": 35439,
+          "bossWorstHits": 7,
+          "bossIdealSeconds": 50.28333333333333
+        },
+        "guard": {
+          "totalCost": 116267,
+          "buffer": 39783,
+          "bossWorstHits": 7,
+          "bossIdealSeconds": 123.11666666666666
+        },
+        "striker": {
+          "totalCost": 123846,
+          "buffer": 32204,
+          "bossWorstHits": 6,
+          "bossIdealSeconds": 33.03333333333333
+        }
+      }
+    },
+    {
+      "level": 98,
+      "creditsBefore": 191320,
+      "guaranteedAfter": 196049,
+      "recommendedSuit": 16,
+      "plans": {
+        "steady": {
+          "totalCost": 181089,
+          "buffer": 10231,
+          "bossWorstHits": 0,
+          "bossIdealSeconds": 0
+        },
+        "guard": {
+          "totalCost": 126153,
+          "buffer": 65167,
+          "bossWorstHits": 0,
+          "bossIdealSeconds": 0
+        },
+        "striker": {
+          "totalCost": 135937,
+          "buffer": 55383,
+          "bossWorstHits": 0,
+          "bossIdealSeconds": 0
+        }
+      }
+    },
+    {
+      "level": 100,
+      "creditsBefore": 200850,
+      "guaranteedAfter": 205725,
+      "recommendedSuit": 16,
+      "plans": {
+        "steady": {
+          "totalCost": 187641,
+          "buffer": 13209,
+          "bossWorstHits": 21,
+          "bossIdealSeconds": 46.05
+        },
+        "guard": {
+          "totalCost": 181153,
+          "buffer": 19697,
+          "bossWorstHits": 21,
+          "bossIdealSeconds": 117.6
+        },
+        "striker": {
+          "totalCost": 141965,
+          "buffer": 58885,
+          "bossWorstHits": 6,
+          "bossIdealSeconds": 30.633333333333333
+        }
+      }
+    }
+  ]
+}

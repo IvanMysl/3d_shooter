@@ -23,7 +23,7 @@ for(const name of ['03-height-and-collision.js','04a-static-world-solids.js','04
  vm.runInContext(src(name),c,{filename:name});
 const ev=e=>vm.runInContext(e,c);
 check(/const GAME_BUILD='(80|81|82|83|84|85|86|87|88|89|90|91|92|93|94|95|96|97|98|99|100|101|102|103|104|105|106|107|108|109|110|111|112|113|114|115)'/.test(src('00-core-save.js')),'Stage80 release stamp');
-check(/const MP_VERSION=(33|34|35|36|37|38|39|40|41|42)\b/.test(src('21b-multiplayer-lobby.js')),'changed map geometry rejects old PvP clients');
+check(/const MP_VERSION=(33|34|35|36|37|38|39|40|41|42|45)\b/.test(src('21b-multiplayer-lobby.js')),'changed map geometry rejects old PvP clients');
 const signatures=new Set(),designs=new Set(),shapeCounts=new Array(5).fill(0);
 let scenes=0,fullBlockers=0,ballisticContacts=0;
 // All ordinary levels must have no boss-ground plans; fast non-WebGL pass.

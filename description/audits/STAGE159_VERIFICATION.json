@@ -1,0 +1,29 @@
+{
+  "stage": 159,
+  "date": "2026-11-24",
+  "changes": [
+    "atomic_three_boss_spawn",
+    "boss_hud_only_after_commit",
+    "dormant_guard_animation_skip"
+  ],
+  "checkpoint_schema": "v33",
+  "multiplayer_protocol": 45,
+  "unchanged_maps": "1-100",
+  "tests": {
+    "forced_boss_spawn_failures": 484,
+    "dormant_guard_animation": 28,
+    "garrison_regression": 208,
+    "combat_stress": 24,
+    "stage157_city_geometry": 63979,
+    "jetpack_real_100_maps": 54460,
+    "jetpack_energy": 104374,
+    "pvp_isolation": 120,
+    "python_unittest": 16,
+    "js_modules": 44
+  },
+  "limitations": [
+    "real_android_fps_unmeasured",
+    "hardware_webgl_unverified",
+    "full_historical_suite_not_run"
+  ]
+}

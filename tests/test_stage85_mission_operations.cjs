@@ -65,7 +65,7 @@ for(const name of ['03-height-and-collision.js','04-map-generation.js','05-world
 check(src('04a-static-world-solids.js').includes('function worldEquipmentGrid()'),
  'stage86 equipment bodies are missing');
 check(/GAME_BUILD='(?:87|88|89|90|91|92|93|94|95|96|97|98|99|100|101|102|103|104|105|106|107|108|109|110|111|112|113|114|115)'/.test(src('00-core-save.js')),'build tag');
-check(/MP_VERSION=(?:40|41|42)\b/.test(src('21b-multiplayer-lobby.js')),'network protocol tag');
+check(/MP_VERSION=(?:40|41|42|45)\b/.test(src('21b-multiplayer-lobby.js')),'network protocol tag');
 const first=Math.max(1,Number(process.env.FIRST||1)),last=Math.min(100,Number(process.env.LAST||100));
 let staged=0,free=0,stagedArchives=0,stagedRelays=0,geometricProbes=0;
 for(let level=first;level<=last;level++){

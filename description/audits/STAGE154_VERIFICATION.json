@@ -1,0 +1,84 @@
+{
+  "stage": 154,
+  "date": "2026-11-24",
+  "source_stage": 153,
+  "game_build": "154",
+  "mp_version": 45,
+  "checkpoint_schema": "v29",
+  "legacy_schemas_tested": [
+    "v18",
+    "v19",
+    "v20",
+    "v21",
+    "v22",
+    "v23",
+    "v24",
+    "v25",
+    "v26",
+    "v27",
+    "v28"
+  ],
+  "arena": {
+    "level": 100,
+    "size": [
+      109,
+      109
+    ],
+    "ceiling_m": 42,
+    "new_buildings": 2,
+    "total_buildings": 16,
+    "west_repair": {
+      "size_m": [
+        7,
+        10
+      ],
+      "roof_m": 6,
+      "stairs": 30,
+      "pedestrian_link": "west shipyard level 6m"
+    },
+    "east_control": {
+      "size_m": [
+        6,
+        8
+      ],
+      "roof_m": 8,
+      "stairs": 40
+    }
+  },
+  "geometry": {
+    "authored_aabb": 4924,
+    "collision_aabb": 6881,
+    "index_references": 61140,
+    "stairs": 2012,
+    "triangles": 94036
+  },
+  "tests": {
+    "geometry_node_pass": 76746,
+    "new_routes_node_pass": 1090,
+    "route_steps_walked": 1040,
+    "legacy_routes_pass": 952,
+    "browser_pass": 120,
+    "save_profiles_pass": 4,
+    "jetpacks_100_maps_pass": 54460,
+    "energy_pass": 104374,
+    "thrust_pass": 44,
+    "visibility_checks_pass": 287669,
+    "pvp_browser_pass": 120,
+    "leviathan_steps": 1000,
+    "leviathan_collisions": 0,
+    "ground_guardian_steps": 1200,
+    "ground_guardian_collisions": 0,
+    "ground_guardian_asserts": 14,
+    "phase_orb_pass": 233,
+    "landing_dust_pass": 321,
+    "fx_pass": 64760,
+    "python_unit_pass": "16/16",
+    "integrity_pass": "10/10",
+    "modules": "44/44"
+  },
+  "not_tested": [
+    "physical Android GPU/WebGL FPS",
+    "two real physical PvP clients",
+    "exhaustive historical snapshot suite"
+  ]
+}

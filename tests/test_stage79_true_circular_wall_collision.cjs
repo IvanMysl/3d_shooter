@@ -79,5 +79,5 @@ for(let i=0;i<800;i++){
  test(c.collide(x,z,radius)===expected,`tile contact agrees with actual 3D solid volume (${x},${z})`);
 }
 test(/const GAME_BUILD='(79|80|81|82|83|84|85|86|87|88|89|90|91|92|93|94|95|96|97|98|99|100|101|102|103|104|105|106|107|108|109|110|111|112|113|114|115)'/.test(fs.readFileSync(path.join(__dirname,'../src/00-core-save.js'),'utf8')),'V79 build');
-test(/const MP_VERSION=(32|33|34|35|36|37|38|39|40|41|42)\b/.test(fs.readFileSync(path.join(__dirname,'../src/21b-multiplayer-lobby.js'),'utf8')),'MP version prevents old square collision peers');
+test(/const MP_VERSION=(32|33|34|35|36|37|38|39|40|41|42|45)\b/.test(fs.readFileSync(path.join(__dirname,'../src/21b-multiplayer-lobby.js'),'utf8')),'MP version prevents old square collision peers');
 console.log(`Stage79 precise circular player/robot/tile collision: ${checked} checks passed`);

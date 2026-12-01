@@ -289,9 +289,34 @@ function rayEllipsoid(o,d,center,rx,ry,rz,maxDist){
 // All accessories rotate with the chassis. They are deliberately conservative
 // filled volumes; no GPU triangle readback is needed for shots or explosions.
 function robotAccessoryVolumes(e){
- const kind=e.boss?'boss':e.airborne?'drone':e.type;
- const r=e.boss?1.75:Math.max(.76,Math.min(1.31,e.radius/.51));
+ if(e.megaBoss){
+  // Stage141 non-humanoid local-body proxies match the actual mantled wings,
+  // horned crest, gill array and rear tendrils, never invisible human legs.
+  return [
+   {part:'mantle',x:0,y:4.15,z:.1,rx:1.90,ry:2.6,rz:2.35},
+   {part:'crown',x:0,y:6.1,z:2.0,rx:1.45,ry:1.55,rz:1.55},
+   {part:'leftWing',x:-3.25,y:5.05,z:-1.1,rx:2.22,ry:.85,rz:2.0},
+   {part:'rightWing',x:3.25,y:5.05,z:-1.1,rx:2.22,ry:.85,rz:2.0},
+   {part:'leftTip',x:-4.9,y:4.35,z:-2.35,rx:.7,ry:.65,rz:1.3},
+   {part:'rightTip',x:4.9,y:4.35,z:-2.35,rx:.7,ry:.65,rz:1.3},
+   {part:'tail',x:0,y:1.32,z:-3.42,rx:.60,ry:.95,rz:1.75}
+  ];
+ }
+ const kind=e.boss?'boss':e.airborne?'drone':(typeof enemyBehaviorRole==='function'?enemyBehaviorRole(e.type):e.type);
+ const r=e.megaBoss?2.5:e.boss?1.75:Math.max(.76,Math.min(1.31,e.radius/.51));
  const out=[],put=(part,x,y,z,rx,ry,rz)=>out.push({part,x:x*r,y:y*r,z:z*r,rx:rx*r,ry:ry*r,rz:rz*r});
+ if(e.airborne&&typeof ENDEMIC_AIR!=='undefined'&&ENDEMIC_AIR[e.type]){
+  // Stage164: the eight distinct complete airframes do not have the standard
+  // drone's wings/thruster arrangement. Approximate EACH actual wing span
+  // with two separately hittable ellipsoids, not the obsolete shared rig.
+  const widths={kestrel:1.24,cinderwing:1.16,aegisfly:1.10,
+    prismray:1.16,sickle:1.22,mantaray:1.43,zenith:1.01,nightjar:1.28};
+  const span=widths[e.type]||1.20,center=span*.58;
+  for(const side of [-1,1])
+   put('wing',side*center,1.16,-.19,span-center,.24,.50);
+  put('nose',0,1.18,.56,.25,.20,.30);
+  return out;
+ }
  if(kind==='drone'){
   // Drawn swept wings reach +/-1.31r, whereas the central ellipsoid only
   // covered about +/-1.12r. The thrusters share the wing's rear edge.
@@ -326,7 +351,7 @@ function robotAccessoryVolumes(e){
 }
 function robotAccessoryRay(o,d,e,maxDist,assist=0){
  const base=Number.isFinite(e.feetY)?e.feetY:floorHeight(e.x,e.z);
- const kind=e.boss?'boss':e.airborne?'drone':e.type,hover=kind==='drone'||kind==='medic';
+ const kind=e.boss?'boss':e.airborne?'drone':(typeof enemyBehaviorRole==='function'?enemyBehaviorRole(e.type):e.type),hover=kind==='drone'||kind==='medic';
  const gTime=Number(game?.t)||0,id=Number(e.id)||0;
  const bob=hover?Math.sin(gTime*3.2+id)*.048:
   (Math.sin((Number(e.robotCycle)||0)*2)*.030*(Number(e.robotMotion)||0)+Math.sin(gTime*.8+id)*.006);
@@ -350,7 +375,7 @@ function robotAccessoryRay(o,d,e,maxDist,assist=0){
 // on the far side of the arena. The margin is deliberately larger than all
 // arm, leg, wing, weapon, head and boss geometry in robotAccessoryVolumes().
 function robotNearRay(o,d,maxDist,e,assist=0){
- const r=e.boss?1.75:Math.max(.76,Math.min(1.31,e.radius/.51));
+ const r=e.megaBoss?2.5:e.boss?1.75:Math.max(.76,Math.min(1.31,e.radius/.51));
  const base=Number.isFinite(e.feetY)?e.feetY:floorHeight(e.x,e.z);
  const dx=e.x-o.x,dy=base+1.25*r-o.y,dz=e.z-o.z;
  const t=Math.max(0,Math.min(maxDist,dx*d.x+dy*d.y+dz*d.z));
@@ -361,28 +386,34 @@ function robotNearRay(o,d,maxDist,e,assist=0){
 // Early blast rejection uses the same deliberately generous physical envelope.
 // In particular, a distant robot center cannot reject an actually exposed wing.
 function robotNearArea(e,origin,radius){
- const r=e.boss?1.75:Math.max(.76,Math.min(1.31,e.radius/.51));
+ const r=e.megaBoss?2.5:e.boss?1.75:Math.max(.76,Math.min(1.31,e.radius/.51));
  const base=Number.isFinite(e.feetY)?e.feetY:floorHeight(e.x,e.z);
  return Math.hypot(e.x-origin.x,base+1.25*r-origin.y,e.z-origin.z)<=radius+2.8*r;
+}
+// Single-actor hit test shared by shots and predicted dodge poses. No extra assist.
+function robotRayHit(o,d,bt,e,assist=0){
+ if(!robotNearRay(o,d,bt,e,assist))return null;
+ const scale=e.megaBoss?2.5:e.boss?1.75:Math.max(.76,Math.min(1.31,e.radius/.51));
+ const base=Number.isFinite(e.feetY)?e.feetY:floorHeight(e.x,e.z);
+ const role=typeof enemyBehaviorRole==='function'?enemyBehaviorRole(e.type):e.type;
+ const squat=role==='scout'||role==='charger'||(e.airborne&&!e.megaBoss)||role==='drone';
+ const cy=base+(squat?1.02:1.28)*scale;
+ let t=rayEllipsoid(o,d,v3(e.x,cy,e.z),scale*(squat?1.12:1.42)+assist,scale*(squat?.87:1.13)+assist,scale*1.03+assist,bt);
+ let part='torso';
+ const headY=base+(squat?1.52:2.07)*scale;
+ const head=rayEllipsoid(o,d,v3(e.x,headY,e.z),scale*.48+assist,scale*.45+assist,scale*.53+assist,bt);
+ if(head!==null&&(t===null||head<t)){t=head;part='head';}
+ const accessory=robotAccessoryRay(o,d,e,bt,assist);
+ if(accessory&&(t===null||accessory.t<t)){t=accessory.t;part=accessory.part;}
+ if(t===null||t>=bt)return null;
+ return {t,x:o.x+d.x*t,y:o.y+d.y*t,z:o.z+d.z*t,enemy:e,kind:'enemy',part};
 }
 function rayEnemy(o,d,maxDist,ignored=null,assist=0){
  let closest=null,bt=maxDist;if(!game)return null;
  for(const e of game.enemies){
   if(e.dead||(ignored&&ignored.has(e.id)))continue;
-  if(!robotNearRay(o,d,bt,e,assist))continue;
-  const scale=e.boss?1.75:Math.max(.76,Math.min(1.31,e.radius/.51));
-  const base=Number.isFinite(e.feetY)?e.feetY:floorHeight(e.x,e.z);
-  const squat=e.type==='scout'||e.type==='charger'||e.airborne||e.type==='drone';
-  const cy=base+(squat?1.02:1.28)*scale;
-  let t=rayEllipsoid(o,d,v3(e.x,cy,e.z),scale*(squat?1.12:1.42)+assist,scale*(squat?.87:1.13)+assist,scale*1.03+assist,bt);
-  let part='torso';
-  const headY=base+(squat?1.52:2.07)*scale;
-  const head=rayEllipsoid(o,d,v3(e.x,headY,e.z),scale*.48+assist,scale*.45+assist,scale*.53+assist,bt);
-  if(head!==null&&(t===null||head<t)){t=head;part='head';}
-  const accessory=robotAccessoryRay(o,d,e,bt,assist);
-  if(accessory&&(t===null||accessory.t<t)){t=accessory.t;part=accessory.part;}
-  if(t===null||t>=bt)continue;
-  bt=t;closest={t,x:o.x+d.x*t,y:o.y+d.y*t,z:o.z+d.z*t,enemy:e,kind:'enemy',part};
+  const hit=robotRayHit(o,d,bt,e,assist);
+  if(hit){bt=hit.t;closest=hit;}
  }
  return closest;
 }

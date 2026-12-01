@@ -1,0 +1,42 @@
+{
+  "project": "NEON RIFT 3D",
+  "base_build": 173,
+  "build": 174,
+  "date": "2026-11-25",
+  "description": "Minor flying robots restored on all 20 boss-sector encounters",
+  "game_source_diff": [
+    "src/00-core-save.js",
+    "src/13-enemy-navigation-spawn.js"
+  ],
+  "test_infrastructure": [
+    "tests/test_stage174_boss_aerial_waves.cjs",
+    "tests/browser_stage174_boss_aircraft.py",
+    "tests/browser_stage158_combat_stress.py",
+    "tools/package.py"
+  ],
+  "full_pipeline": "python tools/package.py --browser-tests",
+  "full_pipeline_exit_code": 0,
+  "browser_suites_passed": 17,
+  "node_stage174_pass": 210,
+  "chromium_stage174_pass": 456,
+  "node_stage173_pass": 626,
+  "chromium_stage173_pass": 164,
+  "node_stage172_pass": 443123,
+  "chromium_stage172_pass": 36270,
+  "chromium_stage171_pass": 476,
+  "chromium_stage170_pass": 1822,
+  "chromium_stage158_final_stress_pass": 24,
+  "chromium_stage137_pvp_pass": 120,
+  "python_unittests_pass": 16,
+  "integrity_pass": 10,
+  "js_modules": 44,
+  "max_minor_flyers_regular_boss": 2,
+  "max_minor_flyers_sector100": 3,
+  "mob_headroom_final_test_max_active": 25,
+  "unverified": [
+    "physical Android WebGL / device FPS",
+    "real WAN PvP on 2 physical devices",
+    "optional --full-history"
+  ],
+  "verified": true
+}

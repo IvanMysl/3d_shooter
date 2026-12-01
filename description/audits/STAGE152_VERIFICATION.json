@@ -1,0 +1,77 @@
+{
+  "project": "NEON RIFT 3D",
+  "build": 152,
+  "date": "2026-11-24",
+  "base": 151,
+  "mp_protocol": 45,
+  "finale_checkpoint_schema": "v27",
+  "stage100": {
+    "city_size": [
+      109,
+      109
+    ],
+    "ceiling_m": 42,
+    "existing_large_buildings": 10,
+    "new_terminals": 2,
+    "large_buildings_total": 12,
+    "terminal_size_m": [
+      12,
+      14
+    ],
+    "terminal_levels_m": [
+      0,
+      4,
+      8
+    ],
+    "new_cranes": 2,
+    "crane_span_m": 26,
+    "crane_height_m": 38.05,
+    "total_stairs": 1852,
+    "author_AABB": 4612,
+    "physics_AABB": 6569,
+    "broadphase_references": 59422,
+    "physics_AABB_previous": 6345,
+    "broadphase_references_previous": 57282,
+    "unchanged_existing_features": [
+      "54 hab rooms",
+      "12 tactical cover pockets",
+      "Leviathan",
+      "2 ground bosses",
+      "campaign jetpacks and energy"
+    ]
+  },
+  "tests": {
+    "new_geometry_node_pass": 74540,
+    "new_browser_checks_pass": 104,
+    "save_migration_profiles_pass": 4,
+    "save_schemas_migrated": [
+      "v18",
+      "v19",
+      "v20",
+      "v21",
+      "v22",
+      "v23",
+      "v24",
+      "v25",
+      "v26"
+    ],
+    "ground_boss_browser_pass": 14,
+    "visibility_node_pass": 266213,
+    "jetpack_real_maps_pass": 54460,
+    "energy_pass": 104374,
+    "thrust_pass": 44,
+    "pvp_browser_pass": 120,
+    "fx_pass": 64760,
+    "phase_pass": 233,
+    "landing_dust_pass": 321,
+    "python_unittests_pass": 16,
+    "integrity_pass": 10,
+    "js_modules_checked": 44
+  },
+  "unverified": [
+    "real Android GPU and FPS",
+    "full historical package.py suite",
+    "PvP across two physical clients"
+  ],
+  "notes": "Test counts reflect executed suites, not a measurement of real hardware performance."
+}

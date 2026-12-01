@@ -28,7 +28,7 @@ for(const file of ['03-height-and-collision.js','04a-static-world-solids.js',
  '13a-enemy-world-navigation.js','14-combat-raycast.js'])vm.runInContext(source(file),ctx);
 const ev=s=>vm.runInContext(s,ctx);
 check(/const GAME_BUILD='(58|59|60|61|62|63|64|65|66|67|68|69|70|71|72|73|74|75|76|77|78|79|80|81|82|83|84|85|86|87|88|89|90|91|92|93|94|95|96|97|98|99|100|101|102|103|104|105|106|107|108|109|110|111|112|113|114|115)'/.test(source('00-core-save.js')),'V58 build');
-check(/const MP_VERSION=(12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42)\b/.test(source('21b-multiplayer-lobby.js')),'new 3D geometry version');
+check(/const MP_VERSION=(12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42|45)\b/.test(source('21b-multiplayer-lobby.js')),'new 3D geometry version');
 // Guard against later stages accidentally adding thick visual-only world
 // obstacles via box() instead of worldSolidBox(). The only direct world boxes
 // are five paint-thin trims in the mesh and four ground decals in mapgen.

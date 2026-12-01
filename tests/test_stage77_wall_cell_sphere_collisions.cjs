@@ -68,6 +68,6 @@ check(c.worldSolidStats().boxes===0,'Canvas fallback has no invisible WebGL soli
 check(c.sweepWorldSphere(origin,down,2,.05)?.kind==='wall',
  'Canvas fallback still collides with its simple map walls');
 check(/const GAME_BUILD='(77|78|79|80|81|82|83|84|85|86|87|88|89|90|91|92|93|94|95|96|97|98|99|100|101|102|103|104|105|106|107|108|109|110|111|112|113|114|115)'/.test(source('00-core-save.js')),'Stage77 build');
-check(/const MP_VERSION=(30|31|32|33|34|35|36|37|38|39|40|41|42)\b/.test(source('21b-multiplayer-lobby.js')),
+check(/const MP_VERSION=(30|31|32|33|34|35|36|37|38|39|40|41|42|45)\b/.test(source('21b-multiplayer-lobby.js')),
  'client/host reject pre-fix collision semantics');
 console.log(`Stage77: ${assertions} wall-cell hitscan/swept-rocket/body/clearance checks passed`);

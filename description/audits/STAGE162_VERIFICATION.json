@@ -1,0 +1,49 @@
+{
+  "stage": 162,
+  "base": 161,
+  "date": "2026-11-24",
+  "total_maps": 100,
+  "low_ceiling_maps": 30,
+  "high_ceiling_maps": 70,
+  "first_20_low": 11,
+  "last_80_low": 19,
+  "converted_maps": [
+    24,
+    27,
+    31,
+    44,
+    48,
+    63,
+    66,
+    74,
+    76,
+    81,
+    84,
+    86,
+    92,
+    94,
+    96,
+    99
+  ],
+  "skyline_layouts": 16,
+  "tests_passed": {
+    "stage162_node": 4688,
+    "stage162_browser": 412,
+    "stage162_save_migration": 148,
+    "stage162_guard_regression": 52,
+    "stage157_ground_geometry": 63979,
+    "all_map_jetpack_physics": 54460,
+    "jetpack_energy": 104374,
+    "phase_orb": 233,
+    "pvp_isolation": 120,
+    "python_unit": 16,
+    "python_integrity": 10,
+    "js_modules": 44
+  },
+  "not_tested": [
+    "real Android hardware WebGL",
+    "real-device FPS",
+    "full historical suite",
+    "two real simultaneous PvP clients"
+  ]
+}

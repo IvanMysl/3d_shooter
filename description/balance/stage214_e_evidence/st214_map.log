@@ -1,0 +1,2 @@
+real mobile pinch zoom 2.999999999999999 portrait square {'x': 12, 'y': 137.75, 'width': 336, 'height': 336} PASS
+controlled host live tick, input neutral, chat exclusive: {'tick': 5, 'time': 0.17500000000000002, 'map': 109, 'neutral': True, 'chatBlocked': True} PASS

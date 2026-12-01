@@ -1,0 +1,75 @@
+{
+  "project": "NEON RIFT 3D",
+  "build": 171,
+  "date": "2026-11-25",
+  "base": 170,
+  "status": "PASS - complete default package.py --browser-tests suite",
+  "tests": {
+    "browser_suites": 14,
+    "browser_suites_all_pass": true,
+    "stage171_real_rules_vm": 410,
+    "stage171_browser_all_boss_levels_and_profiles": 476,
+    "stage171_streamed_guards_desktop_and_mobile": 40,
+    "stage170_elevated_robot_attachment_browser": 1822,
+    "stage164_tactical_posts_all79_and_mobile": 52,
+    "stage162_high_atriums": 412,
+    "legacy_save_upgrade": 148,
+    "boss_failing_spawn_recovery": 484,
+    "pvp_jetpack_isolation": 120,
+    "python_unittest": 16,
+    "integrity_unittest": 10,
+    "js_modules": 44,
+    "all100_jetpack_maps": true,
+    "zip_crc": true
+  },
+  "boss_contract": {
+    "sectors": [
+      5,
+      10,
+      15,
+      20,
+      25,
+      30,
+      35,
+      40,
+      45,
+      50,
+      55,
+      60,
+      65,
+      70,
+      75,
+      80,
+      85,
+      90,
+      95,
+      100
+    ],
+    "reinforcements_while_original_commanders_or_helpers_alive": true,
+    "legacy_boss_chance_per_eligible_wave": 0.04,
+    "legacy_heavy_limits": {
+      "regular": 1,
+      "finale": 3
+    },
+    "no_infinite_reinforcement_after_originals_dead": true,
+    "victory_requires_no_current_or_streamed_alive_robots": true,
+    "finale_garrison_groups_examined": 79,
+    "finale_total_mobile_small_actor_cap": 26,
+    "finale_wave_small_recruiting_cap": 20,
+    "old_checkpoint_portal_lock_migration": true
+  },
+  "source_diff_from_stage170": [
+    "src/00-core-save.js",
+    "src/12-arsenal-and-game.js",
+    "src/13-enemy-navigation-spawn.js",
+    "src/15-mission-system.js",
+    "src/18-ai-and-abilities.js",
+    "src/19-gameplay-update.js",
+    "src/20-minimap-and-checkpoint.js"
+  ],
+  "limitations": [
+    "no real Android hardware WebGL or FPS test",
+    "no physical 2-device WAN PvP test",
+    "optional --full-history not run"
+  ]
+}

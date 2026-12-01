@@ -439,8 +439,9 @@ function mpChatFollowComposer(){
  if(mpChat.open&&!mpChat.readerBrowsing&&document.activeElement===$('mpChatInput')){const box=mpChatScrollBox();if(box)box.scrollTop=box.scrollHeight;}
 }
 function mpChatOpen(){
- if(!mpChatEnsure()||mpChat.open||(!mpChatInBattle()&&!$('mpLobbyChat')))return false;
+ if((typeof sectorMapActive==='function'&&sectorMapActive())||!mpChatEnsure()||mpChat.open||(!mpChatInBattle()&&!$('mpLobbyChat')))return false;
  const layer=$('mpChatLayer');if(!layer)return false;
+ if(typeof cancelMapKeyTap==='function')cancelMapKeyTap();
  mpChat.previousFocus=document.activeElement;mpChat.locked=document.pointerLockElement===glCanvas;
  mpChat.viewportBase=Math.max(window.innerHeight||0,window.visualViewport?.height||0);
  mpChat.imeReported=false;mpChat.imeDismissed=false;mpChat.imeFocusAt=0;

@@ -51,17 +51,18 @@ function muzzleVisual(w){
 function shotProjectile(w,o,d,localView=false){
  const g=game;
  if(g.projectiles.length>=42)g.projectiles.shift();
- g.projectiles.push({x:o.x+d.x*.035,y:o.y+d.y*.035,z:o.z+d.z*.035,vx:d.x*w.speed,vy:d.y*w.speed,vz:d.z*w.speed,life:Math.min(5.4,w.range/w.speed),w,rad:w.name.includes('ГРОМ')?.20:.13,
-  localView,launchAge:0});
+ g.projectiles.push({x:o.x+d.x*.035,y:o.y+d.y*.035,z:o.z+d.z*.035,vx:d.x*w.speed,vy:d.y*w.speed,vz:d.z*w.speed,life:w.phase?PHASE_ORB_LIFE:Math.min(5.4,w.range/w.speed),w,rad:w.phase?.165:w.name.includes('ГРОМ')?.20:.13,
+  localView,launchAge:0,attackOrigin:!w.phase&&!w.gravity?{kind:'shot',x:g.p.x,z:g.p.z,feetY:g.p.feetY||0,at:g.t}:null});
 }
 // Stage 4: a blast affects the actual volumetric robot silhouette, not a
 // single point at its center. Cover is sampled at five independent visible
 // body parts. A direct projectile impact is always a direct hit; it is not
 // cancelled merely because another sample point is hidden by a staircase.
 function enemyBlastSamples(e,origin){
- const scale=e.boss?1.75:Math.max(.76,Math.min(1.31,e.radius/.51));
+ const scale=e.megaBoss?2.5:e.boss?1.75:Math.max(.76,Math.min(1.31,e.radius/.51));
  const base=Number.isFinite(e.feetY)?e.feetY:floorHeight(e.x,e.z);
- const squat=e.type==='scout'||e.type==='charger'||e.airborne||e.type==='drone';
+ const role=typeof enemyBehaviorRole==='function'?enemyBehaviorRole(e.type):e.type;
+  const squat=role==='scout'||role==='charger'||(e.airborne&&!e.megaBoss)||role==='drone';
  const torsoY=base+(squat?1.02:1.28)*scale;
  const headY=base+(squat?1.52:2.07)*scale;
  const rx=scale*(squat?1.12:1.42),rz=scale*1.03;
@@ -78,7 +79,7 @@ function enemyBlastSamples(e,origin){
  // A blast can graze a real wing, boot or external weapon mount even if the
  // central body is outside the radius. Evaluate the SAME collision proxies
  // as direct shots, then sample the two nearest exposed accessory surfaces.
- const kind=e.boss?'boss':e.airborne?'drone':e.type,hover=kind==='drone'||kind==='medic';
+ const kind=e.boss?'boss':e.airborne?'drone':(typeof enemyBehaviorRole==='function'?enemyBehaviorRole(e.type):e.type),hover=kind==='drone'||kind==='medic';
  const t=Number(game?.t)||0,id=Number(e.id)||0;
  const bob=hover?Math.sin(t*3.2+id)*.048:
   (Math.sin((Number(e.robotCycle)||0)*2)*.030*(Number(e.robotMotion)||0)+Math.sin(t*.8+id)*.006);
@@ -115,17 +116,18 @@ function areaVisibility(origin,targets){
  }
  return targets.length?visible/targets.length:0;
 }
-function explosiveHitEnemy(e,w,amount){
- hurtEnemy(e,amount,{penetration:w.penetration||0});
+function explosiveHitEnemy(e,w,amount,source=null){
+ hurtEnemy(e,amount,{penetration:w.penetration||0,source});
  // Ion bolts short-circuit robots; rockets and grenades do not freeze them.
  if(!e.dead&&w.ionStun)e.stun=Math.max(e.stun||0,w.ionStun);
 }
-function splash(x,y,z,w,directEnemy=null,directNode=null){
+function splash(x,y,z,w,directEnemy=null,directNode=null,attackOrigin=null){
  const g=game;if(!g)return;
  const r=w.blast||2.5,origin=v3(x,y,z);
+ const hazard={kind:'blast',x,z,feetY:y-1.05};
  // A real contact with the hull must inflict the complete listed direct damage.
  // Do not apply splash damage to that same enemy twice.
- if(directEnemy&&!directEnemy.dead)explosiveHitEnemy(directEnemy,w,w.damage);
+ if(directEnemy&&!directEnemy.dead)explosiveHitEnemy(directEnemy,w,w.damage,attackOrigin||hazard);
  for(const e of [...g.enemies]){
   if(e.dead||e===directEnemy||!robotNearArea(e,origin,r))continue;
   const body=enemyBlastSamples(e,origin);
@@ -133,7 +135,7 @@ function splash(x,y,z,w,directEnemy=null,directNode=null){
   const exposure=areaVisibility(origin,body.points);
   if(exposure<=0)continue;
   const attenuation=.30+.70*Math.pow(1-body.hullDist/r,1.20);
-  explosiveHitEnemy(e,w,w.damage*attenuation*exposure);
+  explosiveHitEnemy(e,w,w.damage*attenuation*exposure,hazard);
  }
  for(const n of [...g.nodes])if(!n.dead&&n!==directNode){
   const nodeY=.95+(n.feetY||floorHeight(n.x,n.z));
@@ -159,6 +161,7 @@ function shootPellet(w,burstIndex=0){
  const localView=!externalCameraEnabled();
  const muzzle=localView&&glReady?heldWeaponMuzzleWorld(g,p):operatorMuzzlePoint(p);
  if(w.mode==='projectile'){
+   if(w.phase){shotProjectile(w,muzzle,d,localView);return;}
    // Parallax correction: the physical rocket/bolt leaves the barrel and
    // converges onto the same sighted obstruction or enemy. Cheap for the
    // low-rate projectile weapons; hitscan damage stays entirely unchanged.
@@ -181,7 +184,7 @@ function shootPellet(w,burstIndex=0){
    if(!hit)break;
    ignored.add(hit.enemy.id);count++;
    if(!first)first=hit;
-   hurtEnemy(hit.enemy,w.damage*Math.pow(.75,count-1),{penetration:w.penetration});
+   hurtEnemy(hit.enemy,w.damage*Math.pow(.75,count-1),{penetration:w.penetration,source:{kind:'shot',x:p.x,z:p.z,feetY:p.feetY||0,at:g.t}});
    if(w.freeze)hit.enemy.stun=Math.max(hit.enemy.stun,w.freeze);
    if(count===1||w.pierce)addImpact({...hit,nx:-d.x,ny:-d.y,nz:-d.z},w,.8);
  }
@@ -216,6 +219,8 @@ function shoot(){
  p.cooldown=w.rate*p.rate+Math.min(0,p.cooldown);
  p.heat=clamp(p.heat+w.heat*p.heatMod,0,105);
  p.shots++;ammoShots++;
+ // Stage177: only a REAL fired shot emits noise; cooldown and overheating do not.
+ g.aiNoise={x:p.x,z:p.z,feetY:p.feetY||0,at:g.t};
  fireBurstShot(w);
  if(w.burst){for(let j=1;j<w.burst;j++)g.burstQueue.push({w,delay:j*w.burstGap});}
 }
@@ -225,6 +230,9 @@ function updatePlayerOrdnance(dt){
  g.burstQueue=g.burstQueue.filter(x=>!x.done);
  for(const s of g.projectiles){
    if(s.dead)continue;
+   if(s.w.phase){const hit=phaseAdvanceProjectile(s,dt,false,(o,d,limit)=>rayEnemy(o,d,limit,null,s.rad));
+    if(hit){s.dead=true;phaseTeleportActor(g.p,hit,worldActorBlockers(g.p,.25,true,false));}
+    continue;}
    s.launchAge=(s.launchAge||0)+dt;
    const ox=s.x,oy=s.y,oz=s.z;
    const length=hypot(s.vx*dt,s.vy*dt,s.vz*dt);
@@ -234,7 +242,7 @@ function updatePlayerOrdnance(dt){
    const enemy=rayEnemy(o,d,node?node.t:(wall?Math.min(length,wall.t):length),null,s.rad||0);
    const hit=enemy||node||wall;
    if(hit){s.x=hit.x;s.y=hit.y;s.z=hit.z;s.dead=true;const visual=projectileSurfaceFx(hit,s.w);if(hit.kind==='node')damagePowerNode(hit.node,s.w.damage);
-      splash(visual.x,visual.y,visual.z,s.w,hit.kind==='enemy'?hit.enemy:null,hit.kind==='node'?hit.node:null);
+      splash(visual.x,visual.y,visual.z,s.w,hit.kind==='enemy'?hit.enemy:null,hit.kind==='node'?hit.node:null,s.attackOrigin||null);
       
    }else{s.x+=s.vx*dt;s.y+=s.vy*dt;s.z+=s.vz*dt;}
    s.vy-=(s.w.gravity||0)*dt;

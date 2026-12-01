@@ -1,0 +1,50 @@
+{
+  "project": "NEON RIFT 3D",
+  "game_build": 167,
+  "audit": "Final independent QA after Stage167",
+  "date": "2026-11-25",
+  "code_changed": false,
+  "gameplay_changed": false,
+  "renderers_changed": false,
+  "save_schema_changed": false,
+  "network_protocol_changed": false,
+  "source_module_count": 44,
+  "source_assets_equal_stage167": true,
+  "repaired_test": "tests/test_stage135_landing_dust.cjs",
+  "reason": "After Stage162, default stage162Level=1 has a 4.25m ceiling and caps high-drop test at 2.1m feet height; set stage162Level=31 for the test scenario.",
+  "landing_dust_assertions": 321,
+  "landing_dust_bursts_by_height": [
+    0,
+    12,
+    18,
+    25,
+    35,
+    38
+  ],
+  "standard_tools_package_pass": true,
+  "standard_tools_package_full_100_level_jetpack_batches_pass": true,
+  "browser_stage167_gallery": {
+    "passed": true,
+    "healthy": 19,
+    "broken": 19,
+    "js_errors": 0
+  },
+  "browser_stage167_silhouettes": {
+    "passed": true,
+    "silhouette_count_each_size": 19,
+    "pixel_heights": [
+      24,
+      36,
+      56
+    ]
+  },
+  "browser_stage137_pvp_jetpack": {
+    "passed": true,
+    "assertions": 120
+  },
+  "hardware_webgl_verified": false,
+  "android_hardware_fps_verified": false,
+  "two_device_wan_pvp_verified": false,
+  "full_history_option_executed": false,
+  "explanation": "Full standard package passed; optional --full-history and --browser-tests flags were not both run as a single pipeline. Individual listed browser regressions were run independently."
+}

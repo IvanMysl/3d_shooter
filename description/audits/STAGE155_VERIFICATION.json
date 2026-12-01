@@ -1,0 +1,60 @@
+{
+  "stage": 155,
+  "release": "2026-11-24",
+  "name": "PUBLIC ACCESS & BRIDGE FINISHING",
+  "source_stage": 154,
+  "map_changed": [
+    100
+  ],
+  "game_build": "155",
+  "mp_version": 45,
+  "final_checkpoint_schema": "v30",
+  "architecture": {
+    "accessible_buildings": 16,
+    "major_spiral_towers": 10,
+    "transit_terminals": 2,
+    "exchange_pavilions": 2,
+    "annex_buildings": 2,
+    "public_bridge_finish_aabb_added": 71,
+    "public_bridge_finish_groups": 14,
+    "total_authored_aabb": 4995,
+    "physics_aabb": 6952,
+    "physics_aabb_previous": 6881,
+    "spatial_index_references": 61479,
+    "total_stairs": 2012,
+    "sky_height_m": 42,
+    "map_size": 109,
+    "east_control_access_fix": "recessed adjacent old cargo bunker face by 0.60m"
+  },
+  "passed_tests": {
+    "stage155_all_building_access_and_bridges": 59529,
+    "stage154_annex_real_routes": 1090,
+    "stage153_public_real_routes": 952,
+    "stage154_city_geometry": 76911,
+    "stage148_spiral_roof_walks": 73255,
+    "stage155_browser_desktop_mobile_modular_standalone": 124,
+    "stage155_checkpoint_migration_profiles": 4,
+    "leaviathan_stress_steps": 1000,
+    "leaviathan_stress_collision_count": 0,
+    "stage150_ground_boss": 14,
+    "stage136_real_jetpacks_all_100_maps": 54460,
+    "stage138_jetpack_energy": 104374,
+    "stage155_sample_visibility": 103134,
+    "stage137_browser_pvp": 120,
+    "stage132_phase_orb_node": 233,
+    "stage132_phase_orb_browser": 80,
+    "stage135_landing_dust_node": 321,
+    "stage155_landing_dust_browser": 32,
+    "stage121_shared_fx": 64760,
+    "python_unittest": 16,
+    "integrity_tests": 10,
+    "javascript_modules": 44
+  },
+  "not_tested": [
+    "real Android WebGL GPU/FPS",
+    "physical Android touch",
+    "dual-device WAN PvP",
+    "full historical test suite"
+  ],
+  "note": "Visibility test is sampled rather than entire historical Stage151 exhaustive run, which exceeded tool time limit. Browser tests do not establish Android FPS."
+}

@@ -1,0 +1,464 @@
+STAGE208 AUDIT RUN SUMMARY
+Historical 242/242; {0: 156, 1: 75, 124: 11}; matched 75, unmatched 0, pending 0
+{"name": "test_stage174_boss_aerial_waves", "rc": 0, "seconds": 0.07, "timeout": 75}
+{"name": "test_stage171_boss_rules", "rc": 0, "seconds": 0.07, "timeout": 75}
+{"name": "test_stage173_checkpoint_recovery", "rc": 0, "seconds": 0.22, "timeout": 75}
+{"name": "test_stage177_tactical_intelligence", "rc": 0, "seconds": 0.15, "timeout": 75}
+{"name": "test_stage176_final_pvp_spawns", "rc": 0, "seconds": 0.37, "timeout": 75}
+{"name": "test_stage172_boss_elevation", "rc": 0, "seconds": 0.47, "timeout": 75}
+{"name": "test_stage178_cover_squads", "rc": 0, "seconds": 0.13, "timeout": 75}
+{"name": "test_stage179_commander_tactics", "rc": 0, "seconds": 0.07, "timeout": 75}
+{"name": "test_stage180_boss_phases", "rc": 0, "seconds": 0.06, "timeout": 75}
+{"name": "test_stage181_species_tactics", "rc": 0, "seconds": 0.04, "timeout": 75}
+{"name": "test_stage175_campaign_economy", "rc": 0, "seconds": 0.57, "timeout": 75}
+{"name": "test_stage185_fair_city_navigation", "rc": 0, "seconds": 4.0, "timeout": 75}
+{"name": "test_stage183_navigation_budget", "rc": 0, "seconds": 5.11, "timeout": 75}
+{"name": "test_stage188_bounded_retries", "rc": 0, "seconds": 1.04, "timeout": 75}
+{"name": "test_stage187_safe_arrival", "rc": 0, "seconds": 3.0, "timeout": 75}
+{"name": "test_stage182_collision_radius", "rc": 0, "seconds": 8.22, "timeout": 75}
+{"name": "test_stage186_stair_traffic", "rc": 0, "seconds": 10.19, "timeout": 75}
+{"name": "test_stage194_arrival_relief", "rc": 0, "seconds": 0.79, "timeout": 75}
+{"name": "test_stage195_move_snapshot", "rc": 0, "seconds": 5.26, "timeout": 75}
+{"name": "test_stage193_intersection", "rc": 0, "seconds": 8.2, "timeout": 75}
+{"name": "test_stage197_scan_budget", "rc": 0, "seconds": 0.39, "timeout": 75}
+{"name": "test_stage203_nav_lifecycle", "rc": 0, "seconds": 0.49, "timeout": 75}
+{"name": "test_stage201_sweep_trace", "rc": 0, "seconds": 2.11, "timeout": 75}
+{"name": "test_stage205_flow_reuse", "rc": 0, "seconds": 0.48, "timeout": 75}
+{"name": "test_stage204_airborne_contacts", "rc": 0, "seconds": 2.13, "timeout": 75}
+{"name": "build_check", "rc": 0, "seconds": 1.22, "timeout": 75}
+{"name": "test_area_damage", "rc": 0, "seconds": 0.13, "timeout": 75}
+{"name": "test_combat_physics", "rc": 0, "seconds": 0.12, "timeout": 75}
+{"name": "test_robot_hit_geometry", "rc": 0, "seconds": 0.13, "timeout": 75}
+{"name": "test_stage100_physical_portal_contact", "rc": 0, "seconds": 0.17, "timeout": 75}
+{"name": "test_stage100_precision_loot_contact", "rc": 0, "seconds": 0.13, "timeout": 75}
+{"name": "test_stage101_upper_physics", "rc": 0, "seconds": 0.27, "timeout": 75}
+{"name": "test_stage102_chassis_upper_edges", "rc": 0, "seconds": 0.94, "timeout": 75}
+{"name": "test_stage102_roof_motion_subset", "rc": 1, "seconds": 0.07, "timeout": 75}
+{"name": "test_stage103_ground_chassis_routes", "rc": 0, "seconds": 0.32, "timeout": 75}
+{"name": "test_stage103_ground_nav_revisions", "rc": 0, "seconds": 0.13, "timeout": 75}
+{"name": "test_stage104_debris_world_collisions", "rc": 0, "seconds": 0.07, "timeout": 75}
+{"name": "test_stage105_render_mesh_bounds", "rc": 0, "seconds": 0.51, "timeout": 75}
+{"name": "test_stage105_robot_headroom", "rc": 0, "seconds": 0.12, "timeout": 75}
+{"name": "test_stage106_opaque_stair_faces", "rc": 0, "seconds": 0.18, "timeout": 75}
+{"name": "test_stage107_deck_edge_vertical", "rc": 1, "seconds": 0.07, "timeout": 75}
+{"name": "test_stage108_bridge_stair_entry", "rc": 0, "seconds": 0.19, "timeout": 75}
+{"name": "test_stage109_terrain_body", "rc": 1, "seconds": 0.07, "timeout": 75}
+{"name": "test_stage189_traffic", "rc": 0, "seconds": 18.75, "timeout": 75}
+{"name": "test_stage110_low_metal_contacts", "rc": 0, "seconds": 0.11, "timeout": 75}
+{"name": "test_stage111_physical_navigation_intervals", "rc": 0, "seconds": 0.28, "timeout": 75}
+{"name": "test_stage112_continuous_contacts", "rc": 0, "seconds": 0.25, "timeout": 75}
+{"name": "test_stage113_dynamic_contacts_guidance", "rc": 0, "seconds": 0.17, "timeout": 75}
+{"name": "test_stage114_vertical_actors", "rc": 0, "seconds": 0.13, "timeout": 75}
+{"name": "test_stage10_enemy_crowds", "rc": 0, "seconds": 2.49, "timeout": 75}
+{"name": "test_stage190_search_work", "rc": 0, "seconds": 19.4, "timeout": 75}
+{"name": "test_stage115_network_catalog", "rc": 0, "seconds": 3.01, "timeout": 75}
+{"name": "test_stage119_pulse_fx", "rc": 0, "seconds": 0.07, "timeout": 75}
+{"name": "test_stage11_spawn_safety", "rc": 0, "seconds": 0.32, "timeout": 75}
+{"name": "test_stage120_pvp_effect_parity", "rc": 0, "seconds": 0.16, "timeout": 75}
+{"name": "test_stage121_shared_effect_lifecycle", "rc": 0, "seconds": 0.85, "timeout": 75}
+{"name": "test_stage122_room_chat", "rc": 0, "seconds": 1.36, "timeout": 75}
+{"name": "test_stage12_stair_access", "rc": 0, "seconds": 1.55, "timeout": 75}
+{"name": "test_stage130_host_launch", "rc": 0, "seconds": 0.24, "timeout": 75}
+{"name": "test_stage131_occluded_nametags", "rc": 0, "seconds": 0.07, "timeout": 75}
+{"name": "test_stage132_phase_orb", "rc": 0, "seconds": 0.24, "timeout": 75}
+{"name": "test_stage115_catalog_spawns", "rc": 1, "seconds": 9.0, "timeout": 75}
+{"name": "test_stage135_landing_dust", "rc": 0, "seconds": 0.09, "timeout": 75}
+{"name": "test_stage138_jetpack_energy", "rc": 0, "seconds": 0.16, "timeout": 75}
+{"name": "python_unittest", "rc": 0, "seconds": 16.45, "timeout": 75}
+{"name": "test_stage139_jetpack_thrust", "rc": 0, "seconds": 1.89, "timeout": 75}
+{"name": "test_stage13_controls_upgrades", "rc": 1, "seconds": 0.19, "timeout": 75}
+{"name": "test_stage140_finale_geometry", "rc": 1, "seconds": 2.75, "timeout": 75}
+{"name": "test_stage141_leviathan_geometry", "rc": 0, "seconds": 0.27, "timeout": 75}
+{"name": "test_stage143_colossal_architecture", "rc": 1, "seconds": 2.98, "timeout": 75}
+{"name": "test_stage144_city_geometry", "rc": 1, "seconds": 1.8, "timeout": 75}
+{"name": "test_stage146_ship_city", "rc": 1, "seconds": 0.65, "timeout": 75}
+{"name": "test_stage147_city_routes", "rc": 1, "seconds": 0.39, "timeout": 75}
+{"name": "test_stage148_spiral_city", "rc": 1, "seconds": 0.48, "timeout": 75}
+{"name": "test_stage149_street_detail", "rc": 1, "seconds": 0.52, "timeout": 75}
+{"name": "test_stage139_ceiling_audit", "rc": 1, "seconds": 12.66, "timeout": 75}
+{"name": "test_stage14_developer_flight", "rc": 0, "seconds": 0.06, "timeout": 75}
+{"name": "test_stage150_hab_rooms_cover", "rc": 1, "seconds": 0.38, "timeout": 75}
+{"name": "test_stage151_visibility", "rc": 0, "seconds": 1.94, "timeout": 75}
+{"name": "test_stage152_transit_city", "rc": 0, "seconds": 5.31, "timeout": 75}
+{"name": "test_stage153_public_routes", "rc": 0, "seconds": 1.51, "timeout": 75}
+{"name": "test_stage153_exchange_city", "rc": 0, "seconds": 5.41, "timeout": 75}
+{"name": "test_stage154_annex_routes", "rc": 0, "seconds": 1.8, "timeout": 75}
+{"name": "test_stage154_city_geometry", "rc": 0, "seconds": 4.24, "timeout": 75}
+{"name": "test_stage155_all_access_bridges", "rc": 0, "seconds": 3.48, "timeout": 75}
+{"name": "test_stage117_preview_worlds", "rc": 0, "seconds": 34.09, "timeout": 75}
+{"name": "test_stage155_visibility_sample", "rc": 0, "seconds": 1.65, "timeout": 75}
+{"name": "test_stage15_flying_robots", "rc": 1, "seconds": 0.06, "timeout": 75}
+{"name": "test_stage156_lower_alleys", "rc": 1, "seconds": 2.81, "timeout": 75}
+{"name": "test_stage157_through_lanes", "rc": 0, "seconds": 4.14, "timeout": 75}
+{"name": "test_stage163_airborne_height", "rc": 0, "seconds": 0.17, "timeout": 75}
+{"name": "test_stage163_endemic_ecology_fast", "rc": 1, "seconds": 0.13, "timeout": 75}
+{"name": "test_stage163_visual_meshes", "rc": 0, "seconds": 0.22, "timeout": 75}
+{"name": "test_stage164_render_hit_contract", "rc": 0, "seconds": 0.06, "timeout": 75}
+{"name": "test_stage164_true_projectiles", "rc": 0, "seconds": 0.08, "timeout": 75}
+{"name": "test_stage165_nineteen_boss_skins", "rc": 0, "seconds": 1.2, "timeout": 75}
+{"name": "test_stage166_boss_visual_parity", "rc": 0, "seconds": 1.41, "timeout": 75}
+{"name": "test_stage167_authored_boss_geometry", "rc": 0, "seconds": 0.39, "timeout": 75}
+{"name": "test_stage168_brdf_stability", "rc": 0, "seconds": 0.09, "timeout": 75}
+{"name": "test_stage169_mobile_debris_visibility", "rc": 0, "seconds": 0.13, "timeout": 75}
+{"name": "test_stage16_smooth_models", "rc": 1, "seconds": 0.98, "timeout": 75}
+{"name": "test_stage170_elevated_robot_attachments", "rc": 0, "seconds": 0.64, "timeout": 75}
+{"name": "test_stage17_visual_effects", "rc": 0, "seconds": 0.07, "timeout": 75}
+{"name": "test_stage18_dash_distance", "rc": 1, "seconds": 0.05, "timeout": 75}
+{"name": "test_stage19_operator_pause_armor", "rc": 1, "seconds": 0.07, "timeout": 75}
+{"name": "test_stage20_keybindings_flight", "rc": 1, "seconds": 0.05, "timeout": 75}
+{"name": "test_stage21_support_balance", "rc": 1, "seconds": 0.03, "timeout": 75}
+{"name": "test_stage22_economy_balance", "rc": 0, "seconds": 0.59, "timeout": 75}
+{"name": "test_stage23_deep_balance", "rc": 0, "seconds": 0.55, "timeout": 75}
+{"name": "test_stage24_end_to_end_balance", "rc": 1, "seconds": 2.26, "timeout": 75}
+{"name": "test_stage25_mobile_controls", "rc": 1, "seconds": 0.08, "timeout": 75}
+{"name": "test_stage25_priority_flight_idle", "rc": 0, "seconds": 0.2, "timeout": 75}
+{"name": "test_stage26_emp_barrier_keymap", "rc": 0, "seconds": 0.15, "timeout": 75}
+{"name": "test_stage27_growth_save_migration", "rc": 0, "seconds": 0.04, "timeout": 75}
+{"name": "test_stage28_repair_shield_hangar", "rc": 1, "seconds": 0.14, "timeout": 75}
+{"name": "test_stage29_hangar_categories", "rc": 1, "seconds": 0.14, "timeout": 75}
+{"name": "test_stage30_mobile_pause_settings", "rc": 0, "seconds": 0.13, "timeout": 75}
+{"name": "test_stage31_pending_reward_navigation", "rc": 0, "seconds": 0.15, "timeout": 75}
+{"name": "test_stage32_update_save_guard", "rc": 1, "seconds": 0.07, "timeout": 75}
+{"name": "test_stage33_mp1_lobby", "rc": 0, "seconds": 1.19, "timeout": 75}
+{"name": "test_stage34_mp2_peer", "rc": 0, "seconds": 5.11, "timeout": 75}
+{"name": "test_stage35_mp3_movement", "rc": 0, "seconds": 1.48, "timeout": 75}
+{"name": "test_stage134_ceiling_teleports", "rc": 1, "seconds": 49.06, "timeout": 75}
+{"name": "test_stage36_mp4_combat", "rc": 0, "seconds": 1.67, "timeout": 75}
+{"name": "test_stage37_mp5_rounds", "rc": 0, "seconds": 1.37, "timeout": 75}
+{"name": "test_stage39_mp7_smoothing", "rc": 0, "seconds": 1.32, "timeout": 75}
+{"name": "test_stage38_mp6_abilities", "rc": 0, "seconds": 1.72, "timeout": 75}
+{"name": "test_stage40_mp8_recovery", "rc": 0, "seconds": 1.28, "timeout": 75}
+{"name": "test_stage42_metered_config", "rc": 0, "seconds": 0.07, "timeout": 75}
+{"name": "test_stage41_mp9_signal_mobile", "rc": 0, "seconds": 1.27, "timeout": 75}
+{"name": "test_stage44_atomic_repair_barrier", "rc": 1, "seconds": 0.07, "timeout": 75}
+{"name": "test_stage45_muzzle_fx", "rc": 0, "seconds": 0.07, "timeout": 75}
+{"name": "test_stage46_fps_muzzle_mobile", "rc": 0, "seconds": 0.14, "timeout": 75}
+{"name": "test_stage161_low_decks", "rc": 0, "seconds": 27.34, "timeout": 75}
+{"name": "test_stage48_all_modes_hit_reaction", "rc": 0, "seconds": 0.07, "timeout": 75}
+{"name": "test_stage49_mobile_flight_arsenal", "rc": 0, "seconds": 0.04, "timeout": 75}
+{"name": "test_stage47_pvp_hit_fx", "rc": 0, "seconds": 1.13, "timeout": 75}
+{"name": "test_stage43_mp10_traffic_repair", "rc": 0, "seconds": 1.74, "timeout": 75}
+{"name": "test_stage162_ceiling_atriums", "rc": 0, "seconds": 26.17, "timeout": 75}
+{"name": "test_stage50_balcony_worlds", "rc": 1, "seconds": 33.04, "timeout": 75}
+{"name": "test_stage51_connected_galleries", "rc": 1, "seconds": 32.88, "timeout": 75}
+{"name": "test_stage54_physical_midlevel_terraces", "rc": 1, "seconds": 0.07, "timeout": 75}
+{"name": "test_stage55_roofed_guardhouses", "rc": 1, "seconds": 0.06, "timeout": 75}
+{"name": "test_stage56_walkable_roof_escapes", "rc": 1, "seconds": 0.06, "timeout": 75}
+{"name": "test_stage57_autonomous_roof_navigation", "rc": 1, "seconds": 0.07, "timeout": 75}
+{"name": "test_stage58_physical_roof_battlements", "rc": 1, "seconds": 0.03, "timeout": 75}
+{"name": "test_stage59_physical_passage_gates", "rc": 1, "seconds": 0.07, "timeout": 75}
+{"name": "test_stage60_full_world_physics_audit", "rc": 1, "seconds": 0.07, "timeout": 75}
+{"name": "test_stage61_distinct_landmarks_boss_scale", "rc": 1, "seconds": 0.07, "timeout": 75}
+{"name": "test_stage62_six_unique_walking_worlds", "rc": 1, "seconds": 0.07, "timeout": 75}
+{"name": "test_stage64_physical_balcony_identities", "rc": 1, "seconds": 0.12, "timeout": 75}
+{"name": "test_stage63_four_distinct_industrial_arena_routes", "rc": 1, "seconds": 0.12, "timeout": 75}
+{"name": "test_stage66_elevated_tactical_routes", "rc": 1, "seconds": 0.06, "timeout": 75}
+{"name": "test_stage65_eight_tactical_ground_routes", "rc": 1, "seconds": 0.07, "timeout": 75}
+{"name": "test_stage67_monumental_boss_flight_arena", "rc": 1, "seconds": 0.06, "timeout": 75}
+{"name": "test_stage69_twenty_boss_ground_approaches", "rc": 1, "seconds": 0.04, "timeout": 75}
+{"name": "test_stage68_eighty_secondary_combat_yards", "rc": 1, "seconds": 0.12, "timeout": 75}
+{"name": "test_stage70_eighty_physical_canopy_silhouettes", "rc": 1, "seconds": 0.07, "timeout": 75}
+{"name": "test_stage6_precision", "rc": 0, "seconds": 0.12, "timeout": 75}
+{"name": "test_stage71_twenty_physical_boss_siege_forts", "rc": 1, "seconds": 0.08, "timeout": 75}
+{"name": "test_stage52_shaped_upper_arenas", "rc": 1, "seconds": 33.41, "timeout": 75}
+{"name": "test_stage73_one_hundred_physical_sentinels", "rc": 1, "seconds": 0.06, "timeout": 75}
+{"name": "test_stage77_wall_cell_sphere_collisions", "rc": 1, "seconds": 0.07, "timeout": 75}
+{"name": "test_stage78_multiplayer_projectile_volumes", "rc": 0, "seconds": 0.12, "timeout": 75}
+{"name": "test_stage79_true_circular_wall_collision", "rc": 1, "seconds": 0.41, "timeout": 75}
+{"name": "test_stage7_contact_motion", "rc": 0, "seconds": 0.12, "timeout": 75}
+{"name": "test_stage80_physical_boss_courts", "rc": 1, "seconds": 0.08, "timeout": 75}
+{"name": "test_stage81_physical_ordinary_courts", "rc": 1, "seconds": 0.09, "timeout": 75}
+{"name": "test_stage82_physical_relay_forts", "rc": 1, "seconds": 0.08, "timeout": 75}
+{"name": "test_stage53_alternative_stairs", "rc": 1, "seconds": 34.87, "timeout": 75}
+{"name": "test_stage83_extraction_courts", "rc": 1, "seconds": 0.08, "timeout": 75}
+{"name": "test_stage84_mission_geography", "rc": 1, "seconds": 0.07, "timeout": 75}
+{"name": "test_stage85_mission_operations", "rc": 1, "seconds": 0.07, "timeout": 75}
+{"name": "test_stage83_baseline_preservation", "rc": 1, "seconds": 8.74, "timeout": 75}
+{"name": "test_stage87_physical_archive_plinths", "rc": 1, "seconds": 0.14, "timeout": 75}
+{"name": "test_stage88_canvas_vertical_equipment", "rc": 1, "seconds": 0.14, "timeout": 75}
+{"name": "test_stage77_world_sweep_regression", "rc": 0, "seconds": 64.15, "timeout": 75}
+{"name": "test_stage89_canvas_enemy_equipment_routes", "rc": 1, "seconds": 0.09, "timeout": 75}
+{"name": "test_stage8_enemy_cover", "rc": 1, "seconds": 0.09, "timeout": 75}
+{"name": "test_stage90_canvas_steep_shortcut", "rc": 0, "seconds": 0.17, "timeout": 75}
+{"name": "test_stage91_reactor_navigation_refresh", "rc": 0, "seconds": 0.24, "timeout": 75}
+{"name": "test_stage92_physical_extraction_guidance", "rc": 0, "seconds": 0.56, "timeout": 75}
+{"name": "test_stage93_physical_interaction_and_targets", "rc": 0, "seconds": 0.2, "timeout": 75}
+{"name": "test_stage94_physical_hazard_cover", "rc": 0, "seconds": 0.14, "timeout": 75}
+{"name": "test_stage95_spawn_hulls_and_intel", "rc": 0, "seconds": 0.15, "timeout": 75}
+{"name": "test_stage96_checkpoint_actor_recovery", "rc": 0, "seconds": 0.12, "timeout": 75}
+{"name": "test_stage97_two_phase_operations", "rc": 0, "seconds": 0.18, "timeout": 75}
+{"name": "test_stage98_signal_surge_operations", "rc": 0, "seconds": 0.12, "timeout": 75}
+{"name": "test_stage99_loot_world_physics", "rc": 0, "seconds": 0.13, "timeout": 75}
+{"name": "test_stage9_enemy_navigation", "rc": 0, "seconds": 0.61, "timeout": 75}
+{"name": "test_stage9_world_navigation", "rc": 0, "seconds": 7.41, "timeout": 75}
+{"name": "test_third_person", "rc": 0, "seconds": 0.14, "timeout": 75}
+{"name": "test_world_scenes", "rc": 1, "seconds": 0.17, "timeout": 75}
+{"name": "test_world_solids", "rc": 1, "seconds": 0.09, "timeout": 75}
+{"name": "test_stage71_medium_quality_physical_siege", "rc": 124, "seconds": 75.06, "timeout": 75}
+{"name": "test_stage86_equipment_physics", "rc": 124, "seconds": 75.03, "timeout": 75}
+{"name": "test_stage88_world_equipment_vertical", "rc": 124, "seconds": 75.05, "timeout": 75}
+{"name": "test_stage191_group_traffic", "rc": 0, "seconds": 28.1, "timeout": 75}
+{"name": "test_stage186_long_routes", "rc": 0, "seconds": 54.75, "timeout": 180}
+{"name": "test_stage184_city_navigation", "rc": 0, "seconds": 104.91, "timeout": 180}
+{"name": "test_stage189_chassis_routes", "rc": 0, "seconds": 133.71, "timeout": 180}
+{"name": "test_stage196_dense_reservation", "rc": 0, "seconds": 90.67, "timeout": 180}
+{"name": "test_stage192_traffic_fairness", "rc": 0, "seconds": 115.17, "timeout": 180}
+{"name": "test_stage202_turn_junction", "rc": 0, "seconds": 23.82, "timeout": 180}
+{"name": "test_stage197_recovery", "rc": 0, "seconds": 73.54, "timeout": 75}
+{"name": "test_stage199_long_apron", "rc": 0, "seconds": 38.87, "timeout": 180}
+{"name": "test_stage204_flow_field_work", "rc": 0, "seconds": 21.23, "timeout": 180}
+{"name": "test_stage206_cold_navigation", "rc": 0, "seconds": 23.86, "timeout": 180}
+{"name": "test_stage101_real_upper_routes", "rc": 0, "seconds": 35.63, "timeout": 180}
+{"name": "test_stage102_real_chassis_routes", "rc": 0, "seconds": 44.55, "timeout": 180}
+{"name": "test_stage198_large_junction", "rc": 0, "seconds": 135.55, "timeout": 180}
+{"name": "test_stage105_real_low_decks", "rc": 0, "seconds": 29.76, "timeout": 180}
+{"name": "test_stage106_real_stair_seals", "rc": 1, "seconds": 37.33, "timeout": 180}
+{"name": "test_stage100_real_physical_extraction", "rc": 124, "seconds": 180.05, "timeout": 180}
+{"name": "test_stage107_real_bridge_edges", "rc": 0, "seconds": 37.4, "timeout": 180}
+{"name": "test_stage103_actual_ground_profiles", "rc": 0, "seconds": 158.45, "timeout": 180}
+{"name": "test_stage108_real_bridge_transitions", "rc": 0, "seconds": 45.24, "timeout": 180}
+{"name": "test_stage110_real_metal_contacts", "rc": 0, "seconds": 28.46, "timeout": 180}
+{"name": "test_stage104_real_debris_physics", "rc": 124, "seconds": 180.02, "timeout": 180}
+{"name": "test_stage109_real_terrain_edges", "rc": 0, "seconds": 54.51, "timeout": 180}
+{"name": "test_stage112_real_continuous_contacts", "rc": 0, "seconds": 54.6, "timeout": 180}
+{"name": "test_stage113_real_guidance", "rc": 0, "seconds": 52.47, "timeout": 180}
+{"name": "test_stage132_real_map_teleport", "rc": 0, "seconds": 51.59, "timeout": 180}
+{"name": "test_stage111_real_navigation_intervals", "rc": 0, "seconds": 87.5, "timeout": 180}
+{"name": "test_stage72_eighty_real_defensive_gatehouses", "rc": 1, "seconds": 0.19, "timeout": 180}
+{"name": "test_stage74_one_hundred_real_ground_bastions", "rc": 1, "seconds": 0.19, "timeout": 180}
+{"name": "test_stage75_one_hundred_real_wall_suspended_gantries", "rc": 1, "seconds": 0.15, "timeout": 180}
+{"name": "test_stage76_one_hundred_real_armoured_firing_ports", "rc": 1, "seconds": 0.07, "timeout": 180}
+{"name": "test_stage135_real_map_landings", "rc": 0, "seconds": 72.5, "timeout": 180}
+{"name": "test_stage90_actual_terrain_routes", "rc": 1, "seconds": 1.46, "timeout": 180}
+{"name": "test_stage133_phase_real_collision", "rc": 0, "seconds": 80.08, "timeout": 180}
+{"name": "test_stage136_real_jetpacks", "rc": 0, "seconds": 84.2, "timeout": 180}
+{"name": "test_stage91_actual_reactor_nav_refresh", "rc": 0, "seconds": 67.28, "timeout": 180}
+{"name": "test_stage89_actual_npc_equipment_routes", "rc": 124, "seconds": 180.04, "timeout": 180}
+{"name": "test_stage92_actual_physical_guidance", "rc": 124, "seconds": 180.04, "timeout": 180}
+{"name": "test_stage93_real_mission_interactions", "rc": 124, "seconds": 180.04, "timeout": 180}
+{"name": "test_stage96_actual_checkpoint_hulls", "rc": 1, "seconds": 12.02, "timeout": 180}
+{"name": "test_stage98_actual_signal_surge", "rc": 1, "seconds": 37.78, "timeout": 180}
+{"name": "test_stage94_real_hazard_cover", "rc": 124, "seconds": 180.03, "timeout": 180}
+{"name": "test_stage95_actual_spawn_safety", "rc": 124, "seconds": 180.02, "timeout": 180}
+{"name": "test_stage97_actual_two_phase_missions", "rc": 0, "seconds": 172.63, "timeout": 180}
+{"name": "test_stage99_actual_loot_world", "rc": 124, "seconds": 180.03, "timeout": 180}
+
+BASELINE COMPARISON
+test_stage102_roof_motion_subset: AssertionError [ERR_ASSERTION]: V57 release; полный повтор Stage207
+test_stage106_real_stair_seals: AssertionError [ERR_ASSERTION]: L100: no real generated solid riser faces; первый проход Stage207
+test_stage107_deck_edge_vertical: ReferenceError: emitLandingDust is not defined; полный повтор Stage207
+test_stage109_terrain_body: ReferenceError: landingDustStaticFloor is not defined; полный повтор Stage207
+test_stage115_catalog_spawns: AssertionError [ERR_ASSERTION]: same campaign/PvP name and sector; полный повтор Stage207
+test_stage134_ceiling_teleports: AssertionError [ERR_ASSERTION]: Canvas fallback real roof hit; ограниченный повтор Stage207 (L100)
+test_stage139_ceiling_audit: AssertionError [ERR_ASSERTION]: Unknown ceiling 15.4 on map 24; полный повтор Stage207
+test_stage13_controls_upgrades: ReferenceError: emitDashFx is not defined; полный повтор Stage207
+test_stage140_finale_geometry: AssertionError [ERR_ASSERTION]: expanded but bounded AABB budget (Stage142 skyforge); полный повтор Stage207
+test_stage143_colossal_architecture: AssertionError [ERR_ASSERTION]: expanded but bounded AABB budget (Stage142 skyforge); полный повтор Stage207
+test_stage144_city_geometry: AssertionError [ERR_ASSERTION]: bounded authored city; полный повтор Stage207
+test_stage146_ship_city: AssertionError [ERR_ASSERTION]: bounded city details; полный повтор Stage207
+test_stage147_city_routes: AssertionError [ERR_ASSERTION]: bounded city details; полный повтор Stage207
+test_stage148_spiral_city: AssertionError [ERR_ASSERTION]: bounded authored props; полный повтор Stage207
+test_stage149_street_detail: AssertionError [ERR_ASSERTION]: bounded authored props; полный повтор Stage207
+test_stage150_hab_rooms_cover: AssertionError [ERR_ASSERTION]: bounded authored props; полный повтор Stage207
+test_stage156_lower_alleys: AssertionError [ERR_ASSERTION]: five physical features per nook, no empty ornamental group; полный повтор Stage207
+test_stage15_flying_robots: AssertionError [ERR_ASSERTION]: drone not tagged airborne; полный повтор Stage207
+test_stage163_endemic_ecology_fast: ReferenceError: collide is not defined; полный повтор Stage207
+test_stage16_smooth_models: ReferenceError: ENDEMIC_GROUND is not defined; полный повтор Stage207
+test_stage18_dash_distance: ReferenceError: mpChat is not defined; полный повтор Stage207
+test_stage19_operator_pause_armor: ReferenceError: mpChat is not defined; полный повтор Stage207
+test_stage20_keybindings_flight: ReferenceError: mpChat is not defined; полный повтор Stage207
+test_stage21_support_balance: AssertionError [ERR_ASSERTION]: Space jump from beam was blocked; полный повтор Stage207
+test_stage24_end_to_end_balance: ReferenceError: emitShieldFx is not defined; полный повтор Stage207
+test_stage25_mobile_controls: ReferenceError: mpChatBind is not defined; полный повтор Stage207
+test_stage28_repair_shield_hangar: ReferenceError: jetpackEquipped is not defined; полный повтор Stage207
+test_stage29_hangar_categories: ReferenceError: clamp is not defined; полный повтор Stage207
+test_stage32_update_save_guard: Error: Unexpected import error: Не удалось импортировать сохранение. Проверь JSON-файл резервной копии.; полный повтор Stage207
+test_stage44_atomic_repair_barrier: ReferenceError: navFieldCurrent is not defined; полный повтор Stage207
+test_stage50_balcony_worlds: AssertionError [ERR_ASSERTION]: level 100 has fewer than four real balconies; полный повтор Stage207
+test_stage51_connected_galleries: AssertionError [ERR_ASSERTION]: sector 100: expected 3 upper galleries, got 0; полный повтор Stage207
+test_stage52_shaped_upper_arenas: AssertionError [ERR_ASSERTION]: sector 100: 0/2 elevated shapes installed; полный повтор Stage207
+test_stage53_alternative_stairs: AssertionError [ERR_ASSERTION]: sector 100: wrong number of alternative stair plans; полный повтор Stage207
+test_stage54_physical_midlevel_terraces: AssertionError [ERR_ASSERTION]: Stage54 build id; полный повтор Stage207
+test_stage55_roofed_guardhouses: AssertionError [ERR_ASSERTION]: V55+ build stamp; полный повтор Stage207
+test_stage56_walkable_roof_escapes: AssertionError [ERR_ASSERTION]: V56 release; полный повтор Stage207
+test_stage57_autonomous_roof_navigation: AssertionError [ERR_ASSERTION]: V57 release; полный повтор Stage207
+test_stage58_physical_roof_battlements: AssertionError [ERR_ASSERTION]: V58 build; полный повтор Stage207
+test_stage59_physical_passage_gates: AssertionError [ERR_ASSERTION]: V59+ version; полный повтор Stage207
+test_stage60_full_world_physics_audit: AssertionError [ERR_ASSERTION]: stage60+ build identifier; полный повтор Stage207
+test_stage61_distinct_landmarks_boss_scale: AssertionError [ERR_ASSERTION]: V61+ build id; полный повтор Stage207
+test_stage62_six_unique_walking_worlds: AssertionError [ERR_ASSERTION]: V62+ release; полный повтор Stage207
+test_stage63_four_distinct_industrial_arena_routes: AssertionError [ERR_ASSERTION]: V63 build stamp; полный повтор Stage207
+test_stage64_physical_balcony_identities: AssertionError [ERR_ASSERTION]: V64+ build stamp; полный повтор Stage207
+test_stage65_eight_tactical_ground_routes: AssertionError [ERR_ASSERTION]: V65+ build stamp; полный повтор Stage207
+test_stage66_elevated_tactical_routes: AssertionError [ERR_ASSERTION]: V66+ build stamp; полный повтор Stage207
+test_stage67_monumental_boss_flight_arena: AssertionError [ERR_ASSERTION]: V67+ build id; полный повтор Stage207
+test_stage68_eighty_secondary_combat_yards: AssertionError [ERR_ASSERTION]: V68+ build stamp; полный повтор Stage207
+test_stage69_twenty_boss_ground_approaches: AssertionError [ERR_ASSERTION]: V69+ build stamp; полный повтор Stage207
+test_stage70_eighty_physical_canopy_silhouettes: AssertionError [ERR_ASSERTION]: Stage70+ build stamp; полный повтор Stage207
+test_stage71_twenty_physical_boss_siege_forts: AssertionError [ERR_ASSERTION]: Stage71-or-newer release; полный повтор Stage207
+test_stage72_eighty_real_defensive_gatehouses: AssertionError [ERR_ASSERTION]: Stage72-or-newer version; полный повтор Stage207
+test_stage73_one_hundred_physical_sentinels: AssertionError [ERR_ASSERTION]: stage 73-or-newer version; полный повтор Stage207
+test_stage74_one_hundred_real_ground_bastions: AssertionError [ERR_ASSERTION]: Stage74 release; полный повтор Stage207
+test_stage75_one_hundred_real_wall_suspended_gantries: AssertionError [ERR_ASSERTION]: Stage75 version; полный повтор Stage207
+test_stage76_one_hundred_real_armoured_firing_ports: AssertionError [ERR_ASSERTION]: Stage76 build version; полный повтор Stage207
+test_stage77_wall_cell_sphere_collisions: AssertionError [ERR_ASSERTION]: Canvas fallback has no invisible WebGL solid; полный повтор Stage207
+test_stage79_true_circular_wall_collision: AssertionError [ERR_ASSERTION]: V79 build; полный повтор Stage207
+test_stage80_physical_boss_courts: AssertionError [ERR_ASSERTION]: Stage80 release stamp; полный повтор Stage207
+test_stage81_physical_ordinary_courts: AssertionError [ERR_ASSERTION]: Stage81 build number; полный повтор Stage207
+test_stage82_physical_relay_forts: AssertionError [ERR_ASSERTION]: correct build number; полный повтор Stage207
+test_stage83_baseline_preservation: AssertionError [ERR_ASSERTION]: L24: old deckCells changed; полный повтор Stage207
+test_stage83_extraction_courts: AssertionError [ERR_ASSERTION]: wrong build; полный повтор Stage207
+test_stage84_mission_geography: AssertionError [ERR_ASSERTION]: must be V85 successor; полный повтор Stage207
+test_stage85_mission_operations: AssertionError [ERR_ASSERTION]: Core authored geometry changed unexpectedly: 03-height-and-collision.js; полный повтор Stage207
+test_stage87_physical_archive_plinths: AssertionError [ERR_ASSERTION]: V87 build stamp; полный повтор Stage207
+test_stage88_canvas_vertical_equipment: AssertionError [ERR_ASSERTION]: Stage88 build; полный повтор Stage207
+test_stage89_canvas_enemy_equipment_routes: AssertionError [ERR_ASSERTION]: Stage89 release tag; полный повтор Stage207
+test_stage8_enemy_cover: ReferenceError: enemyBodyHeight is not defined; полный повтор Stage207
+test_stage90_actual_terrain_routes: AssertionError [ERR_ASSERTION]: Stage90 L3: diagonal shortcut through steep real ground (29,10)->(30,11); полный повтор Stage207
+test_stage96_actual_checkpoint_hulls: ReferenceError: checkpointEnemyPlacement is not defined; полный повтор Stage207
+test_stage98_actual_signal_surge: ReferenceError: endemicBlock is not defined; полный повтор Stage207
+test_world_scenes: ReferenceError: stage162Converted is not defined; полный повтор Stage207
+test_world_solids: AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:; полный повтор Stage207
+
+BROWSER
+{"name": "browser_stage177_tactical_intelligence", "rc": 0, "seconds": 23.95}
+{"name": "browser_stage178_cover_squads", "rc": 0, "seconds": 23.9}
+{"name": "browser_stage179_commander_tactics", "rc": 0, "seconds": 42.01}
+{"name": "browser_stage180_boss_phases", "rc": 0, "seconds": 56.68}
+{"name": "browser_stage181_specialist_ai", "rc": 0, "seconds": 38.07}
+{"name": "browser_stage203_nav_lifecycle", "rc": 0, "seconds": 22.41}
+{"name": "browser_stage173_checkpoint_recovery", "rc": 0, "seconds": 66.69}
+{"name": "browser_stage204_air_campaign", "rc": 0, "seconds": 21.3}
+{"name": "browser_stage205_flow_and_air", "rc": 0, "seconds": 30.41}
+{"name": "browser_stage203_live_campaign", "rc": 0, "seconds": 32.91}
+{"name": "browser_stage208_tactical_lifecycle", "rc": 0, "seconds": 16.65}
+
+LONG FINAL
+{"level": 100, "seconds": 25, "fps": 60, "seed": 8484, "checks": 528238, "frames": 1500, "issues": [], "maxActors": 26, "maxAir": 2, "maxBosses": 3, "shots": 88, "seen": 26, "moved": 9, "types": ["boss", "charger", "nightjar", "scout", "shooter"], "gl": false}
+{"level": 100, "seconds": 45, "fps": 30, "seed": 314159, "checks": 461084, "frames": 1350, "issues": [], "maxActors": 26, "maxAir": 2, "maxBosses": 3, "shots": 148, "seen": 26, "moved": 9, "types": ["boss", "charger", "nightjar", "scout", "shooter"], "gl": false}
+{"level": 1, "seconds": 60, "fps": 30, "seed": 8128, "checks": 33654, "frames": 1800, "issues": [], "maxActors": 7, "maxAir": 0, "maxBosses": 0, "shots": 194, "seen": 8, "moved": 8, "types": ["charger", "dockrat", "scout"], "gl": false}
+{"level": 23, "seconds": 45, "fps": 30, "seed": 2718, "checks": 153617, "frames": 1350, "issues": [], "maxActors": 14, "maxAir": 5, "maxBosses": 0, "shots": 148, "seen": 14, "moved": 13, "types": ["brute", "drone", "kestrel", "medic", "rammer", "scout", "shooter", "skyhunter", "sniper"], "gl": false}
+{"level": 45, "seconds": 60, "fps": 30, "seed": 4242, "checks": 49587, "frames": 1800, "issues": [], "maxActors": 7, "maxAir": 2, "maxBosses": 1, "shots": 194, "seen": 9, "moved": 9, "types": ["aegisfly", "boss", "charger", "raider", "scout", "shooter"], "gl": false}
+{"level": 5, "seconds": 60, "fps": 30, "seed": 1234, "checks": 42457, "frames": 1800, "issues": [], "maxActors": 6, "maxAir": 2, "maxBosses": 1, "shots": 194, "seen": 8, "moved": 6, "types": ["boss", "charger", "drone", "scout", "shooter"], "gl": false}
+{"level": 95, "seconds": 60, "fps": 30, "seed": 1729, "checks": 61575, "frames": 1800, "issues": [], "maxActors": 8, "maxAir": 2, "maxBosses": 1, "shots": 194, "seen": 8, "moved": 7, "types": ["boss", "charger", "nightjar", "raider", "scout", "shooter"], "gl": false}
+
+STYLES
+{"style": "stationary", "protectedPilot": true, "state": "playing", "maxHeight": 0, "minHP": 100, "maxBullets": 22, "airFrames": 0, "maxKills": 6, "level": 5, "seconds": 60, "fps": 30, "seed": 8128, "checks": 44288, "frames": 1800, "issues": [], "maxActors": 4, "maxAir": 1, "maxBosses": 1, "shots": 187, "seen": 8, "moved": 7, "types": ["boss", "charger", "drone", "scout", "shooter"], "gl": false}
+{"style": "strafe", "protectedPilot": true, "state": "playing", "maxHeight": 0, "minHP": 100, "maxBullets": 27, "airFrames": 0, "maxKills": 4, "level": 45, "seconds": 60, "fps": 30, "seed": 2718, "checks": 62173, "frames": 1800, "issues": [], "maxActors": 6, "maxAir": 2, "maxBosses": 1, "shots": 187, "seen": 9, "moved": 9, "types": ["aegisfly", "boss", "charger", "raider", "scout", "shooter"], "gl": false}
+{"style": "strafe", "protectedPilot": true, "state": "playing", "maxHeight": 0.8799999952316284, "minHP": 100, "maxBullets": 28, "airFrames": 0, "maxKills": 5, "level": 95, "seconds": 60, "fps": 30, "seed": 4242, "checks": 60774, "frames": 1800, "issues": [], "maxActors": 6, "maxAir": 2, "maxBosses": 1, "shots": 187, "seen": 9, "moved": 8, "types": ["boss", "charger", "drone", "nightjar", "raider", "scout", "shooter"], "gl": false}
+{"style": "flight", "protectedPilot": true, "state": "playing", "maxHeight": 12.05266666666666, "minHP": 100, "maxBullets": 8, "airFrames": 1494, "maxKills": 5, "level": 100, "seconds": 60, "fps": 30, "seed": 314159, "checks": 767137, "frames": 1800, "issues": [], "maxActors": 28, "maxAir": 2, "maxBosses": 3, "shots": 187, "seen": 37, "moved": 17, "types": ["boss", "charger", "nightjar", "scout", "shooter"], "gl": false}
+{"style": "stationary", "protectedPilot": false, "state": "dead", "maxHeight": 0, "minHP": 0, "maxBullets": 13, "airFrames": 0, "maxKills": 1, "level": 45, "seconds": 90, "fps": 30, "seed": 1729, "checks": 6649, "frames": 352, "issues": [], "maxActors": 5, "maxAir": 1, "maxBosses": 1, "shots": 47, "seen": 5, "moved": 4, "types": ["aegisfly", "boss", "scout", "shooter"], "gl": false}
+{"style": "flight", "protectedPilot": false, "state": "dead", "maxHeight": 1.7460000000000002, "minHP": 0, "maxBullets": 4, "airFrames": 331, "maxKills": 0, "level": 100, "seconds": 60, "fps": 30, "seed": 8484, "checks": 128176, "frames": 331, "issues": [], "maxActors": 28, "maxAir": 2, "maxBosses": 3, "shots": 44, "seen": 28, "moved": 9, "types": ["boss", "charger", "nightjar", "scout", "shooter"], "gl": false}
+
+TRANSITIONS
+{"previous": 1, "level": 2, "checks": 4, "failures": [], "equal": true}
+{"previous": 2, "level": 3, "checks": 4, "failures": [], "equal": true}
+{"previous": 3, "level": 4, "checks": 5, "failures": [], "equal": true}
+{"previous": 4, "level": 5, "checks": 4, "failures": [], "equal": true}
+{"previous": 5, "level": 6, "checks": 4, "failures": [], "equal": true}
+{"previous": 6, "level": 7, "checks": 4, "failures": [], "equal": true}
+{"previous": 7, "level": 8, "checks": 4, "failures": [], "equal": true}
+{"previous": 8, "level": 9, "checks": 5, "failures": [], "equal": true}
+{"previous": 9, "level": 10, "checks": 4, "failures": [], "equal": true}
+{"previous": 10, "level": 11, "checks": 4, "failures": [], "equal": true}
+{"previous": 11, "level": 12, "checks": 4, "failures": [], "equal": true}
+{"previous": 12, "level": 13, "checks": 4, "failures": [], "equal": true}
+{"previous": 13, "level": 14, "checks": 4, "failures": [], "equal": true}
+{"previous": 14, "level": 15, "checks": 4, "failures": [], "equal": true}
+{"previous": 15, "level": 16, "checks": 4, "failures": [], "equal": true}
+{"previous": 16, "level": 17, "checks": 4, "failures": [], "equal": true}
+{"previous": 17, "level": 18, "checks": 4, "failures": [], "equal": true}
+{"previous": 18, "level": 19, "checks": 5, "failures": [], "equal": true}
+{"previous": 19, "level": 20, "checks": 4, "failures": [], "equal": true}
+{"previous": 20, "level": 21, "checks": 4, "failures": [], "equal": true}
+{"previous": 21, "level": 22, "checks": 4, "failures": [], "equal": true}
+{"previous": 22, "level": 23, "checks": 4, "failures": [], "equal": true}
+{"previous": 23, "level": 24, "checks": 4, "failures": [], "equal": true}
+{"previous": 24, "level": 25, "checks": 4, "failures": [], "equal": true}
+{"previous": 25, "level": 26, "checks": 4, "failures": [], "equal": true}
+{"previous": 26, "level": 27, "checks": 4, "failures": [], "equal": true}
+{"previous": 27, "level": 28, "checks": 4, "failures": [], "equal": true}
+{"previous": 28, "level": 29, "checks": 5, "failures": [], "equal": true}
+{"previous": 29, "level": 30, "checks": 4, "failures": [], "equal": true}
+{"previous": 30, "level": 31, "checks": 4, "failures": [], "equal": true}
+{"previous": 31, "level": 32, "checks": 4, "failures": [], "equal": true}
+{"previous": 32, "level": 33, "checks": 4, "failures": [], "equal": true}
+{"previous": 33, "level": 34, "checks": 4, "failures": [], "equal": true}
+{"previous": 34, "level": 35, "checks": 4, "failures": [], "equal": true}
+{"previous": 35, "level": 36, "checks": 4, "failures": [], "equal": true}
+{"previous": 36, "level": 37, "checks": 4, "failures": [], "equal": true}
+{"previous": 37, "level": 38, "checks": 4, "failures": [], "equal": true}
+{"previous": 38, "level": 39, "checks": 5, "failures": [], "equal": true}
+{"previous": 39, "level": 40, "checks": 4, "failures": [], "equal": true}
+{"previous": 40, "level": 41, "checks": 4, "failures": [], "equal": true}
+{"previous": 41, "level": 42, "checks": 4, "failures": [], "equal": true}
+{"previous": 42, "level": 43, "checks": 4, "failures": [], "equal": true}
+{"previous": 43, "level": 44, "checks": 4, "failures": [], "equal": true}
+{"previous": 44, "level": 45, "checks": 4, "failures": [], "equal": true}
+{"previous": 45, "level": 46, "checks": 4, "failures": [], "equal": true}
+{"previous": 46, "level": 47, "checks": 4, "failures": [], "equal": true}
+{"previous": 47, "level": 48, "checks": 4, "failures": [], "equal": true}
+{"previous": 48, "level": 49, "checks": 5, "failures": [], "equal": true}
+{"previous": 49, "level": 50, "checks": 4, "failures": [], "equal": true}
+{"previous": 50, "level": 51, "checks": 4, "failures": [], "equal": true}
+{"previous": 51, "level": 52, "checks": 4, "failures": [], "equal": true}
+{"previous": 52, "level": 53, "checks": 4, "failures": [], "equal": true}
+{"previous": 53, "level": 54, "checks": 4, "failures": [], "equal": true}
+{"previous": 54, "level": 55, "checks": 4, "failures": [], "equal": true}
+{"previous": 55, "level": 56, "checks": 4, "failures": [], "equal": true}
+{"previous": 56, "level": 57, "checks": 4, "failures": [], "equal": true}
+{"previous": 57, "level": 58, "checks": 4, "failures": [], "equal": true}
+{"previous": 58, "level": 59, "checks": 5, "failures": [], "equal": true}
+{"previous": 59, "level": 60, "checks": 4, "failures": [], "equal": true}
+{"previous": 60, "level": 61, "checks": 4, "failures": [], "equal": true}
+{"previous": 61, "level": 62, "checks": 4, "failures": [], "equal": true}
+{"previous": 62, "level": 63, "checks": 4, "failures": [], "equal": true}
+{"previous": 63, "level": 64, "checks": 4, "failures": [], "equal": true}
+{"previous": 64, "level": 65, "checks": 4, "failures": [], "equal": true}
+{"previous": 65, "level": 66, "checks": 4, "failures": [], "equal": true}
+{"previous": 66, "level": 67, "checks": 4, "failures": [], "equal": true}
+{"previous": 67, "level": 68, "checks": 4, "failures": [], "equal": true}
+{"previous": 68, "level": 69, "checks": 5, "failures": [], "equal": true}
+{"previous": 69, "level": 70, "checks": 4, "failures": [], "equal": true}
+{"previous": 70, "level": 71, "checks": 4, "failures": [], "equal": true}
+{"previous": 71, "level": 72, "checks": 4, "failures": [], "equal": true}
+{"previous": 72, "level": 73, "checks": 4, "failures": [], "equal": true}
+{"previous": 73, "level": 74, "checks": 4, "failures": [], "equal": true}
+{"previous": 74, "level": 75, "checks": 4, "failures": [], "equal": true}
+{"previous": 75, "level": 76, "checks": 4, "failures": [], "equal": true}
+{"previous": 76, "level": 77, "checks": 4, "failures": [], "equal": true}
+{"previous": 77, "level": 78, "checks": 4, "failures": [], "equal": true}
+{"previous": 78, "level": 79, "checks": 5, "failures": [], "equal": true}
+{"previous": 79, "level": 80, "checks": 4, "failures": [], "equal": true}
+{"previous": 80, "level": 81, "checks": 4, "failures": [], "equal": true}
+{"previous": 81, "level": 82, "checks": 4, "failures": [], "equal": true}
+{"previous": 82, "level": 83, "checks": 4, "failures": [], "equal": true}
+{"previous": 83, "level": 84, "checks": 4, "failures": [], "equal": true}
+{"previous": 84, "level": 85, "checks": 4, "failures": [], "equal": true}
+{"previous": 85, "level": 86, "checks": 4, "failures": [], "equal": true}
+{"previous": 86, "level": 87, "checks": 4, "failures": [], "equal": true}
+{"previous": 87, "level": 88, "checks": 4, "failures": [], "equal": true}
+{"previous": 88, "level": 89, "checks": 5, "failures": [], "equal": true}
+{"previous": 89, "level": 90, "checks": 4, "failures": [], "equal": true}
+{"previous": 90, "level": 91, "checks": 4, "failures": [], "equal": true}
+{"previous": 91, "level": 92, "checks": 4, "failures": [], "equal": true}
+{"previous": 92, "level": 93, "checks": 4, "failures": [], "equal": true}
+{"previous": 93, "level": 94, "checks": 4, "failures": [], "equal": true}
+{"previous": 94, "level": 95, "checks": 4, "failures": [], "equal": true}
+{"previous": 95, "level": 96, "checks": 4, "failures": [], "equal": true}
+{"previous": 96, "level": 97, "checks": 4, "failures": [], "equal": true}
+{"previous": 97, "level": 98, "checks": 4, "failures": [], "equal": true}
+{"previous": 98, "level": 99, "checks": 5, "failures": [], "equal": true}
+{"previous": 99, "level": 100, "checks": 4, "failures": [], "equal": true}
+
+LIFECYCLE
+index.html {"checks": 28, "failures": [], "results": [{"label": "primed", "memory": 1, "chassis": 1, "edges": 1, "refs": [true, true, true, true, true], "noise": true, "builds": 1}, {"label": "sector", "memory": 0, "chassis": 0, "edges": 0, "refs": [false, false, false, false, false], "noise": false, "builds": 0}, {"label": "menu", "memory": 0, "chassis": 0, "edges": 0, "refs": [false, false, false, false, false], "noise": false, "builds": 0}, {"label": "resume", "memory": 0, "chassis": 0, "edges": 0, "refs": [false, false, false, false, false], "noise": false, "builds": 0}]}
+dev.html {"checks": 28, "failures": [], "results": [{"label": "primed", "memory": 1, "chassis": 1, "edges": 1, "refs": [true, true, true, true, true], "noise": true, "builds": 1}, {"label": "sector", "memory": 0, "chassis": 0, "edges": 0, "refs": [false, false, false, false, false], "noise": false, "builds": 0}, {"label": "menu", "memory": 0, "chassis": 0, "edges": 0, "refs": [false, false, false, false, false], "noise": false, "builds": 0}, {"label": "resume", "memory": 0, "chassis": 0, "edges": 0, "refs": [false, false, false, false, false], "noise": false, "builds": 0}]}
+
+
+PYTHON
+................
+----------------------------------------------------------------------
+Ran 16 tests in 18.635s
+
+OK

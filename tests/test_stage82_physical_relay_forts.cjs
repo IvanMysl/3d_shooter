@@ -26,7 +26,7 @@ for(const name of ['03-height-and-collision.js','04a-static-world-solids.js',
  vm.runInContext(src(name),c,{filename:name});
 const ev=e=>vm.runInContext(e,c);
 check(/const GAME_BUILD='(82|83|84|85|86|87|88|89|90|91|92|93|94|95|96|97|98|99|100|101|102|103|104|105|106|107|108|109|110|111|112|113|114|115)'/.test(src('00-core-save.js')),'correct build number');
-check(/const MP_VERSION=(35|36|37|38|39|40|41|42)\b/.test(src('21b-multiplayer-lobby.js')),'physical-world multiplayer version');
+check(/const MP_VERSION=(35|36|37|38|39|40|41|42|45)\b/.test(src('21b-multiplayer-lobby.js')),'physical-world multiplayer version');
 const silhouettes=new Set();
 const byKind=Array(8).fill(0),byVariant=Array(10).fill(0),radii=new Set();
 let scenes=0,exposed=0,projectileSets=0,minimum=999,maximum=0,navigableTiles=0;
