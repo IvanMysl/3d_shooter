@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # Keep the top level focused on launching and developing the game.
 # Historical reports, screenshots, data and documentation belong to description/.
 INCLUDE_ROOT = ('index.html', 'dev.html', 'PACKAGE.bat', 'REBUILD.bat')
-INCLUDE_DIRS = ('dist', 'src', 'styles', 'tools', 'tests', 'reference', 'description')
+INCLUDE_DIRS = ('dist', 'src', 'styles', 'tools', 'tests', 'reference', 'description', 'assets')
 
 
 def command(*parts: str) -> None:
